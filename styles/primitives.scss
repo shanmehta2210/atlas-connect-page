@@ -1,0 +1,146 @@
+@use 'atlas-mixins' as *;
+
+.atlas-connect-button {
+  @include atlas-corner-shape;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 4px 12px;
+  cursor: pointer;
+
+  &.is-sm {
+    padding: 2px 8px;
+    font-size: var(--font-ui-small);
+  }
+
+  &.mod-ghost {
+    background: transparent;
+    box-shadow: none;
+    color: var(--text-muted);
+
+    &:hover:not(:disabled) {
+      background: var(--background-modifier-hover);
+      color: var(--text-normal);
+    }
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}
+
+.atlas-connect-tooltip-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.atlas-connect-tooltip {
+  @include atlas-elevated-surface;
+  // Fixed to the window, hidden until placed (LabelTooltip.tsx): never part of a scrolling panel's length.
+  position: fixed;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  z-index: var(--layer-tooltip, 100);
+  padding: 4px 8px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-normal);
+  white-space: nowrap;
+  pointer-events: none;
+
+  &.is-placed {
+    visibility: visible;
+  }
+
+  &.is-multiline {
+    width: max-content;
+    max-width: 260px;
+    white-space: normal;
+  }
+}
+
+// A select drawn in the page (inPageSelect.ts): its list shows in screen recordings, unlike the OS-drawn one of a <select>.
+.atlas-connect-dropdown,
+.atlas-connect-select {
+  display: inline-flex;
+  max-width: 100%;
+}
+
+.atlas-connect-select__button {
+  // Obsidian's `dropdown` look on a button: its text, left aligned, with the chevron the class draws.
+  max-width: 100%;
+  text-align: start;
+  cursor: pointer;
+
+  &.is-placeholder .atlas-connect-select__label {
+    color: var(--text-muted);
+  }
+}
+
+.atlas-connect-select__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.atlas-connect-select__list.menu {
+  // Fixed to the window beside its button (placed by script), above dialogs and panels.
+  position: fixed;
+  z-index: var(--layer-menu, 65);
+  max-height: min(320px, 60vh);
+  overflow-y: auto;
+}
+
+.atlas-connect-select__option.is-chosen .menu-item-title {
+  font-weight: var(--font-semibold);
+}
+
+.atlas-connect-select__option.is-disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.atlas-connect-select__group {
+  padding: 4px 8px 2px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-faint);
+}
+
+// Connect's own dialog (dialogShell.ts), styled here too so it never depends on Atlas's stylesheet being loaded:
+// an unstyled backdrop would be invisible, and the dialog lost under the workspace.
+.atlas-connect-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10001;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--background-modifier-cover);
+}
+
+.atlas-connect-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 300px;
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 12px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-l);
+
+  .atlas-text-dialog__title,
+  .atlas-text-dialog__message {
+    margin: 0;
+  }
+
+  .atlas-text-dialog__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: flex-end;
+  }
+}

@@ -1,0 +1,777 @@
+/* online-client/style.css */
+:root {
+  color-scheme: light dark;
+  --bg: #f6f6f7; --card: #fff; --text: #1f2328; --muted: #5a6068; --accent: #7c5cff; --border: #d8dbe0;
+  --bar: rgba(255, 255, 255, 0.92); --gap: 8px; --target: 44px;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161719; --card: #202124; --text: #e8e8ea; --muted: #a0a4ab; --border: #33363b; --bar: rgba(32, 33, 36, 0.92); }
+}
+/* Obsidian's colours as this page has them, for Atlas's stat block cards (`cardView.mts`): a card takes these over the GM's. */
+:root {
+  --background-primary: var(--card); --background-primary-alt: var(--bg); --background-secondary: var(--bg);
+  --background-modifier-border: var(--border); --background-modifier-hover: color-mix(in oklch, var(--text) 8%, transparent);
+  --text-normal: var(--text); --text-muted: var(--muted); --text-faint: var(--muted); --text-accent: var(--accent); --text-accent-hover: var(--accent);
+  --interactive-accent: var(--accent); --color-accent: var(--accent); --text-on-accent: #fff; --mono-100: var(--text);
+}
+/* And its type, greens and shadow, for Atlas's initiative list (atlas-initiative.css). */
+:root {
+  --font-interface: system-ui, sans-serif; --font-ui-smaller: 12px; --font-ui-small: 13px; --font-ui-medium: 15px; --font-semibold: 600; --font-bold: 700;
+  --color-green: #3fb950; --shadow-l: 0 8px 24px rgba(0, 0, 0, 0.24);
+}
+* { box-sizing: border-box; }
+/* The display rules below would otherwise override the hidden attribute. */
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+
+/* Full-screen messages: the name form, waiting, refused and ended. */
+.screen {
+  min-height: 100%; display: grid; place-items: center; align-content: center; gap: 16px;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.card { width: min(420px, 100%); padding: 24px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; display: grid; gap: 12px; }
+h1 { margin: 0; font-size: 20px; }
+h2 { margin: 0; font-size: 16px; }
+form { display: grid; gap: 8px; }
+input { min-height: var(--target); padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
+/* "Remember this name": a tick and its words, as light as the form's labels. */
+.remember { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+.remember input { width: 18px; height: 18px; min-height: 0; padding: 0; accent-color: var(--accent); }
+button { min-height: var(--target); padding: 10px 16px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+button.secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); font-weight: 500; }
+button:disabled { opacity: 0.5; cursor: default; }
+#status { margin: 0; color: var(--muted); }
+/* The waiting loader: a ring turning in the accent colour, still under reduced motion (it says the page is alive). */
+/* The loader sits before the words, on their line. */
+.status-row { display: flex; align-items: center; gap: 10px; }
+.loader { flex: none; width: 20px; height: 20px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: loader-spin 800ms linear infinite; }
+@keyframes loader-spin { to { transform: rotate(360deg); } }
+.links { color: var(--muted); font-size: 13px; }
+.links a { color: inherit; }
+
+/* The table: the map fills the window, everything else floats over it. */
+.table {
+  position: fixed; inset: 0; overflow: hidden; background: #000; display: grid; grid-template-rows: auto minmax(0, 1fr);
+  /* A pinch or double-tap that starts on the bar or a button must not zoom the page. */
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+/* The map fills the window; the top pills float over its corners. */
+#map { grid-row: 1 / -1; grid-column: 1; display: block; width: 100%; height: 100%; touch-action: none; cursor: default; }
+/* A grab hand over the player's own tokens; grabbing while a token or the map is dragged. */
+#map.can-grab { cursor: grab; }
+#map.can-open { cursor: pointer; }
+#map:active, #map.is-grabbing { cursor: grabbing; }
+/* "Move not allowed.": over the top of the map, never taking input. */
+/* The top of the map: the move notice, a roll's toast and your own throw, stacked so none covers another. They stand in
+   front of an open sheet: on a phone it covers most of the map, and a roll made from it would land behind it. */
+.top-stack {
+  grid-row: 2; grid-column: 1; align-self: start; justify-self: center; z-index: 3; margin-top: 72px; max-width: calc(100% - 32px);
+  display: flex; flex-direction: column; align-items: center; gap: var(--gap); pointer-events: none;
+}
+.top-notes { display: flex; flex-direction: column; align-items: center; gap: var(--gap); max-width: 100%; }
+.top-notes:not(:has(> :not([hidden]))) { display: none; }
+.dice-throws { pointer-events: auto; }
+.move-notice {
+  margin: 0;
+  padding: var(--gap); background: var(--bar); color: var(--text); border: 1px solid var(--border); border-radius: 8px; pointer-events: none;
+}
+/* The top of the table is no bar: two floating pills over the map, as Atlas's own toolbar floats over it. */
+.top-bar {
+  grid-row: 1 / -1; grid-column: 1; align-self: start; position: relative; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--gap);
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+  pointer-events: none;
+}
+.top-pill {
+  pointer-events: auto; display: flex; align-items: center; gap: var(--inset); min-width: 0; padding: var(--inset);
+  background: var(--card); border: var(--panel-border) solid var(--border); border-radius: var(--panel-radius); box-shadow: var(--shadow);
+}
+.top-info { padding-inline: 16px; min-height: calc(var(--tool-size) + 2 * var(--inset) + 2 * var(--panel-border)); }
+.session-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
+/* Connection is a dot and a word before the name: quiet, as Atlas's own status text. */
+.connection { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.connection::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #d29922; }
+.connection[data-state="ok"]::before { background: #3fb950; }
+.reconnect-button { padding: 2px 10px; font-size: 12px; border-radius: 999px; }
+.reconnect-button[hidden], .rejoin-button[hidden] { display: none; }
+.rejoin-button { margin-top: 12px; }
+.image-progress { flex: 1; min-width: 80px; display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.image-progress progress { width: 100%; height: 6px; accent-color: var(--accent); }
+.icon-button {
+  width: var(--tool-size); height: var(--tool-size); padding: 0; display: grid; place-items: center; min-height: 0;
+  background: transparent; color: var(--text); border: 0; border-radius: 8px; font-size: 18px; font-weight: 500;
+}
+.icon-button:hover, .icon-button[aria-expanded="true"] { background: var(--hover); }
+.icon-button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.top-actions { margin-left: auto; }
+.view-buttons {
+  position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom));
+  display: flex; gap: var(--gap);
+}
+
+/* The menu: a side panel, a bottom sheet on narrow screens. */
+.menu {
+  position: absolute; top: 0; right: 0; bottom: 0; width: min(320px, 100%); overflow-y: auto;
+  display: grid; align-content: start; gap: 12px;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) 12px;
+  background: var(--card); border-left: 1px solid var(--border); z-index: 2; touch-action: pan-y;
+}
+.menu-header { display: flex; align-items: center; gap: 12px; }
+.menu ul, .menu ol { margin: 0; padding: 12px; list-style-position: inside; border: 1px solid var(--border); border-radius: 12px; }
+.image-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; }
+.keep-images { display: flex; align-items: center; gap: 8px; min-height: var(--target); }
+.keep-images input { width: 22px; height: 22px; min-height: 0; padding: 0; accent-color: var(--accent); }
+@media (max-width: 720px) {
+  .menu {
+    top: auto; left: 0; width: auto; max-height: 70%; border-left: 0; border-top: 1px solid var(--border); border-radius: 16px 16px 0 0;
+    padding-left: max(12px, env(safe-area-inset-left));
+  }
+}
+
+/* The toolbar, dice tray, dice log and toast: Atlas's floating surfaces. They copy styles/_mixins.scss
+   (atlas-elevated-surface, atlas-panel-radius($radius-2xl)): controls sit $spacing-s inside a 1.5 px border, and their
+   outer corners run concentric with the surface's (24 − 1.5 − 8 = 14.5 px). */
+:root {
+  --panel-radius: 24px; --panel-border: 1.5px; --inset: 8px;
+  --inset-radius: calc(var(--panel-radius) - var(--panel-border) - var(--inset));
+  --tool-size: 36px; --hover: rgba(127, 127, 127, 0.16); --shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  --toolbar-height: calc(var(--tool-size) + 2 * var(--inset) + 2 * var(--panel-border));
+}
+/* Atlas's 36 px controls grow to the page's 44 px touch targets on phones. */
+@media (pointer: coarse) { :root { --tool-size: 44px; } }
+
+.tool-icon {
+  display: block; width: 18px; height: 18px; background-color: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat;
+}
+#map[data-tool="measure"], #map[data-tool="laser"], #map[data-tool="measure"]:active, #map[data-tool="laser"]:active { cursor: crosshair; }
+
+.toolbar {
+  grid-row: 2; grid-column: 1; align-self: end; justify-self: center; position: relative; z-index: 1;
+  display: flex; align-items: center; gap: var(--inset); padding: var(--inset); max-width: calc(100% - 32px);
+  margin-bottom: max(12px, env(safe-area-inset-bottom));
+  background: var(--card); border: var(--panel-border) solid var(--border); border-radius: var(--panel-radius); box-shadow: var(--shadow);
+}
+.toolbar-item { position: relative; display: flex; align-items: center; }
+.tool-button, .tool-chevron, .menu-entry {
+  min-height: 0; padding: 0; border: 0; background: transparent; color: var(--text); font-weight: 500;
+}
+.tool-button {
+  position: relative; width: var(--tool-size); height: var(--tool-size); display: grid; place-items: center; border-radius: 8px;
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.tool-button:hover, .tool-chevron:hover, .tool-button[aria-expanded="true"] { background: var(--hover); }
+.tool-button:active:not(:disabled) { transform: scale(0.96); }
+.tool-button.is-active, .tool-button.is-active:hover { background: var(--accent); color: #fff; }
+.tool-button:focus-visible, .tool-chevron:focus-visible, .menu-entry:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) { .tool-button:active:not(:disabled) { transform: none; } }
+/* The first and last controls shown have their outer corners concentric with the bar's. */
+.toolbar > :nth-child(1 of :not([hidden])) > .tool-button {
+  border-top-left-radius: var(--inset-radius); border-bottom-left-radius: var(--inset-radius);
+}
+.toolbar > :nth-last-child(1 of :not([hidden])) > .tool-button,
+.toolbar > :nth-last-child(1 of :not([hidden])) > .tool-chevron {
+  border-top-right-radius: var(--inset-radius); border-bottom-right-radius: var(--inset-radius);
+}
+/* Measure is a split button, as Atlas's tool group. */
+.tool-group { background: var(--hover); border-radius: 8px; }
+.tool-group > .tool-button { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.tool-chevron { width: 20px; height: var(--tool-size); display: grid; place-items: center; border-radius: 0 8px 8px 0; }
+.tool-chevron .tool-icon { width: 12px; height: 12px; }
+
+/* Tooltips from data-label; the browser's own (title) never show. */
+@media (hover: hover) {
+  .tool-button[data-label]:hover::after, .tool-button[data-label]:focus-visible::after,
+  .tray-face[data-label]:hover::after, .tray-face[data-label]:focus-visible::after {
+    content: attr(data-label); position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); z-index: 3;
+    padding: 8px; border-radius: 8px; background: var(--card); color: var(--text); border: var(--panel-border) solid var(--border);
+    box-shadow: var(--shadow); font-size: 13px; font-weight: 500; line-height: 1; white-space: nowrap; pointer-events: none;
+  }
+}
+
+/* Menus hang above their button, flush with its right edge; their rows are capsules 4 px inside the border. One that
+   would run off the screen is moved in, and scrolls when it is too tall (`keepMenuInside`). */
+.toolbar-menu {
+  position: absolute; bottom: calc(100% + 12px); right: 0; z-index: 3; min-width: 180px;
+  translate: var(--menu-shift, 0) 0; max-width: calc(100vw - 24px); max-height: var(--menu-room, none); overflow-y: auto;
+  display: grid; gap: 4px; padding: 4px; background: var(--card); border: var(--panel-border) solid var(--border);
+  border-radius: calc(18px + 4px + var(--panel-border)); box-shadow: var(--shadow);
+}
+.menu-entry {
+  display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 18px; font-size: 14px; text-align: left;
+}
+.menu-entry:hover { background: var(--hover); }
+/* What the tool does, above its shapes. */
+.menu-about { display: grid; gap: 2px; width: 212px; padding: 6px 12px 4px; }
+.menu-about .menu-label { padding: 0; }
+/* The laser flyout: round swatches in two rows of four, and the hint under them. */
+.swatch-menu { min-width: 0; width: 196px; padding: 8px; gap: 8px; border-radius: var(--panel-radius); }
+.swatch-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; justify-items: center; }
+.swatch {
+  width: 36px; height: 36px; min-height: 0; padding: 0; border-radius: 50%; background: var(--swatch);
+  border: 2px solid var(--border);
+}
+.swatch.is-selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); }
+.swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.menu-hint { margin: 0; font-size: 12px; line-height: 1.3; color: var(--muted); }
+.menu-entry.is-active { color: var(--accent); }
+
+/* The dice tray floats above the toolbar, like Atlas's above its Dice button. */
+.dice-tray {
+  grid-row: 2; grid-column: 1; align-self: end; justify-self: center; z-index: 2;
+  margin-bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--toolbar-height) + var(--inset));
+  display: grid; gap: var(--inset); padding: var(--inset); max-width: calc(100% - 32px);
+  background: var(--card); border: var(--panel-border) solid var(--border); border-radius: var(--panel-radius); box-shadow: var(--shadow);
+}
+.dice-note { margin: 0; color: var(--muted); font-size: 13px; text-align: center; }
+.dice-note:empty { display: none; }
+/* Atlas's tray (dice-dropdown.scss): drawn dice in one row of square faces, a "−" grip under each. */
+.tray-dice { display: grid; grid-template-columns: repeat(7, 48px); gap: var(--inset); justify-content: center; }
+@media (max-width: 440px) { .tray-dice { grid-template-columns: repeat(4, 48px); } }
+.tray-die { display: grid; gap: 4px; }
+.tray-face, .tray-grip {
+  min-height: 0; padding: 0; display: flex; align-items: center; justify-content: center; width: 100%;
+  color: var(--muted); font-weight: 500; touch-action: manipulation;
+}
+.tray-face {
+  position: relative; height: 48px; background: var(--hover); border: var(--panel-border) solid var(--border); border-radius: 8px;
+}
+.tray-face:active:not(:disabled) { transform: scale(0.96); }
+.tray-face:disabled, .tray-grip:disabled { cursor: default; opacity: 0.6; }
+.tray-dice > .tray-die:first-child > .tray-face { border-top-left-radius: var(--inset-radius); }
+.tray-dice > .tray-die:last-child > .tray-face { border-top-right-radius: var(--inset-radius); }
+.tray-grip { height: 24px; background: transparent; border-radius: 6px; }
+.tray-grip:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.tray-grip .tool-icon { width: 14px; height: 14px; }
+.tray-grip.is-empty { visibility: hidden; }
+.tray-count {
+  position: absolute; top: 2px; right: 2px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+  font-variant-numeric: tabular-nums; pointer-events: none;
+}
+/* Pencil drawings lie in the surface; the dark scheme inverts the graphite, as Atlas's dark theme does. */
+.die-face { position: relative; display: block; width: 32px; height: 32px; }
+.die-face__art { display: block; width: 32px; height: 32px; mix-blend-mode: multiply; -webkit-user-drag: none; user-select: none; }
+@media (prefers-color-scheme: dark) { .die-face__art { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; } }
+.die-face--percentile > .die-face__art { position: absolute; width: 24px; height: 24px; }
+.die-face--percentile > .die-face__art:first-child { top: 0; left: 0; opacity: 0.7; }
+.die-face--percentile > .die-face__art:last-child { right: 0; bottom: 0; }
+.tray-modifier { display: flex; align-items: center; gap: 4px; }
+.tray-modifier-label { margin-right: auto; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+.tray-step { width: 32px; height: 32px; }
+.tray-modifier-value { width: 32px; text-align: center; font-variant-numeric: tabular-nums; }
+.tray-sides { display: flex; gap: 4px; }
+.tray-sides.is-off { opacity: 0.5; }
+.tray-side { flex: 1; min-height: 32px; padding: 0 8px; border: 1px solid transparent; background: var(--hover); color: var(--text); font-size: 12px; }
+.tray-side.is-chosen { background: var(--accent); color: #fff; }
+.tray-formula {
+  margin: 0; padding: 4px var(--inset); border: 1px solid var(--border); border-radius: 8px; background: var(--hover);
+  text-align: center; font-variant-numeric: tabular-nums;
+}
+.tray-formula.is-empty { font-style: italic; color: var(--muted); }
+.tray-actions { display: flex; gap: var(--inset); }
+.tray-actions > button { min-height: var(--tool-size); padding: 0 16px; }
+.tray-actions > button:first-child { border-bottom-left-radius: var(--inset-radius); }
+.tray-actions > button:nth-last-child(1 of :not([hidden])) { border-bottom-right-radius: var(--inset-radius); }
+.tray-roll { flex: 1; }
+
+/* The dice log: a side panel on the left, a bottom sheet on narrow screens, like the menu. */
+.sheet-panel, .dice-log {
+  position: absolute; top: 0; left: 0; bottom: 0; z-index: 2; width: min(360px, 100%); overflow-y: auto; touch-action: pan-y;
+  display: grid; align-content: start; gap: var(--inset);
+  padding: max(var(--inset), env(safe-area-inset-top)) var(--inset) max(var(--inset), env(safe-area-inset-bottom)) max(var(--inset), env(safe-area-inset-left));
+  background: var(--card); border-right: 1px solid var(--border);
+}
+.sheet-header, .dice-log-header { display: flex; align-items: center; gap: 12px; }
+.sheet-header h2, .dice-log-header h2 { flex: 1; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+.dice-log-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--inset); }
+.dice-log-empty { margin: 0; padding: 24px; color: var(--muted); text-align: center; }
+.dice-entry { display: grid; gap: 4px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+.dice-entry-name { font-size: 13px; font-weight: 600; }
+.dice-entry-summary { display: flex; align-items: baseline; gap: var(--inset); }
+.dice-entry-formula, .dice-entry-eq { color: var(--muted); font-size: 13px; }
+.dice-entry-total { font-size: 22px; font-weight: 700; }
+.dice-entry-dice { display: flex; flex-wrap: wrap; gap: 4px; }
+.die-badge { padding: 2px 6px; border-radius: 6px; background: var(--hover); font-size: 12px; font-variant-numeric: tabular-nums; }
+.die-badge.is-max { color: #2f9e44; }
+.die-badge.is-min { color: #e03131; }
+.die-badge.is-more { color: var(--muted); }
+.die-badge.is-dropped, .die-badge.is-rerolled { background: transparent; box-shadow: inset 0 0 0 1px var(--border); color: var(--muted); text-decoration: line-through; }
+.die-badge.is-success { color: #2f9e44; }
+.die-badge.is-failure { color: #e03131; }
+.die-tag { color: var(--muted); }
+.die-tag-dot { color: var(--die-tag-colour, currentColor); }
+/* A critical roll, as Atlas's log marks it: a coloured edge. */
+.dice-entry.is-crit-success { border-color: #2f9e44; box-shadow: inset 3px 0 0 #2f9e44; }
+.dice-entry.is-crit-fail { border-color: #e03131; box-shadow: inset 3px 0 0 #e03131; }
+
+/* A new roll as Atlas's result card (dice-toast.scss): knotwork corners, the roller, the ability in small caps, and a
+   hero total in the accent that lands after a beat; yellow for a critical success, red for a failure. Cards stack. */
+.dice-toasts { display: flex; flex-direction: column; align-items: center; gap: var(--inset); max-width: 100%; pointer-events: none; }
+.dice-toasts[hidden] { display: none; }
+.dice-card-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+@keyframes atlas-connect-card-enter { from { opacity: 0; transform: translateY(-48px) scale(0.92); } to { opacity: 1; transform: none; } }
+@keyframes atlas-connect-card-exit { to { opacity: 0; transform: translateY(-16px); } }
+@keyframes atlas-connect-card-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes atlas-connect-card-land {
+  from { opacity: 0; transform: scale(1.8); filter: blur(6px); }
+  60% { opacity: 1; transform: scale(0.94); filter: blur(0); }
+  to { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+@keyframes atlas-connect-card-flare {
+  from { filter: drop-shadow(0 0 0 transparent); }
+  40% { filter: drop-shadow(0 0 14px color-mix(in oklch, var(--card-accent) 70%, transparent)); }
+  to { filter: drop-shadow(0 0 6px color-mix(in oklch, var(--card-accent) 30%, transparent)); }
+}
+.dice-card {
+  --card-accent: var(--accent);
+  position: relative; overflow: hidden; display: flex; align-items: stretch; gap: 12px; box-sizing: border-box;
+  padding: 16px; min-width: min(280px, calc(100vw - 32px)); max-width: min(360px, calc(100vw - 32px)); width: max-content;
+  border-radius: 12px; color: var(--text); text-align: left; font-size: 13px;
+  border: 1.5px solid color-mix(in oklch, var(--card-accent) 35%, color-mix(in oklch, #ffffff 18%, transparent));
+  background:
+    radial-gradient(120% 90% at 100% 50%, color-mix(in oklch, var(--card-accent) 14%, transparent), transparent 60%),
+    linear-gradient(180deg, color-mix(in oklch, #ffffff 5%, transparent), transparent 45%),
+    var(--card);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklch, #ffffff 12%, transparent),
+    0 1px 2px color-mix(in oklch, #000 30%, transparent),
+    0 12px 32px color-mix(in oklch, #000 45%, transparent),
+    0 0 28px color-mix(in oklch, var(--card-accent) 18%, transparent);
+  pointer-events: auto; cursor: pointer; transition: transform 100ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.dice-card:active { transform: scale(0.98); }
+.dice-card.is-entering { animation: atlas-connect-card-enter 0.35s cubic-bezier(0.23, 1, 0.32, 1) both; }
+.dice-card.is-exiting { animation: atlas-connect-card-exit 0.2s cubic-bezier(0.23, 1, 0.32, 1) both; }
+.dice-card.is-crit-success { --card-accent: #eab308; }
+.dice-card.is-crit-fail { --card-accent: #ef4444; }
+.dice-card-corner {
+  position: absolute; width: 40px; height: 40px; color: var(--card-accent); opacity: 0.6; pointer-events: none;
+  -webkit-mask-image: linear-gradient(135deg, black 10%, transparent 60%); mask-image: linear-gradient(135deg, black 10%, transparent 60%);
+}
+.dice-card-corner--tl { top: -5px; left: -5px; }
+.dice-card-corner--tr { top: -5px; right: -5px; transform: scaleX(-1); }
+.dice-card-corner--bl { bottom: -5px; left: -5px; transform: scaleY(-1); }
+.dice-card-corner--br { bottom: -5px; right: -5px; transform: scale(-1); }
+.dice-card-body { display: flex; flex-direction: column; gap: 12px; flex: 1; min-width: 0; }
+.dice-card-main { position: relative; min-height: 48px; display: flex; align-items: center; gap: 12px; }
+.dice-card-avatar {
+  width: 48px; height: 48px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%;
+  box-shadow: 0 0 0 1.5px color-mix(in oklch, var(--card-accent) 60%, transparent), 0 2px 6px color-mix(in oklch, #000 45%, transparent);
+  background: var(--accent); color: #fff; font-weight: 600; font-size: 18px; user-select: none;
+  animation: atlas-connect-card-rise 0.3s cubic-bezier(0.23, 1, 0.32, 1) 80ms both;
+}
+.dice-card-content { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; animation: atlas-connect-card-rise 0.3s cubic-bezier(0.23, 1, 0.32, 1) 120ms both; }
+.dice-card-name, .dice-card-ability { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dice-card-name { font-size: 13px; font-weight: 600; }
+.dice-card-ability { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: color-mix(in oklch, var(--card-accent) 75%, var(--text)); }
+.dice-card-advantage { align-self: flex-start; font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.dice-card-formula { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.dice-card-result { flex-shrink: 0; min-width: 48px; display: flex; align-items: center; justify-content: flex-end; animation: atlas-connect-card-flare 0.7s cubic-bezier(0.23, 1, 0.32, 1) 300ms both; }
+.dice-card-total {
+  display: block; font-size: 36px; line-height: 1; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+  padding-top: 0.06em; color: var(--card-accent); animation: atlas-connect-card-land 0.5s cubic-bezier(0.23, 1, 0.32, 1) 300ms both;
+}
+.dice-card-toggle {
+  display: flex; align-items: center; gap: 4px; align-self: flex-start; min-height: 0; height: auto; padding: 4px 0; margin: -4px 0;
+  background: none; border: 0; box-shadow: none; cursor: pointer; color: var(--muted); font: inherit; transition: color 100ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.dice-card-toggle:hover { color: var(--muted); background: none; }
+.dice-card-toggle .tool-icon { width: 12px; height: 12px; transition: transform 100ms cubic-bezier(0.4, 0, 0.2, 1); }
+.dice-card-toggle.is-open .tool-icon { transform: rotate(180deg); }
+.dice-card-toggle-label { font-size: 11px; font-weight: 500; }
+.dice-card-details { display: flex; flex-wrap: wrap; gap: 4px; }
+.dice-card-details[hidden] { display: none; }
+.dice-card-die {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 22px; padding: 0 4px; box-sizing: border-box;
+  font-size: 12px; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; border-radius: 4px;
+  background: var(--hover); box-shadow: inset 0 1px 0 color-mix(in oklch, #ffffff 8%, transparent); color: var(--text);
+}
+.dice-card-die.is-max { background: color-mix(in oklch, #22c55e 15%, transparent); color: #22c55e; }
+.dice-card-die.is-min { background: color-mix(in oklch, #ef4444 15%, transparent); color: #ef4444; }
+.dice-card-die.is-dropped, .dice-card-die.is-rerolled { background: transparent; box-shadow: inset 0 0 0 1px var(--border); color: var(--muted); text-decoration: line-through; }
+.dice-card-die.is-success { background: color-mix(in oklch, #22c55e 15%, transparent); color: #22c55e; }
+.dice-card-die.is-failure { background: color-mix(in oklch, #ef4444 15%, transparent); color: #ef4444; }
+@media (prefers-reduced-motion: reduce) {
+  .dice-card, .dice-card-avatar, .dice-card-content, .dice-card-result, .dice-card-total { animation-duration: 1ms !important; animation-delay: 0ms !important; }
+}
+
+/* The player's own roll, thrown as Atlas's 3D dice at the top of the map (`dice3d/throwPanel.mts`). */
+.dice-throws { display: contents; }
+.dice-throws:empty { display: none; }
+.dice-throw {
+  pointer-events: auto; width: min(21rem, calc(100vw - 32px)); display: grid; gap: var(--inset); padding: var(--inset);
+  background: var(--card); color: var(--text); border: var(--panel-border) solid var(--border); border-radius: var(--panel-radius);
+  box-shadow: var(--shadow); cursor: pointer; touch-action: manipulation; animation: dice-throw-in 0.3s ease-out both;
+}
+.dice-throw.is-leaving { opacity: 0; transform: translateY(-14px) scale(0.96); transition: opacity 0.43s, transform 0.43s; }
+.dice-throw.is-crit-success { border-color: #2f9e44; box-shadow: var(--shadow), 0 0 24px rgba(47, 158, 68, 0.45); }
+.dice-throw.is-crit-fail { border-color: #e03131; box-shadow: var(--shadow), 0 0 24px rgba(224, 49, 49, 0.45); }
+.dice-throw-header { display: flex; align-items: center; gap: var(--inset); }
+.dice-throw-label { flex: 1; min-width: 0; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dice-throw-close { width: 32px; height: 32px; margin: 0; font-size: 18px; border-top-right-radius: var(--inset-radius); }
+.dice-throw-stage { position: relative; height: min(13rem, 40vh); overflow: hidden; border-radius: 12px; }
+/* A phone on its side: a lower stage, and the throw beside the notice and toast rather than under them, clear of the toolbar. */
+@media (max-height: 500px) {
+  /* What the top bar, the panel's own parts and the toolbar leave of the height, at most 22vh. */
+  .dice-throw-stage { height: max(3.5rem, min(22vh, calc(100vh - 292px))); }
+  .dice-throw-slot, .dice-throw-slot.has-breakdown { min-height: 2.6rem; }
+}
+@media (max-height: 500px) and (min-width: 560px) {
+  .top-stack { flex-direction: row; align-items: flex-start; }
+}
+/* Atlas draws in the canvas's bottom-left corner and lets it only grow (`DiceRenderer.setView`): the stage clips the rest. */
+.dice-throw-stage canvas { position: absolute; bottom: 0; left: 0; display: block; max-width: none; }
+.dice-throw-slot { margin: 0; min-height: 3.2rem; display: grid; justify-items: center; align-content: center; gap: 2px; }
+.dice-throw-slot.has-breakdown { min-height: 4.25rem; }
+.dice-throw-formula { color: var(--muted); }
+.dice-throw-total { font-size: 32px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.dice-throw-breakdown { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+/* What a duality roll came with: Hope's gold, Fear's violet, a critical's green, each mixed with the text's colour so it reads on light and dark. */
+.duality-outcome { align-self: flex-start; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.duality-outcome.is-hope { color: color-mix(in srgb, #ca8a04 75%, var(--text)); }
+.duality-outcome.is-fear { color: color-mix(in srgb, #7c3aed 65%, var(--text)); }
+.duality-outcome.is-critical { color: color-mix(in srgb, #2f9e44 75%, var(--text)); }
+.dice-entry-summary > .duality-outcome { align-self: baseline; margin-left: auto; }
+.dice-throw-slot > .duality-outcome { align-self: auto; font-size: 16px; }
+@keyframes dice-throw-in { from { opacity: 0; transform: translateY(-28px) scale(0.92); } }
+@media (prefers-reduced-motion: reduce) { .dice-throw, .dice-throw.is-leaving { animation: none; transition: none; transform: none; } }
+
+/* Roll display in the menu: Atlas's three choices as a segmented row. */
+.dice-display { display: grid; gap: 8px; }
+.dice-display-label { font-size: 14px; font-weight: 600; }
+.segmented { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 12px; }
+.segmented-option { flex: 1; min-height: 36px; padding: 0 8px; background: transparent; color: var(--text); font-weight: 500; border-radius: 8px; }
+.segmented-option[aria-pressed="true"] { background: var(--accent); color: #fff; }
+
+/* The Dice log button sits beside Menu. */
+.icon-button + .icon-button { margin-left: 0; }
+.icon-button .tool-icon { width: 20px; height: 20px; }
+
+@media (max-width: 720px) {
+  .sheet-panel, .dice-log {
+    top: auto; right: 0; width: auto; max-height: 70%; border-right: 0; border-top: 1px solid var(--border); border-radius: 16px 16px 0 0;
+    padding-right: max(var(--inset), env(safe-area-inset-right));
+  }
+  /* Follow GM and Fit map move above the toolbar. */
+  .view-buttons { bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--toolbar-height) + var(--inset)); }
+}
+
+/* The card beside a hovered token, as Atlas's ConditionHoverPanel draws it: its elevated surface (radius 12, a 1.5 px
+   border in the text colour at 0.18, a soft three-layer shadow), 8 px padding and gap, one row per condition, 13 px at
+   weight 500; it fades in over 100 ms while it slides 4 px out of the token and grows from 0.97. Placed by `HoverCardView`. */
+.hover-card {
+  position: fixed; left: var(--hover-x, 0); top: var(--hover-y, 0); z-index: 5; max-width: 260px; box-sizing: border-box;
+  padding: 8px; display: grid; gap: 8px; pointer-events: none;
+  background: color-mix(in srgb, var(--card) 97%, transparent); color: var(--text);
+  border: 1.5px solid color-mix(in srgb, var(--text) 18%, transparent); border-radius: 12px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 13px; font-weight: 500; line-height: 1.3;
+  box-shadow: 0 5px 2px rgba(0, 0, 0, 0.05), 0 7px 4px rgba(0, 0, 0, 0.05), 0 9px 6px rgba(0, 0, 0, 0.05);
+  opacity: 0; transform: translateX(-4px) scale(0.97); transform-origin: left center;
+  transition: opacity 100ms cubic-bezier(0.23, 1, 0.32, 1), transform 100ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.hover-card[hidden] { display: none; }
+.hover-card.is-open { opacity: 1; transform: none; }
+.hover-card-row { display: flex; align-items: center; gap: 8px; }
+.hover-card-badge { flex: none; width: 20px; height: 20px; margin: -2px; }
+.hover-card-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hover-card-title { font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .hover-card { transition: none; } }
+
+/* "Your turn": the move notice's look, in the accent colour. */
+.turn-notice {
+  margin: 0; padding: var(--gap); background: var(--bar); border: 1px solid var(--accent); border-radius: 8px; pointer-events: none;
+  color: var(--accent); font-weight: 600;
+}
+
+/* The player's sheets: their tokens' numbers and stat blocks, with buttons that ask the GM to roll. */
+.sheet-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.sheet-tab { min-height: 32px; padding: 4px 10px; background: var(--card); color: var(--text); border: 1px solid var(--border); font-weight: 500; }
+.sheet-tab[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.sheet-body { display: grid; gap: 8px; font-size: 14px; line-height: 1.45; user-select: text; -webkit-user-select: text; }
+.sheet-body p, .sheet-body h3, .sheet-body h4 { margin: 0; }
+.sheet-name { font-size: 18px; }
+.sheet-subtitle, .sheet-empty { color: var(--muted); font-style: italic; }
+.sheet-numbers { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
+.sheet-number { display: flex; align-items: center; gap: 8px; }
+.sheet-number-name { flex: 1; color: var(--muted); }
+.sheet-number-value { font-weight: 700; font-variant-numeric: tabular-nums; }
+.sheet-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--sheet-dot); }
+.sheet-label { color: var(--muted); font-weight: 600; }
+.sheet-stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; text-align: center; }
+.sheet-stat { display: grid; gap: 2px; padding: 4px 0; border: 1px solid var(--border); border-radius: 8px; }
+.sheet-stat-name { color: var(--muted); font-size: 11px; font-weight: 600; }
+.sheet-stat-score { font-weight: 700; }
+.sheet-bonuses { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sheet-section { margin-top: 4px !important; padding-bottom: 2px; border-bottom: 1px solid var(--border); color: var(--accent); font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; }
+.sheet-roll {
+  display: inline; min-height: 0; line-height: inherit; vertical-align: baseline; padding: 0 2px; margin: 0 -2px; border: 0; border-radius: 4px;
+  background: transparent; color: var(--accent); font: inherit; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer;
+  text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: color-mix(in oklch, var(--accent) 40%, transparent); text-underline-offset: 3px;
+  transition: background-color 100ms cubic-bezier(0.4, 0, 0.2, 1), text-decoration-color 100ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.sheet-stat .sheet-roll { justify-self: center; }
+/* Atlas's dice links (`.atlas-dice-link`): accent text, a faint underline that gives way to a wash on hover. */
+.sheet-roll:hover, .sheet-roll:focus-visible { background: color-mix(in oklch, var(--accent) 14%, transparent); text-decoration-color: transparent; outline: none; }
+.sheet-roll:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.sheet-roll:active { background: color-mix(in oklch, var(--accent) 24%, transparent); }
+/* A roll's right-click menu, where it was opened inside the drawer. */
+.sheet-roll-menu { top: var(--menu-y, 0); left: var(--menu-x, 0); bottom: auto; right: auto; min-width: 220px; }
+
+/* The image the GM shows players, as Atlas's image display (image-display.scss): over the whole map on a dark scrim,
+   the image at most nine tenths of it with the floating surfaces' corners, a round close button at the top right.
+   The title is read out, not shown. Motion and pan and zoom: `HandoutView`. */
+.handout {
+  position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, 0.9); cursor: grab; -webkit-user-select: none; user-select: none; touch-action: none; overflow: hidden;
+}
+.handout[hidden] { display: none; }
+.handout.is-dragging { cursor: grabbing; }
+.handout.is-leaving { pointer-events: none; }
+.handout-header { position: static; }
+.handout-header h2 {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.handout-header .icon-button {
+  position: absolute; top: 20px; right: 20px; z-index: 1; width: 40px; height: 40px; min-height: 0; padding: 0;
+  display: flex; align-items: center; justify-content: center; border-radius: 50%; cursor: pointer; box-shadow: none;
+  background: rgb(38, 38, 38); border: 1px solid rgba(255, 255, 255, 0.3); color: #ffffff; transition: all 0.2s;
+}
+.handout-header .icon-button:hover { background: rgb(64, 64, 64); transform: scale(1.1); }
+.handout-status { margin: 0; color: rgba(255, 255, 255, 0.7); text-align: center; }
+.handout-canvas {
+  display: block; width: auto; height: auto; max-width: 90%; max-height: 90%; border-radius: 24px; pointer-events: none;
+  transform: translate(var(--handout-x, 0), var(--handout-y, 0)) scale(var(--handout-scale, 1)); transform-origin: center center;
+}
+.handout-status:not([hidden]) + .handout-canvas { display: none; }
+
+/* The initiative list: Atlas 0.20's players' list as a row across the top (atlas-initiative.css draws it; the markup is
+   Atlas's, `initiativeView.mts`). Only its place is the page's: below the two top pills, centred, as wide as the window
+   leaves it (the row scrolls sideways past that), and the notices under the pills move down to stand below it. */
+.table {
+  --atlas-player-initiative-scale: 1;
+  --initiative-top: calc(max(12px, env(safe-area-inset-top)) + var(--toolbar-height) + var(--gap));
+  --initiative-height: calc(96px * var(--atlas-player-initiative-scale));
+}
+@media (max-width: 600px) { .table { --atlas-player-initiative-scale: 0.8; } }
+.table .initiative-panel {
+  top: var(--initiative-top); left: 50%; right: auto; width: max-content; z-index: 1;
+  max-width: calc(100% - 2 * max(12px, env(safe-area-inset-left), env(safe-area-inset-right)));
+}
+.table:has(.initiative-panel:not([hidden])) .top-stack { margin-top: calc(var(--initiative-top) + var(--initiative-height) + var(--gap)); }
+/* The row scrolls sideways under a finger, though the table itself takes no touch. */
+.initiative-panel .atlas-initiative-panel__list { touch-action: pan-x; overscroll-behavior: contain; }
+/* A card that finds its token on the map. */
+.initiative-panel .is-findable { cursor: pointer; }
+.initiative-panel .is-findable:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
+
+/* A resource on a sheet as Atlas's stat block gauge (TrackView, _sheet-numbers.scss): a thin track filled in the accent,
+   with "current / max" beside it. */
+.sheet-gauge { display: inline-flex; align-items: center; gap: 8px; }
+.sheet-gauge-track { display: block; width: 96px; height: 6px; overflow: hidden; border-radius: 999px; background: var(--border); }
+.sheet-gauge-fill { display: block; height: 100%; background: var(--accent); transform: scaleX(var(--sheet-gauge-share, 0)); transform-origin: left center; }
+.sheet-roll.is-static { cursor: default; text-decoration: none; }
+/* Atlas's Ctrl/Cmd+hover stat block preview (statblock-preview-window.scss): the sheet as a stat block card on the
+   elevated shadow, by the pointer, easing in. Placed by `StatblockPreviewView`. */
+@keyframes atlas-connect-preview-in { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
+.statblock-preview {
+  position: fixed; left: var(--preview-x, 0); top: var(--preview-y, 0); z-index: 6; pointer-events: none;
+  box-sizing: border-box; width: max-content; max-width: min(420px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: hidden;
+  padding: 16px; border-radius: 12px; background: var(--card); color: var(--text); font-size: 13px;
+  border: 1.5px solid color-mix(in srgb, var(--text) 18%, transparent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1), 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+.statblock-preview[hidden] { display: none; }
+.statblock-preview.is-open { animation: atlas-connect-preview-in 200ms cubic-bezier(0.23, 1, 0.32, 1); transform-origin: left top; }
+@media (prefers-reduced-motion: reduce) { .statblock-preview.is-open { animation: none; } }
+
+/* Atlas's tooltip (primitives/tooltip.css): a 12 px card with a 1.5 px border in the text colour at 0.18, 1.4 line
+   height, fading in over 120 ms while it grows from 0.96 and rises 4 px towards its button. */
+@keyframes atlas-connect-tip-in { from { opacity: 0; transform: translateX(-50%) translateY(4px) scale(0.96); } }
+@media (hover: hover) {
+  .tool-button[data-label]:hover::after, .tool-button[data-label]:focus-visible::after,
+  .tray-face[data-label]:hover::after, .tray-face[data-label]:focus-visible::after {
+    border-radius: 12px; border: 1.5px solid color-mix(in srgb, var(--text) 18%, transparent); line-height: 1.4;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15), 0 1px 3px rgba(0, 0, 0, 0.1);
+    animation: atlas-connect-tip-in 120ms ease-out;
+  }
+}
+/* Atlas's notice (_notices.scss), for "Your turn": its elevated surface, 12 px padding at 13 px, easing in 4 px from
+   above over 200 ms. The text keeps the accent, as the turn is the player's. */
+@keyframes atlas-connect-notice-in { from { opacity: 0; transform: translateY(-4px); } }
+.turn-notice {
+  padding: 12px; background: var(--card); border: 1.5px solid color-mix(in srgb, var(--text) 18%, transparent);
+  border-radius: 24px; box-shadow: var(--shadow); font-size: 13px; line-height: 1.3;
+  animation: atlas-connect-notice-in 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+/* Atlas's dice tray (dice-dropdown.scss) slides up 8 px as it opens; a die's count pops in from nothing. */
+@keyframes atlas-connect-tray-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes atlas-connect-badge-pop { from { transform: scale(0); } }
+.dice-tray:not([hidden]) { animation: atlas-connect-tray-in 0.2s ease-out both; }
+.tray-count { animation: atlas-connect-badge-pop 0.15s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .tool-button[data-label]::after, .tray-face[data-label]::after, .turn-notice,
+  .dice-tray:not([hidden]), .tray-count { animation: none; }
+}
+
+/* The frame of the scene before, over the map while it fades into the next (Atlas's scene-transition.scss). */
+.scene-transition-snapshot { grid-row: 1 / -1; grid-column: 1; display: block; width: 100%; height: 100%; pointer-events: none; }
+
+/* Clear my templates, under the Template tool's shapes: set apart by a rule, faint while the player has none. */
+.menu-entry--separated { position: relative; margin-top: 5px; }
+.menu-entry--separated::before { content: ''; position: absolute; left: 8px; right: 8px; top: -3px; border-top: 1px solid var(--border); }
+.menu-entry:disabled { opacity: 0.45; cursor: default; background: transparent; }
+
+/* A readable pin's note (`NoteView`): the sheets' drawer, its title as a heading and its text as Obsidian reads a note. */
+.note-panel .sheet-header h2 { color: var(--text); font-size: 16px; letter-spacing: normal; text-transform: none; overflow-wrap: anywhere; }
+.note-body { display: grid; gap: 8px; font-size: 14px; line-height: 1.5; user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }
+.note-body > *, .note-body blockquote > * { margin: 0; }
+.note-body h3, .note-body h4, .note-body h5, .note-body h6 { margin-top: 4px; font-weight: 600; }
+.note-body h3 { font-size: 16px; }
+.note-body ul, .note-body ol { padding-left: 20px; }
+.note-body .note-task { list-style: none; margin-left: -16px; }
+.note-body .note-indent-1 { margin-left: 16px; }
+.note-body .note-indent-2 { margin-left: 32px; }
+.note-body .note-indent-3, .note-body .note-indent-4 { margin-left: 48px; }
+.note-body blockquote { display: grid; gap: 6px; padding: 6px 10px; border-left: 3px solid var(--border); color: var(--muted); }
+.note-body .note-callout { border-left-color: var(--accent); background: var(--hover); border-radius: 8px; color: var(--text); }
+.note-body .note-callout-title { font-weight: 600; }
+.note-body code { padding: 0 4px; border-radius: 4px; background: var(--hover); font-size: 0.92em; }
+.note-body pre { overflow-x: auto; padding: 8px; border-radius: 8px; background: var(--hover); }
+.note-body pre code { padding: 0; background: none; }
+.note-body hr { border: 0; border-top: 1px solid var(--border); }
+.note-body mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; }
+.note-body .note-table { overflow-x: auto; }
+.note-body table { border-collapse: collapse; }
+.note-body th, .note-body td { padding: 4px 8px; border: 1px solid var(--border); text-align: left; }
+.note-body .note-status { color: var(--muted); font-style: italic; }
+/* The Move group's tools, above the laser's colours, as in Atlas's Move menu. */
+.swatch-menu .menu-section { display: flex; flex-direction: column; gap: 2px; margin: -4px -4px 0; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+
+/* The Move menu, as Atlas's: ticked tools, Laser colour (a row of squares, the chosen one ticked) and Laser size. */
+.swatch-menu { width: 248px; padding: 6px; gap: 6px; }
+.swatch-menu .menu-entry { height: 32px; padding: 0 10px 0 6px; gap: 8px; font-weight: 600; font-size: 13px; }
+.menu-check { width: 14px; height: 14px; display: inline-flex; visibility: hidden; }
+.menu-check .tool-icon { width: 14px; height: 14px; }
+.menu-entry.is-checked .menu-check { visibility: visible; }
+.menu-label { display: block; padding: 2px 6px 0; font-size: 13px; font-weight: 600; }
+.swatch-menu .swatch-grid { grid-template-columns: repeat(8, 1fr); gap: 4px; padding: 0 6px; }
+.swatch-menu .swatch { width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--border); position: relative; display: inline-flex; align-items: center; justify-content: center; }
+.swatch-menu .swatch.is-selected { border-color: transparent; box-shadow: 0 0 0 2px var(--card), 0 0 0 3px var(--accent); }
+.swatch-check { display: none; width: 16px; height: 16px; border-radius: 4px; background: rgba(0, 0, 0, 0.55); align-items: center; justify-content: center; }
+.swatch-check .tool-icon { width: 12px; height: 12px; background: #fff; }
+.swatch.is-selected .swatch-check { display: inline-flex; }
+.swatch-menu .menu-hint { padding: 0 6px; }
+.menu-slider { display: flex; flex-direction: column; gap: 6px; padding: 2px 6px 6px; }
+.menu-slider-head { display: flex; align-items: center; justify-content: space-between; }
+.menu-slider-head .menu-label { padding: 0; }
+.menu-slider-value { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.menu-slider input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
+
+/* Tabletop's 3D board, where the 2D map is, while the GM offers it. */
+#map[hidden] { display: none; }
+.board-3d { grid-row: 1 / -1; grid-column: 1; position: relative; width: 100%; height: 100%; min-height: 0; overflow: hidden; touch-action: none; }
+.board-3d[hidden] { display: none; }
+/* A cutscene: the black the 2D map fades into (the board sits above it), and the curtain of a client that cannot draw it. */
+.cutscene-overlay { grid-row: 1 / -1; grid-column: 1; z-index: 30; background: #000; opacity: 0; transition: opacity 600ms linear; pointer-events: auto; }
+.cutscene-overlay.is-black { opacity: 1; }
+.cutscene-overlay[hidden], .cutscene-curtain[hidden] { display: none; }
+.board-3d.is-cutscene { position: relative; z-index: 31; }
+.cutscene-curtain {
+  grid-row: 1 / -1; grid-column: 1; z-index: 40; background: #000; color: #fff; display: flex; align-items: center; justify-content: center;
+  font-size: 18px; text-align: center; padding: 16px; pointer-events: auto;
+}
+/* The tools are locked while a cutscene runs. */
+.table.is-cutscene .toolbar, .table.is-cutscene .sheet-panel, .table.is-cutscene .dice-tray, .table.is-cutscene #sheet-button, .table.is-cutscene .view-buttons { display: none !important; }
+/* The top bar (the menu, the dice log) stays reachable over the board and the black. */
+.table.is-cutscene .top-bar { z-index: 50; }
+.back-to-ar { grid-row: 2; grid-column: 1; align-self: end; justify-self: center; z-index: 5; margin-bottom: 72px; }
+.back-to-ar[hidden] { display: none; }
+.board-buttons { display: flex; align-items: center; gap: var(--inset); }
+/* In the toolbar: a rule before them, and nothing while none shows (the 2D map). */
+.toolbar-group { position: relative; padding-left: var(--inset); border-left: 1px solid var(--border); }
+.toolbar-group:not(:has(> button:not([hidden]))) { display: none; }
+.toolbar-group .toolbar-menu[hidden] { display: none; }
+.eye-menu { min-width: 160px; }
+/* Augmented reality: the camera's picture under the board, the board see-through round the map. */
+.ar-video { grid-row: 1 / -1; grid-column: 1; display: block; width: 100%; height: 100%; object-fit: cover; background: #000; pointer-events: none; }
+.ar-video[hidden] { display: none; }
+.board-3d.is-ar canvas { transition: opacity 0.25s; }
+.board-3d.is-ar-searching canvas { opacity: 0; }
+.board-3d.is-ar-lost canvas { opacity: 0.35; }
+/* AR's menu, above its button: the settings, Leave AR at the bottom. */
+.ar-panel { width: min(300px, calc(100vw - 32px)); max-height: calc(100vh - 180px); overflow-y: auto; padding: 8px; gap: 6px; border-radius: var(--panel-radius); }
+.ar-panel .menu-label { font-size: 12px; font-weight: 600; color: var(--muted); padding: 4px 8px 0; }
+.ar-panel .menu-hint { padding: 0 8px; }
+.ar-field { display: flex; flex-direction: column; gap: 4px; padding: 0 8px; font-size: 13px; }
+.ar-field select { width: 100%; }
+.ar-range { display: flex; align-items: center; gap: 6px; }
+.ar-range input { flex: 1; }
+.ar-check { display: flex; align-items: center; gap: 8px; padding: 4px 8px; font-size: 13px; }
+.ar-segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin: 0 4px; padding: 2px; border-radius: 12px; background: var(--hover); }
+.ar-segmented button { min-height: 32px; padding: 0 8px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font-size: 13px; }
+.ar-segmented button.is-selected { background: var(--card); box-shadow: var(--shadow); font-weight: 600; }
+.ar-prints { padding: 0 8px; font-size: 13px; }
+.ar-prints summary { cursor: pointer; padding: 6px 0; }
+.ar-prints .ar-print { display: block; padding: 4px 0; color: var(--accent); }
+.ar-leave { color: #d9534f; }
+/* What to do now: over the top of the picture, never in the way of taps. */
+.ar-hint {
+  position: absolute; z-index: 7; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 60px); transform: translateX(-50%);
+  width: max-content; max-width: min(420px, calc(100% - 32px)); margin: 0; padding: 10px 14px; border-radius: 14px;
+  background: rgba(20, 20, 24, 0.86); color: #f4f4f6; font-size: 14px; line-height: 1.4; text-align: center; pointer-events: none;
+}
+.ar-hint[hidden] { display: none; }
+/* The tracking numbers, in the top left corner. */
+.ar-debug {
+  position: absolute; z-index: 7; left: max(12px, env(safe-area-inset-left)); top: calc(max(12px, env(safe-area-inset-top)) + 120px);
+  margin: 0; padding: 8px 10px; border-radius: 10px; background: rgba(20, 20, 24, 0.8); color: #f4f4f6;
+  font: 11px/1.35 ui-monospace, monospace; white-space: pre-wrap; max-width: calc(100% - 24px); pointer-events: none;
+}
+.ar-debug[hidden] { display: none; }
+/* Calibrating: a card in the middle, step by step. */
+.ar-wizard {
+  position: absolute; z-index: 8; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(380px, calc(100% - 32px)); max-height: calc(100% - 140px); overflow-y: auto;
+  display: grid; gap: 10px; padding: 16px; border-radius: var(--panel-radius);
+  background: var(--card); color: var(--text); border: var(--panel-border) solid var(--border); box-shadow: var(--shadow);
+}
+.ar-wizard__dots { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; justify-content: center; }
+.ar-wizard__dots li { width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
+.ar-wizard__dots li.is-done { background: var(--accent); opacity: 0.5; }
+.ar-wizard__dots li.is-current { background: var(--accent); }
+.ar-wizard__title { margin: 0; font-size: 17px; }
+.ar-wizard__text { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.ar-wizard__diagram { width: 100%; max-height: 120px; }
+.ar-wizard__page { fill: #fff; stroke: var(--border); stroke-width: 1; }
+.ar-wizard__marker { fill: #222; }
+.ar-wizard__label { font: 600 8px sans-serif; fill: var(--muted); }
+.ar-wizard__phone { fill: var(--accent); }
+.ar-wizard__phone.is-above { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 3 2; }
+.ar-wizard__arrow { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 4 3; }
+.ar-wizard__checks { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.ar-wizard__checks li { display: flex; gap: 8px; align-items: baseline; }
+.ar-wizard__checks li::before { content: '○'; color: var(--muted); }
+.ar-wizard__checks li.is-ok::before { content: '✓'; color: #2e9d58; font-weight: 700; }
+.ar-wizard__checks li.is-off { color: var(--muted); }
+.ar-wizard__progress { width: 100%; }
+.ar-wizard__actions { display: flex; justify-content: space-between; gap: 8px; }
+.ar-wizard__actions button { flex: 1; min-height: 40px; }
+/* The board draws the camera's picture itself (each with its own pose): the live video steps back, still playing. */
+.ar-video.is-behind { opacity: 0; }
+/* Room tracking: the session shows the board; the page's canvas would cover it. */
+.board-3d.is-room-ar canvas { visibility: hidden; }
+/* Room tracking's overlay is laid over the camera: see-through but for the page's buttons and panels. */
+.table.is-room-ar-overlay { background: transparent; }
+/* Following the GM or fitting the map moves the usual camera: in AR the phone is the camera. */
+.table:has(.board-3d.is-ar) .view-buttons { display: none; }
+
+/* Through a token's eyes Tabletop's spell toolbar takes the toolbar's place (sceneSwitch's onSeeing). */
+.toolbar[hidden] { display: none; }
+
+/* A toolbar button whose face is a word (AR) rather than an icon. */
+.tool-word { font-weight: 700; font-size: 13px; letter-spacing: 0.04em; line-height: 1; }
+
+/* The turn banner (atlas-turn-banner.css draws it; the markup is Atlas's, `turnBannerView.mts`): over the whole table, 2D or 3D,
+   above the lists and tools, under a cutscene's black. It takes no clicks. */
+.table .turn-banner { z-index: 10; }

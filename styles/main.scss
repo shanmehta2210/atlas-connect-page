@@ -1,0 +1,14 @@
+// Atlas VTT Connect styles. Uses Obsidian's variables and the mixins copied from Atlas (_atlas-mixins.scss).
+@use 'atlas-mixins' as *;
+@use 'primitives';
+@use 'settings-rows';
+@use 'native-modal';
+@use '../src/app/online/ui/online-session';
+@use '../src/app/online/gm-ui/online-panel';
+@use '../src/connect/stockUi/stock-dock';
+@use 'online-scene-canvas';
+@use '../src/app/online/sharing/ui/sharing';
+@use '../src/app/online/sharing/people/ui/people';
+@use '../src/app/online/sharing/display/share-tags';
+@use '../src/app/online/sharing/receive/ui/shared-with-me';
+@use '../src/app/online/sharing/merge/ui/merge';
