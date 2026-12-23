@@ -11,7 +11,9 @@
  * from one player, of either kind, are ignored. A `GmSession` handler, started after the token control host.
  */
 import type { DiceRollRequest, DiceRollResult, Disposer } from '@atlas-vtt/api-types';
+import type { StockFear } from '../../../connect/stockFear';
 import type { SessionHandler, SessionPlayer } from '../GmSession';
+import { dualityOutcome } from '../page/dualityRoll';
 import { MAX_CONTROL_MESSAGE_BYTES, type ControlMessage } from '../protocol';
 import { RateLimit } from '../rateLimit';
 import type { SceneSession } from '../scene/sceneSources';
@@ -29,6 +31,11 @@ export interface SheetRollExtras {
 
 /** A player's roll as `DiceHostOptions.roll` gets it: Atlas's request and what a roll from a sheet adds. */
 export type PlayerRollRequest = DiceRollRequest & SheetRollExtras;
+
+/** What a player's roll is besides, which Atlas's dice are not told: a reaction roll brings nobody Hope or Fear. */
+export interface PlayerRollExtras extends SheetRollExtras {
+  reaction?: true;
+}
 
 /**
  * Dice APIs that roll `SheetRollExtras` themselves (Connect's stand-in for a stock Atlas, whose dice tool takes the
@@ -75,6 +82,8 @@ export interface DiceHostOptions {
    * view): asked at each roll. Without it they do, as before Atlas 0.7 made them private unless shared.
    */
   gmRollsShared?: () => boolean;
+  /** The GM's Fear, raised by a player's roll with Fear; without it nothing counts it. */
+  fear?: StockFear | null;
 }
 
 /** Names a roll of a player's sheet from the GM's own copy of it; null when the player has no such roll there. */
@@ -125,7 +134,7 @@ export class DiceHost implements SessionHandler {
   /** The latest rolls, newest first. */
   private readonly history: LoggedRoll[] = [];
   /** The player whose roll Atlas is rolling now: the feed hears it before `roll` returns, so before its id is known. */
-  private rolling: { playerId: string; name: string } | null = null;
+  private rolling: { playerId: string; name: string; reaction: boolean } | null = null;
   private readonly stops: Array<() => void> = [];
   private sheets: SheetRollLabels | null = null;
 
@@ -172,21 +181,20 @@ export class DiceHost implements SessionHandler {
 
   /**
    * Rolls `formula` for `player` through Atlas, logged under their name and marked theirs, named after the ability of
-   * their sheet it was rolled from and with its side (`extras`); false when it went over their rolls a second or Atlas
-   * refused it.
+   * their sheet it was rolled from and with its side (`extras`): its total, or null when it went over their rolls a
+   * second or Atlas refused it.
    */
-  rollFor(player: SessionPlayer, formula: string, extras: SheetRollExtras = {}): boolean {
-    if (!this.limit.allow(player.playerId, Date.now())) return false;
+  rollFor(player: SessionPlayer, formula: string, { reaction, ...extras }: PlayerRollExtras = {}): number | null {
+    if (!this.limit.allow(player.playerId, Date.now())) return null;
     const label = player.name.slice(0, MAX_ROLLED_BY);
-    this.rolling = { playerId: player.playerId, name: label };
+    this.rolling = { playerId: player.playerId, name: label, reaction: reaction === true };
     try {
       // The map of the player's own scene: what they see, live or parked; none while they have no scene.
-      this.options.roll({ formula, mapPath: this.options.projection.slotOf(player.playerId)?.mapPath || null, rolledBy: label, ...extras });
-      return true;
+      return this.options.roll({ formula, mapPath: this.options.projection.slotOf(player.playerId)?.mapPath || null, rolledBy: label, ...extras }).total;
     } catch (error) {
       // Atlas refuses a formula it cannot roll by throwing; one player's roll must not stop the session's other messages.
       console.warn('[Atlas VTT Connect] A player roll was ignored:', error);
-      return false;
+      return null;
     } finally {
       this.rolling = null;
     }
@@ -200,7 +208,7 @@ export class DiceHost implements SessionHandler {
     const { rules } = this.options;
     if (!rules || !this.limit.allow(player.playerId, Date.now())) return;
     const label = player.name.slice(0, MAX_ROLLED_BY);
-    this.rolling = { playerId: player.playerId, name: label };
+    this.rolling = { playerId: player.playerId, name: label, reaction: message.sheet?.roll.reaction === true };
     try {
       let ability: string | undefined;
       // The rerolls the roll may hold are those of the sheet roll on the GM's copy; a free roll from the tray holds none.
@@ -245,6 +253,17 @@ export class DiceHost implements SessionHandler {
     const { session } = this.options;
     for (const playerId of admitted(session.getPlayers())) {
       session.send(playerId, { v: 1, type: 'dice-log', entries: [this.entryOf(roll, playerId)], replay: false });
+    }
+    if (rolling && !rolling.reaction && dualityOutcome(base.dice) === 'fear') this.raiseFear();
+  }
+
+  /** A player's action roll with Fear gives the GM a Fear, on the counter of the map they are on. */
+  private raiseFear(): void {
+    try {
+      this.options.fear?.raise(this.options.projection.shownSlot()?.tab.viewId ?? null);
+    } catch (error) {
+      // The roll itself is made and told: a counter that cannot be raised must not undo that.
+      console.warn("[Atlas VTT Connect] The GM's Fear was not raised:", error);
     }
   }
 

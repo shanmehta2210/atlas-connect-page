@@ -14,7 +14,7 @@ import type { DiceLogEntry } from '../tools/toolMessages';
 /** What the lazy chunk offers (`online-client/dice3d/diceThrows.mts`). */
 export interface DiceThrowModule {
   /** False when there is no WebGL: nothing was thrown. */
-  throwRoll(container: HTMLElement, roll: { result: DiceRollResult; scene: DiceScene; style: ThrowStyle; reduced: boolean }): boolean;
+  throwRoll(container: HTMLElement, roll: { result: DiceRollResult; scene: DiceScene; style: ThrowStyle; reduced: boolean; landed?: () => void }): boolean;
 }
 
 export interface OwnRollThrowsOptions {
@@ -24,6 +24,8 @@ export interface OwnRollThrowsOptions {
   load(): Promise<DiceThrowModule>;
   /** The roll shows as a result card after all. */
   fallback(entry: DiceLogEntry): void;
+  /** The thrown dice lie still and show their result. */
+  landed?(entry: DiceLogEntry): void;
 }
 
 export class OwnRollThrows {
@@ -39,7 +41,7 @@ export class OwnRollThrows {
     const result = diceLogResult(entry);
     const scene = diceSceneToShow(result, display);
     if (!scene) return false;
-    const roll = { result, scene, style: throwStyle(display), reduced: this.options.reducedMotion() };
+    const roll = { result, scene, style: throwStyle(display), reduced: this.options.reducedMotion(), landed: () => this.options.landed?.(entry) };
     this.loading ??= this.options.load();
     this.loading.then((dice) => {
       if (dice.throwRoll(this.options.container, roll)) return;

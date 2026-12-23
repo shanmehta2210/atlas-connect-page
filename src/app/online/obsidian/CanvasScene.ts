@@ -8,7 +8,7 @@
 import { setIcon } from 'obsidian';
 import type { MapSpell, SpellChange, SpellRequest } from '../tools/spells';
 import { SheetView } from '../../../../online-client/sheetView.mts';
-import type { AdvantageSide, SheetRollRef, TokenSheet } from '../../../../packages/atlas-host/src/sheets/sheets';
+import type { AdvantageSide, SheetRefused, SheetRollRef, SheetStateChange, TokenSheet } from '../../../../packages/atlas-host/src/sheets/sheets';
 import type { PlayerPing } from '../tools/pings';
 import type { MapTemplate } from '../tools/templates';
 import type { PinNoteAnswer } from '../tools/pinNotes';
@@ -40,7 +40,7 @@ import { rollRefusal } from './onlineRollRefusal';
 import { onlineSceneStatus } from './onlineSceneStatus';
 
 export type CanvasSceneService = Pick<OnlineJoinService, 'attach' | 'image' | 'reconnect' | 'sendDiceRoll' | 'sendTokenMove' | 'sendLaser' | 'sendSheetRoll' | 'sendPing' | 'sendTemplate'>
-  & Partial<Pick<OnlineJoinService, 'sendNoteRequest' | 'sendDoor' | 'model' | 'miniPainter' | 'boardPainter' | 'wantBoard' | 'images' | 'sendDiceResult' | 'sendSpell' | 'sendColor' | 'playerColor' | 'sendCutsceneReady'>>;
+  & Partial<Pick<OnlineJoinService, 'sendNoteRequest' | 'sendDoor' | 'sendSheetPlay' | 'model' | 'miniPainter' | 'boardPainter' | 'wantBoard' | 'images' | 'sendDiceResult' | 'sendSpell' | 'sendColor' | 'playerColor' | 'sendCutsceneReady'>>;
 
 export interface CanvasSceneOptions {
   dom: SceneDom;
@@ -145,6 +145,7 @@ export class CanvasScene implements OnlineSceneSink {
     this.sheetView = new SheetView({
       panel: dom.sheetPanel, body: dom.sheetBody, tabs: dom.sheetTabs, closeButton: dom.sheetClose, toggleButton: dom.sheetButton,
       onRoll: (tokenId, roll) => this.rollSheet(tokenId, roll),
+      ...(service.sendSheetPlay ? { onPlay: (tokenId, play) => service.sendSheetPlay?.(tokenId, play) ?? null } : {}),
       ...(options.active ? { active: options.active } : {}),
       doc,
     });
@@ -344,6 +345,7 @@ export class CanvasScene implements OnlineSceneSink {
    */
   ownRoll(entry: DiceLogEntry): void {
     this.log.log.toastRoll(entry);
+    this.sheetView.ownRoll(entry);
   }
 
   laser(laser: PlayerLaser): void {
@@ -375,6 +377,17 @@ export class CanvasScene implements OnlineSceneSink {
     this.sheetView.receive(entries);
     this.sheetEntries = entries;
     this.map?.setSheets(entries);
+  }
+
+  /** The values of one of those sheets changed, nothing else on it. */
+  sheetState(change: SheetStateChange): void {
+    this.sheetView.receiveState(change);
+    this.sheetEntries = this.sheetView.entries;
+    this.map?.setSheets(this.sheetEntries);
+  }
+
+  sheetRefused(refused: SheetRefused): void {
+    this.sheetView.receiveRefusal(refused);
   }
 
   /** Whether the GM can send Tabletop's board of the scene, and whether it takes dice thrown on it. */
@@ -579,7 +592,8 @@ export class CanvasScene implements OnlineSceneSink {
     const board = this.diceBoard();
     const entry = board ? this.sheetEntries.find((candidate) => candidate.tokenId === tokenId) : undefined;
     // A reroll is asked of a board that says it throws one (`rerolls`); any other throws the dice plain and marks none.
-    const thrown = entry ? sheetThrow(entry, roll, this.diceOffer?.rules ?? null, board?.throwsRerolls === true) : null;
+    // What a roll adds of the sheet is paid for where it is rolled: the GM's Atlas rolls that one.
+    const thrown = entry && !roll.with && roll.kind !== 'plain' ? sheetThrow(entry, roll, this.diceOffer?.rules ?? null, board?.throwsRerolls === true) : null;
     return thrown ? this.throwOr({ ...thrown, sheet: { tokenId, roll } }, send) : send();
   }
 

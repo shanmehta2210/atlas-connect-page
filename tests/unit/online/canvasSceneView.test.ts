@@ -290,6 +290,31 @@ describe('CanvasSceneView', () => {
     expect(results).not.toHaveBeenCalled();
   });
 
+  it("plays on the player's sheet, shows the values the GM answers with, and says why something was not done", async () => {
+    const w = world();
+    const { view } = w.open();
+    await view.onOpen();
+    const played = vi.spyOn(w.service, 'sendSheetPlay').mockReturnValue(1);
+    const rolled = vi.spyOn(w.service, 'sendSheetRoll').mockReturnValue(true);
+    const sink = w.sinks[0]!;
+    sink.session(admitted);
+    const play = { duality: true as const, uses: [], bonuses: [{ name: 'Old sailor', value: 2, experience: true as const }], tracks: [{ key: 'hope', label: 'Hope', max: 6, counts: 'down' as const, of: 'hope' as const }] };
+    const html = '<div><span data-connect-track="hope" class="atlas-sb-track-boxes"></span><span data-connect-bonus="Old sailor">Old sailor</span><span data-connect-roll="0">+1</span></div>';
+    sink.sheets?.([{ tokenId: 't1', name: 'Anna', resources: [], sheet: null, state: { marks: {} }, card: { html, css: '', variables: {}, rolls: [{ formula: '+1', text: '+1', label: 'Agility' }], play } }]);
+    const card = (): ShadowRoot => view.contentEl.querySelector('.sheet-card')!.shadowRoot!;
+    const tap = (label: string): void => card().querySelector<HTMLElement>(`[aria-label^="${label}"]`)!.click();
+    tap('Hope 2');
+    expect(played).toHaveBeenCalledWith('t1', { kind: 'mark', values: { hope: 2 } });
+    sink.sheetState?.({ tokenId: 't1', resources: [], state: { marks: { hope: 3 } }, seq: 1 });
+    expect(card().querySelectorAll('.is-marked')).toHaveLength(3);
+    sink.sheetRefused?.({ tokenId: 't1', refusal: { reason: 'used' } });
+    expect(view.contentEl.querySelector('.sheet-bar')!.shadowRoot!.querySelector('.message')?.textContent).toBe('That was already used.');
+    // A roll that adds an Experience goes to the GM as it is: it is paid for where it is rolled.
+    tap('Old sailor');
+    tap('Roll Agility');
+    expect(rolled).toHaveBeenCalledWith('t1', { kind: 'card', index: 0, text: '+1', with: { bonuses: ['Old sailor'] } });
+  });
+
   it('lists the dice log and shows the own roll as a result card', async () => {
     const w = world();
     const { view } = w.open();

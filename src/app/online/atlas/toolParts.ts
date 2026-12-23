@@ -11,7 +11,9 @@ import { PingRelay } from '../tools/PingRelay';
 import { MeasureHost } from '../tools/MeasureHost';
 import { DoorHost } from '../tools/DoorHost';
 import type { StockDoors } from '../../../connect/stockDoors';
+import type { StockFear } from '../../../connect/stockFear';
 import type { StockMeasures } from '../../../connect/stockMeasures';
+import type { StockValues } from '../../../connect/stockValues';
 import type { SheetCard } from '../../../../packages/atlas-host/src/sheets/sheetCards';
 
 /** The tokens the GM assigns players, moved through Atlas's `tokens.move`; without `tokens` there is no host and no control list is sent. */
@@ -51,11 +53,11 @@ export function offeredRulesOf(atlas: Pick<AtlasExtension, 'rules'>): (mapPath: 
 
 /**
  * Player rolls are rolled by Atlas with the collection's rules, and every roll Atlas logs reaches the players' log.
- * With `rules`, players' physical rolls are judged by them and published into that log.
+ * With `rules`, players' physical rolls are judged by them and published into that log. `fear`: the GM's counter of it.
  */
-export function diceHostPart(dice: DiceApi, rules?: (mapPath: string | null) => OfferedDiceRules, gmRollsShared?: () => boolean): NonNullable<OptionalParts['dice']> {
+export function diceHostPart(dice: DiceApi, rules?: (mapPath: string | null) => OfferedDiceRules, gmRollsShared?: () => boolean, fear: StockFear | null = null): NonNullable<OptionalParts['dice']> {
   return ({ session, projection }) => new DiceHost({
-    session, projection, ...(rules ? { rules } : {}), ...(gmRollsShared ? { gmRollsShared } : {}),
+    session, projection, fear, ...(rules ? { rules } : {}), ...(gmRollsShared ? { gmRollsShared } : {}),
     // Connect's stock stand-in hands the ability and the side to Atlas's dice tool; an Atlas API takes neither.
     roll: (request) => dice.roll(SHEET_AWARE_DICE.has(dice) ? request : foldedRequest(request)),
     feed: { subscribe: (listener) => dice.onRolled(listener), publish: (result) => { dice.publish(result); } },
@@ -94,11 +96,12 @@ export interface StatblockSource {
 
 /**
  * Players' own sheets over Atlas's rules (the resources of each map's collection) and the stat blocks tokens link;
- * without a stat block source they carry numbers only.
+ * without a stat block source they carry numbers only. What players mark on them is written through `values` (a stock
+ * Atlas's store; null where this Atlas has none, and a sheet is then only read and rolled from).
  */
-export function sheetHostPart(atlas: Pick<AtlasExtension, 'rules'>, statblocks: StatblockSource | null): NonNullable<OptionalParts['sheets']> {
-  return ({ session, projection, control, rollFor }) => new SheetHost({
-    session, projection, control,
+export function sheetHostPart(atlas: Pick<AtlasExtension, 'rules'>, statblocks: StatblockSource | null, values: StockValues | null = null): NonNullable<OptionalParts['sheets']> {
+  return ({ session, projection, control, rollFor, notify }) => new SheetHost({
+    session, projection, control, values, notify,
     resources: (mapPath) => atlas.rules.forMap(mapPath).resources,
     readStatblock: (token) => statblocks?.read(token) ?? null,
     ...(statblocks?.card ? { readCard: (token: Character) => statblocks.card?.(token) ?? null } : {}),

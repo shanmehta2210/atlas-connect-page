@@ -21,6 +21,10 @@ export interface DiceTrayViewOptions {
   root: HTMLElement;
   /** Sends the roll to the GM, with the side the player chose where one applies; false when it could not go. */
   roll(dice: DiceSelection, modifier: number, advantage?: AdvantageSide): boolean;
+  /** Rolls the game's own roll with what the player's sheet adds to it; null where it adds nothing, and `roll` sends it. */
+  rollAdded?(modifier: number, side: AdvantageSide | null): boolean | null;
+  /** What that is, for the formula; empty for nothing. */
+  added?(): string;
   /** The tray rolled and wants to close. */
   onClose(): void;
 }
@@ -131,7 +135,8 @@ export class DiceTrayView {
   /** Opens or closes the tray; like Atlas's, it opens empty. */
   setOpen(open: boolean): void {
     this.options.root.hidden = !open;
-    if (!open) this.empty();
+    if (open) this.render();
+    else this.empty();
   }
 
   private die(sides: TrayDie): HTMLElement {
@@ -170,7 +175,8 @@ export class DiceTrayView {
   private roll(): void {
     const roll = this.tray.roll();
     if (!roll) return;
-    if (!this.options.roll(roll.dice, roll.modifier, roll.advantage)) {
+    const added = this.tray.standardRoll ? this.options.rollAdded?.(roll.modifier, roll.advantage ?? null) ?? null : null;
+    if (!(added ?? this.options.roll(roll.dice, roll.modifier, roll.advantage))) {
       // Not sent (too fast, or not connected): the tray keeps its dice for another try.
       this.note.textContent = ROLL_WAIT_NOTE;
       return;
@@ -201,7 +207,8 @@ export class DiceTrayView {
     this.decrease.disabled = modifier <= -MAX_MODIFIER;
     this.increase.disabled = modifier >= MAX_MODIFIER;
     const formula = this.tray.formula();
-    this.formula.textContent = formula === '' ? EMPTY_TRAY_TEXT : formula;
+    const added = this.tray.standardRoll ? this.options.added?.() ?? '' : '';
+    this.formula.textContent = formula === '' ? EMPTY_TRAY_TEXT : added ? `${formula}, ${added}` : formula;
     this.formula.classList.toggle('is-empty', formula === '');
     const applies = this.tray.canChooseSide();
     const chosen = this.tray.side ?? 'normal';

@@ -11,7 +11,8 @@ import { CutsceneExtrasInbox, mergeBoardExtras } from './scene/cutsceneExtrasInb
 import type { SceneCamera } from './scene/sceneCamera';
 import type { PlayerScene, ScenePoint } from './scene/sceneTypes';
 import type { DiceLogEntry, OfferedDiceRules, PhysicalRoll, PlayerLaser } from './tools/toolMessages';
-import type { AdvantageSide, SheetRollRef, TokenSheet } from '../../../packages/atlas-host/src/sheets/sheets';
+import type { AdvantageSide, SheetRefused, SheetRollRef, SheetStateChange, TokenSheet } from '../../../packages/atlas-host/src/sheets/sheets';
+import type { SheetPlay } from '../../../packages/atlas-host/src/sheets/cardPlay';
 import type { PinNoteAnswer } from './tools/pinNotes';
 import type { DoorRefused } from './tools/doors';
 import type { PlayerPing } from './tools/pings';
@@ -85,6 +86,10 @@ export interface PlayerSessionOptions {
   onLaser?(laser: PlayerLaser): void;
   /** The sheets of the tokens this player controls (`token-sheets`): their exact numbers and stat blocks. */
   onSheets?(entries: readonly TokenSheet[]): void;
+  /** The values of one of those sheets changed, nothing else on it; `seq`: the request of this player it answers. */
+  onSheetState?(change: SheetStateChange): void;
+  /** Something this player did on their sheet was not done; `seq`: which (none: a roll that added something of the sheet). */
+  onSheetRefused?(refused: SheetRefused): void;
   /** Someone else's ping, for the scene `sceneId`. */
   onPing?(ping: PlayerPing): void;
   /**
@@ -154,6 +159,8 @@ export class PlayerSession {
   /** The client asked for the revealed scenes (`cutscene-ready`): asked again on every admission. */
   private cutsceneReady = false;
   private readonly cutsceneExtras = new CutsceneExtrasInbox();
+  /** The number of this player's latest request on their sheet. */
+  private sheetSeq = 0;
 
   private readonly inbox: PlayerSceneInbox;
   /** What the views draw of the scene's measures, worked out from each scene as it arrives. */
@@ -272,6 +279,17 @@ export class PlayerSession {
     if (this.finished || this.state.status !== 'admitted' || !this.link) return false;
     this.link.send('control', encodeControl({ v: 1, type: 'sheet-roll', tokenId, roll }));
     return true;
+  }
+
+  /**
+   * Asks the GM for something else on the player's own sheet: a box marked, an ability used. Gives the request's number,
+   * which the answer names (`onSheetState`, `onSheetRefused`); null when it cannot go.
+   */
+  sendSheetPlay(tokenId: string, play: SheetPlay): number | null {
+    if (this.finished || this.state.status !== 'admitted' || !this.link) return null;
+    this.sheetSeq += 1;
+    this.link.send('control', encodeControl({ v: 1, type: 'sheet-play', tokenId, play, seq: this.sheetSeq }));
+    return this.sheetSeq;
   }
 
   /** Sends new points of this player's laser for the scene they have; false when it cannot go. */
@@ -448,6 +466,12 @@ export class PlayerSession {
         break;
       case 'token-sheets':
         this.options.onSheets?.(message.entries);
+        break;
+      case 'sheet-state':
+        this.options.onSheetState?.({ tokenId: message.tokenId, resources: message.resources, state: message.state, ...(message.seq === undefined ? {} : { seq: message.seq }) });
+        break;
+      case 'sheet-refused':
+        this.options.onSheetRefused?.({ tokenId: message.tokenId, refusal: message.refusal, ...(message.seq === undefined ? {} : { seq: message.seq }) });
         break;
       case 'spell-asks':
         this.marks.asks(message.sceneId, joinAsks(message.asks, message.askWords, message.askRules));

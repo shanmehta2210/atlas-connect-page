@@ -1,0 +1,398 @@
+/**
+ * What a player can do on Atlas's card of their token besides rolling its dice links (`cardPlay.ts`), found on the card
+ * as Atlas drew it in the GM's window and marked in its markup for the page: its tracks, the Experiences to add to a
+ * roll, and, on a Daggerheart hero's card, a button for each thing an ability's text says to pay, gain or roll
+ * (`abilityText.ts`), its weapons' attacks and damage included. What the card's template hides from players is taken
+ * off it here, before anything is sent (`templateCards.ts`). Atlas's own words are read, never its code: labels, a
+ * table's headings and the texts themselves, so any template and any homebrew written like them works.
+ */
+import { abilityUses, TRAIT_NAMES, type PriceName, type TraitName } from '../../packages/atlas-host/src/sheets/abilityText';
+import { PLAY_LIMITS, type CardBonus, type CardPlay, type CardTrack, type CardUse } from '../../packages/atlas-host/src/sheets/cardPlay';
+import { hiddenParts, resourceBlocks, trackedFields } from '../../packages/atlas-host/src/sheets/templateCards';
+
+const all = (root: ParentNode, selector: string): HTMLElement[] => Array.from(root.querySelectorAll<HTMLElement>(selector));
+const textIn = (root: ParentNode | null, selector: string): string => root?.querySelector(selector)?.textContent?.trim() ?? '';
+const cut = (text: string): string => text.slice(0, PLAY_LIMITS.text).trim();
+const wholeNumber = (text: string | null | undefined): number | null => {
+  const match = /^\s*([+\u2212-]?\d+)\b/.exec(text ?? '');
+  return match ? Number(match[1]!.replace('\u2212', '-')) : null;
+};
+/** Elements by one of their attributes, whatever its value holds. */
+const having = (root: ParentNode, selector: string, attribute: string, value: string): HTMLElement[] =>
+  all(root, selector).filter((element) => element.getAttribute(attribute) === value);
+
+// ── What players may not see ─────────────────────────────────────────────
+
+/** Takes off a card what its template hides from players, with the sections and tabs that leaves empty. */
+export function dropHidden(root: Element, template: unknown): void {
+  const { blocks, headings, fields } = hiddenParts(template);
+  if (blocks.length + headings.length + fields.length === 0) return;
+  for (const id of blocks) having(root, '[data-block-id]', 'data-block-id', id).forEach((block) => block.remove());
+  for (const id of headings) having(root, '[data-block-id]', 'data-block-id', id).forEach((block) => block.querySelector('.atlas-sb-section-heading')?.remove());
+  for (const field of fields) having(root, '.atlas-sb-metric__number, .atlas-sb-header [data-prop]', 'data-prop', field).forEach((part) => part.remove());
+  // The header's hit points carry the hit dice beside them, under no name of their own.
+  if (fields.includes('hit_dice')) all(root, '[data-block-id="header-hp"]').forEach((part) => part.remove());
+  // Inside out, so a section that held only an empty one goes too.
+  for (const holder of all(root, '[data-block="section"], [data-block="row"], [data-block="metric"]').reverse()) {
+    if (!holder.querySelector('.atlas-sb-item, .atlas-sb-metric__number')) holder.remove();
+  }
+  for (const divider of all(root, '[data-block="divider"]')) {
+    const next = divider.nextElementSibling;
+    if (!next || next.getAttribute('data-block') === 'divider') divider.remove();
+  }
+}
+
+/** Atlas's tabs are buttons, which no player's card holds: each becomes an element the page makes a tab of again. */
+export function readyTabs(root: Element): void {
+  for (const list of all(root, '[role="tablist"]')) {
+    const tabs = all(list, '[role="tab"]').map((button) => {
+      const panel = having(root, '[role="tabpanel"]', 'id', button.getAttribute('aria-controls') ?? '')[0] ?? null;
+      const tab = createDiv();
+      for (const { name, value } of Array.from(button.attributes)) if (name !== 'type') tab.setAttribute(name, value);
+      tab.append(...Array.from(button.childNodes));
+      button.replaceWith(tab);
+      return { tab, panel };
+    });
+    const kept = tabs.filter(({ tab, panel }) => {
+      const holds = panel?.querySelector('.atlas-sb-item .atlas-sb-item, .atlas-sb-stack > *, .atlas-sb-item:not([data-block="section"])') ?? null;
+      if (holds) return true;
+      tab.remove();
+      panel?.remove();
+      return false;
+    });
+    kept.forEach(({ tab, panel }, index) => {
+      const name = `${tab.dataset.sbTabFor ?? 'tab'}`;
+      tab.setAttribute('data-connect-tab', name);
+      panel!.setAttribute('data-connect-panel', name);
+      if (index === 0 && !kept.some((other) => other.tab.getAttribute('aria-selected') === 'true')) tab.setAttribute('aria-selected', 'true');
+      panel!.hidden = tab.getAttribute('aria-selected') !== 'true';
+    });
+  }
+}
+
+// ── Tracks, bonuses, numbers ─────────────────────────────────────────────
+
+const PRICES: ReadonlyArray<readonly [RegExp, PriceName]> = [
+  [/^hope$/i, 'hope'], [/^stress$/i, 'stress'], [/^armou?r(?: slots?)?$/i, 'armor'], [/^(?:hit ?points?|hp|health)$/i, 'hp'], [/^focus$/i, 'focus'], [/^favou?r$/i, 'favor'],
+];
+const priceOf = (...names: string[]): PriceName | undefined => {
+  for (const name of names) {
+    const found = PRICES.find(([pattern]) => pattern.test(name.replace(/_field$/, '').replace(/[_:]/g, ' ').trim()));
+    if (found) return found[1];
+  }
+  return undefined;
+};
+
+/** The label a value of the card stands under. */
+const labelOf = (item: Element): string => textIn(item, '.atlas-sb-label').replace(/:$/, '');
+
+function findTracks(root: Element, template: unknown): CardTrack[] {
+  const tracked = trackedFields(template);
+  const elsewhere = resourceBlocks(template);
+  const tracks = new Map<string, CardTrack>();
+  if (tracked.size === 0) return [];
+  for (const item of all(root, '[data-prop]')) {
+    const name = item.dataset.prop ?? '';
+    const field = tracked.get(name);
+    if (!field || field.access === 'hidden' || elsewhere.has(item.dataset.blockId ?? '')) continue;
+    // Drawn as boxes, as a bar with its numbers, or as the numbers alone ("5 / 6").
+    const meter = item.querySelector<HTMLElement>('[role="meter"]');
+    const numbers = meter ? null : item.querySelector<HTMLElement>('.atlas-sb-tracked');
+    const shown = meter ?? numbers;
+    if (!shown || shown.dataset.connectTrack) continue;
+    const max = meter ? Number(meter.getAttribute('aria-valuemax')) : wholeNumber(textIn(numbers, '.atlas-sb-tracked__max').replace(/^\W+/, ''));
+    const now = meter ? Number(meter.getAttribute('aria-valuenow')) : wholeNumber(numbers?.textContent);
+    if (max === null || !Number.isInteger(max) || max < 1 || max > PLAY_LIMITS.number) continue;
+    // Drawn for no token yet, it shows what it starts with; one drawn the other way round than its value is kept is Atlas's to show, not to change.
+    if (now !== (field.counts === 'down' ? max : 0)) continue;
+    if (!tracks.has(field.key) && tracks.size >= PLAY_LIMITS.tracks) continue;
+    const label = labelOf(item) || name;
+    const of = priceOf(label, name);
+    if (!tracks.has(field.key)) tracks.set(field.key, { key: field.key, label: cut(label), max, counts: field.counts, ...(of ? { of } : {}), ...(field.access === 'read' ? { fixed: true } : {}) });
+    (shown.closest<HTMLElement>('.atlas-sb-gauge') ?? shown).setAttribute('data-connect-track', field.key);
+  }
+  return [...tracks.values()];
+}
+
+function findBonuses(root: Element): CardBonus[] {
+  const bonuses = new Map<string, CardBonus>();
+  for (const line of all(root, '[data-bonus-id]')) {
+    const name = cut(line.dataset.rollName ?? '');
+    const written = line.querySelector<HTMLElement>('[data-formula]')?.dataset.formula ?? textIn(line, '.atlas-sb-value');
+    const value = /^\s*[+\u2212-]?\d+\s*$/.test(written) ? wholeNumber(written) : null;
+    if (!name || value === null || bonuses.has(name) || bonuses.size >= PLAY_LIMITS.bonuses) {
+      // Dice, or nothing the page could add by its name: no switch that does nothing.
+      line.querySelector('.atlas-sb-arm')?.remove();
+      continue;
+    }
+    const heading = textIn(line.closest('[data-block="section"]'), '.atlas-sb-section-heading');
+    const experience = /experience/i.test(`${line.closest<HTMLElement>('[data-prop]')?.dataset.prop ?? ''} ${heading}`);
+    bonuses.set(name, { name, value, ...(experience ? { experience: true } : {}) });
+    line.setAttribute('data-connect-bonus', name);
+    // An Experience is added to a roll, never rolled itself: its line is one switch, with no dice link in it.
+    if (experience) for (const link of all(line, '[data-formula]')) link.replaceWith(link.textContent ?? '');
+  }
+  return [...bonuses.values()];
+}
+
+/** The trait a label names, written out or by its first letters ("KNO"). */
+const traitOf = (label: string): TraitName | undefined => {
+  const word = label.trim().toLowerCase();
+  return word.length >= 3 ? TRAIT_NAMES.find((trait) => trait.startsWith(word)) : undefined;
+};
+
+function findTraits(root: Element): Map<TraitName, number> {
+  const traits = new Map<TraitName, number>();
+  const take = (label: string, value: string | null | undefined): void => {
+    const trait = traitOf(label);
+    const number = trait ? wholeNumber(value) : null;
+    if (trait && number !== null && !traits.has(trait)) traits.set(trait, number);
+  };
+  for (const item of all(root, '.atlas-sb-metric__number, [data-block="stat"], [data-block="track"]')) take(labelOf(item), textIn(item, '.atlas-sb-value'));
+  // A table with the traits as its headings.
+  for (const table of tablesOf(root)) table.headings.forEach((heading, column) => take(heading, table.rows[0]?.[column]?.textContent));
+  return traits;
+}
+
+/** The value beside a label ("Tier", "Proficiency"). */
+function valueUnder(root: Element, label: RegExp): string {
+  const item = all(root, '.atlas-sb-item, .atlas-sb-metric__number').find((candidate) => !candidate.querySelector('.atlas-sb-item') && label.test(labelOf(candidate)));
+  return textIn(item ?? null, '.atlas-sb-value');
+}
+
+/** The tier of a level, as Daggerheart has them. */
+const tierOfLevel = (level: number): number => (level >= 8 ? 4 : level >= 5 ? 3 : level >= 2 ? 2 : 1);
+
+// ── Texts ────────────────────────────────────────────────────────────────
+
+const BLOCKS = new Set(['P', 'UL', 'OL', 'DIV', 'TABLE', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HR', 'PRE']);
+
+/** What nodes read as, a line break as a space. */
+function readText(nodes: readonly Node[]): string {
+  let text = '';
+  for (const node of nodes) {
+    if (node.nodeType === Node.TEXT_NODE) text += node.textContent ?? '';
+    else if (node.nodeType === Node.ELEMENT_NODE) text += (node as Element).tagName === 'BR' ? ' ' : readText(Array.from(node.childNodes));
+  }
+  return text;
+}
+
+interface Paragraph {
+  nodes: Node[];
+  text: string;
+  /** Puts something right after it. */
+  after(element: Element): void;
+}
+
+/** A text's paragraphs: Atlas writes the first without an element of its own. A list's entries are paragraphs too. */
+function paragraphsOf(body: Element): Paragraph[] {
+  const paragraphs: Paragraph[] = [];
+  let run: Node[] = [];
+  const inside = (element: Element): void => {
+    const nodes = Array.from(element.childNodes);
+    paragraphs.push({ nodes, text: readText(nodes), after: (added) => element.append(added) });
+  };
+  const endRun = (): void => {
+    const nodes = run;
+    run = [];
+    if (nodes.length > 0 && readText(nodes).trim()) paragraphs.push({ nodes, text: readText(nodes), after: (added) => (nodes.at(-1) as ChildNode).after(added) });
+  };
+  for (const node of Array.from(body.childNodes)) {
+    if (!(node.nodeType === Node.ELEMENT_NODE && BLOCKS.has((node as Element).tagName))) {
+      run.push(node);
+      continue;
+    }
+    endRun();
+    const element = node as Element;
+    if (element.tagName === 'UL' || element.tagName === 'OL') Array.from(element.children).forEach(inside);
+    else inside(element);
+  }
+  endRun();
+  return paragraphs;
+}
+
+/** The name a paragraph starts with: bold ("**Slumber:** Make a…"), or before a colon in a table's cell ("Reloading: After…"). */
+function nameIn(paragraph: Paragraph): string | null {
+  const first = paragraph.nodes.find((node) => (node.textContent ?? '').trim());
+  const bold = first?.nodeType === Node.ELEMENT_NODE && /^(?:STRONG|B)$/.test((first as Element).tagName) ? (first.textContent ?? '').trim().replace(/[:.]$/, '') : '';
+  if (bold && bold.length <= 60) return bold;
+  return /^\s*([A-Z][\w'\u2019 -]{1,40}):\s/.exec(paragraph.text)?.[1] ?? null;
+}
+
+const isBareBonus = (formula: string | undefined): boolean => /^\s*[+-]\s*\d+\s*$/.test(formula ?? '');
+const plainDice = (formula: string | undefined): string => (formula ?? '').replace(/\s+/g, '').replace(/^d/i, '1d').toLowerCase();
+
+// ── Tables ───────────────────────────────────────────────────────────────
+
+interface CardTable {
+  headings: string[];
+  /** Cells by row and column. */
+  rows: HTMLElement[][];
+}
+
+/** The card's tables whole again: Atlas cuts a wide one into several beside each other, its cells numbered through. */
+function tablesOf(root: Element): CardTable[] {
+  return all(root, '[data-block="scores"]').map((block) => {
+    const table: CardTable = { headings: [], rows: [] };
+    for (const cell of all(block, '[data-table-row][data-table-col]')) {
+      const row = Number(cell.dataset.tableRow);
+      const column = Number(cell.dataset.tableCol);
+      if (!Number.isInteger(row) || !Number.isInteger(column) || column < 0 || column > 40 || row > 200) continue;
+      if (row < 0) table.headings[column] = (cell.textContent ?? '').trim();
+      else (table.rows[row] ??= [])[column] = cell;
+    }
+    table.rows = table.rows.map((row) => Array.from(row, (cell) => cell)).filter((row) => row.some(Boolean));
+    return table;
+  });
+}
+
+// ── The buttons ──────────────────────────────────────────────────────────
+
+/** Gathers the card's buttons, each found again by its id. */
+class Uses {
+  readonly list: CardUse[] = [];
+  private readonly ids = new Set<string>();
+
+  constructor(private readonly hero: { traits: ReadonlyMap<TraitName, number>; spellcast: number | undefined }) {}
+
+  /** The buttons of one paragraph; what the hero's card does not say the numbers of is left to the text. */
+  read(name: string, text: string): CardUse[] {
+    const found: CardUse[] = [];
+    const seen = new Set<string>();
+    let limitId: string | null = null;
+    for (const use of abilityUses(text)) {
+      const { limit, roll, damage, ...rest } = use;
+      const bonus = roll ? (roll.trait === 'spellcast' ? this.hero.spellcast : this.hero.traits.get(roll.trait)) : undefined;
+      const kept: Omit<CardUse, 'id' | 'name'> = {
+        ...rest,
+        ...(roll && bonus !== undefined ? {
+          roll: { name: roll.trait.charAt(0).toUpperCase() + roll.trait.slice(1), bonus, ...(roll.difficulty !== undefined ? { difficulty: roll.difficulty } : {}), ...(roll.reaction ? { reaction: true as const } : {}) },
+        } : {}),
+        ...(damage && !(damage.times === 'spellcast' && (this.hero.spellcast ?? 0) < 1) ? { damage } : {}),
+      };
+      if (!limit && !does(kept)) continue;
+      // "…clear 2 Stress on the target. On a failure, …": the same to pay either way is one button.
+      const same = JSON.stringify([kept, limit]);
+      if (seen.has(same)) continue;
+      seen.add(same);
+      const added = this.add(name, kept);
+      if (!added) break;
+      if (limit) {
+        limitId ??= added.id;
+        added.limit = { id: limitId, ...limit };
+      }
+      found.push(added);
+    }
+    return found;
+  }
+
+  add(name: string, use: Omit<CardUse, 'id' | 'name'>): CardUse | null {
+    if (this.list.length >= PLAY_LIMITS.uses) return null;
+    const slug = name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 60) || 'use';
+    let id = slug;
+    for (let n = 2; this.ids.has(id); n += 1) id = `${slug}~${n}`;
+    this.ids.add(id);
+    const added: CardUse = { id, name: cut(name), ...use };
+    this.list.push(added);
+    return added;
+  }
+}
+
+const does = (use: Omit<CardUse, 'id' | 'name'>): boolean => use.cost.length > 0 || use.gain.length > 0 || use.roll !== undefined || use.damage !== undefined;
+
+/** Where the page puts the buttons of these uses. */
+const holder = (uses: readonly CardUse[]): HTMLElement => createSpan({ attr: { 'data-connect-uses': uses.map((use) => use.id).join(' ') } });
+
+/**
+ * The dice links of a text beside its buttons: one that shows a button's own dice does what the button does (a card's
+ * "d10+2 … using your Proficiency" rolls as many as the hero has), and a bare "+1" is no roll at all, only a number.
+ */
+function settleLinks(nodes: readonly Node[], uses: readonly CardUse[]): void {
+  for (const node of nodes) {
+    if (node.nodeType !== Node.ELEMENT_NODE) continue;
+    const element = node as HTMLElement;
+    for (const link of [...(element.matches('[data-formula]') ? [element] : []), ...all(element, '[data-formula]')]) {
+      const use = uses.find((candidate) => candidate.damage && plainDice(candidate.damage.dice) === plainDice(link.dataset.formula));
+      if (use) {
+        link.removeAttribute('data-formula');
+        link.setAttribute('data-connect-use', use.id);
+      } else if (isBareBonus(link.dataset.formula)) link.replaceWith(...Array.from(link.childNodes));
+    }
+  }
+}
+
+function addTextUses(body: Element, name: string, uses: Uses): void {
+  for (const paragraph of paragraphsOf(body)) {
+    const found = uses.read(nameIn(paragraph) ?? name, paragraph.text);
+    settleLinks(paragraph.nodes, found);
+    if (found.length > 0) paragraph.after(holder(found));
+  }
+}
+
+const WRITTEN_DICE = /(\d*)d(\d+)(?:\s*([+-])\s*(\d+))?/i;
+/** A cell that says something, not a value on its own. */
+const SAYS_SOMETHING = 25;
+
+/** A weapon's attack and damage, by the trait and the dice its row names; and the buttons of what its cells say. */
+function addTableUses(table: CardTable, uses: Uses, bonusOf: (trait: TraitName | 'spellcast') => number | undefined): void {
+  const damageColumn = table.headings.findIndex((heading) => /\bdamage\b/i.test(heading));
+  for (const row of table.rows) {
+    const texts = row.map((cell) => cell?.textContent?.trim() ?? '');
+    const name = texts[0] ?? '';
+    const dice = damageColumn >= 0 ? WRITTEN_DICE.exec(texts[damageColumn] ?? '') : null;
+    const cell = damageColumn >= 0 ? row[damageColumn] : undefined;
+    if (dice && cell && name) {
+      const written = texts.slice(1).map((text) => /\b(spellcast|agility|strength|finesse|instinct|presence|knowledge)\b/i.exec(text)?.[1]).find(Boolean);
+      const bonus = written ? bonusOf(written.toLowerCase() as TraitName | 'spellcast') : undefined;
+      const type = /\bphy/i.test(texts[damageColumn]!) ? 'physical' as const : /\bmag/i.test(texts[damageColumn]!) ? 'magic' as const : undefined;
+      const count = Number(dice[1] || 1);
+      const own = [
+        bonus === undefined ? null : uses.add(name, { cost: [], gain: [], roll: { name: 'Attack', bonus } }),
+        uses.add(name, {
+          cost: [], gain: [],
+          // Written for one die, a weapon rolls as many as the hero's Proficiency; more are written out already.
+          damage: { dice: `${count}d${dice[2]!}${dice[3] ? `${dice[3]}${dice[4]!}` : ''}`, ...(type ? { type } : {}), ...(count === 1 ? { times: 'proficiency' as const } : {}) },
+        }),
+      ].filter((use): use is CardUse => use !== null);
+      settleLinks(Array.from(cell.childNodes), own);
+      if (own.length > 0) cell.append(holder(own));
+    }
+    for (const [column, said] of row.entries()) {
+      if (said && column > 0 && said !== cell && texts[column]!.length >= SAYS_SOMETHING) addTextUses(said, name, uses);
+    }
+  }
+}
+
+/** Finds what a player can do on a card and marks it in its markup; undefined where there is nothing. */
+export function findPlays(root: Element, template: unknown): CardPlay | undefined {
+  const tracks = findTracks(root, template);
+  const bonuses = findBonuses(root);
+  const traits = findTraits(root);
+  const play: CardPlay = { tracks, bonuses, uses: [] };
+  // Only a Daggerheart hero has Hope, or its six traits.
+  if (tracks.some((track) => track.of === 'hope') || traits.size >= 5) {
+    play.duality = true;
+    const casts = TRAIT_NAMES.filter((trait) => new RegExp(`\\b${trait}\\b`, 'i').test(valueUnder(root, /^spell ?cast/i))).map((trait) => traits.get(trait)).filter((bonus) => bonus !== undefined);
+    // Two classes may bring two traits: the better one, as the player would choose.
+    if (casts.length > 0) play.spellcast = Math.max(...casts);
+    const level = wholeNumber(valueUnder(root, /^level$/i));
+    const tier = wholeNumber(valueUnder(root, /^tier$/i)) ?? (level === null ? null : tierOfLevel(level));
+    if (tier !== null) play.tier = tier;
+    const track = tracks.find((candidate) => /^proficiency$/i.test(candidate.label) || candidate.key === 'proficiency');
+    const base = track?.max ?? wholeNumber(valueUnder(root, /^proficiency$/i));
+    if (base !== null && base > 0) play.proficiency = { base, ...(track ? { key: track.key } : {}) };
+
+    const uses = new Uses({ traits, spellcast: play.spellcast });
+    for (const trait of all(root, '[data-block="entries"] .atlas-sb-trait')) {
+      const body = Array.from(trait.children).find((child) => child.classList.contains('atlas-sb-markdown'));
+      if (body) addTextUses(body, textIn(trait, '.atlas-sb-trait-name').replace(/[.:]$/, '') || 'Ability', uses);
+    }
+    for (const block of all(root, '[data-block="text"]')) {
+      const body = block.querySelector('.atlas-sb-markdown');
+      if (body) addTextUses(body, textIn(block, '.atlas-sb-section-heading') || 'Ability', uses);
+    }
+    for (const table of tablesOf(root)) addTableUses(table, uses, (name) => (name === 'spellcast' ? play.spellcast : traits.get(name)));
+    play.uses = uses.list;
+  }
+  return play.tracks.length + play.bonuses.length + play.uses.length > 0 ? play : undefined;
+}

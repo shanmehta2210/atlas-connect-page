@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isTokenSheets, rollableName, sheetRollFormula, textParts, type SheetItem } from '../../../packages/atlas-host/src/sheets/sheets';
-import { buildPlayerSheet, buildTemplateSheet, buildUntemplatedSheet, templateHidesFields, templateId } from '../../../packages/atlas-host/src/sheets/templateSheets';
+import { buildPlayerSheet, buildTemplateSheet, buildUntemplatedSheet, playerAccess, templateHidesFields, templateId } from '../../../packages/atlas-host/src/sheets/templateSheets';
 
 /** A Daggerheart-like adversary template a GM made in Atlas (issue #9), its labels renamed into Portuguese. */
 const ADVERSARY = {
@@ -206,6 +206,13 @@ describe("a template's players settings (Atlas 0.9's `players`)", () => {
     expect(rolls('45 (7d10 + 7)')).toEqual([['7d10 + 7', '7d10+7']]);
     expect(rolls('1.5')).toEqual([]);
     expect(rolls('14', false)).toEqual([]);
+  });
+
+  it('lets players change a field, read it or not see it, as the template says, by its newest name first', () => {
+    const template = { players: { hope: 'read', old_name: 'hidden', newer: 'edit', odd: 'sometimes' } };
+    const access = (key: string, more: object = {}) => playerAccess(template, { key, type: 'number', formerKeys: [], ...more });
+    expect([access('hope'), access('stress'), access('x', { formerKeys: ['newer', 'old_name'] }), access('odd'), access('spells', { type: 'spells' }), access('name')]).toEqual(['read', 'edit', 'edit', 'hidden', 'read', 'read']);
+    expect(playerAccess({}, { key: 'hope', type: 'number', formerKeys: [] })).toBe('edit');
   });
 
   it('names a rolled number by the label before it, as Atlas names a rolled cell', () => {

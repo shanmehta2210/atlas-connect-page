@@ -45,7 +45,7 @@ const UNSHOWN_TYPES = new Set(['image']);
 const MAX_DEPTH = 8;
 const LABEL = 40;
 
-interface Field {
+export interface Field {
   key: string;
   label: string;
   type: string;
@@ -56,7 +56,7 @@ interface Field {
   slots?: string[];
 }
 
-function fieldsOf(template: Rec): Map<string, Field> {
+export function fieldsOf(template: Rec): Map<string, Field> {
   const found = new Map<string, Field>();
   for (const raw of Array.isArray(template.fields) ? template.fields : []) {
     if (!isObject(raw) || typeof raw.key !== 'string' || !raw.key || found.has(raw.key) || RESERVED.has(raw.key)) continue;
@@ -83,32 +83,30 @@ function fieldsOf(template: Rec): Map<string, Field> {
 }
 
 /** What a player may do with a field (Atlas 0.9's `PlayerAccess`, `StatblockTemplate.players`). */
-type PlayerAccess = 'edit' | 'read' | 'hidden';
+export type PlayerAccess = 'edit' | 'read' | 'hidden';
 const PLAYER_ACCESS: ReadonlySet<unknown> = new Set(['edit', 'read', 'hidden']);
 
 /**
- * Whether players may never see `field`, as Atlas's own online play decides (`playerAccess` in `playerAccess.ts`):
- * the name, the display name and images are always read; else the setting the template stores under the field's
- * key, then under a key it had before, newest first, a setting this does not know counting as hidden; a spell list
- * is hidden only where so set; without a setting, nothing is hidden.
+ * What players may do with `field`, as Atlas's own online play decides (`playerAccess` in `playerAccess.ts`): the
+ * name, the display name and images are always read; else the setting the template stores under the field's key, then
+ * under a key it had before, newest first, a setting this does not know counting as hidden; without a setting a spell
+ * list is read and anything else theirs to change.
  */
-function hiddenFrom(template: Rec, field: Field): boolean {
-  if (field.key === 'name' || field.type === 'image' || field.meaning === 'display-name') return false;
-  const players = isObject(template.players) ? template.players : null;
-  if (!players) return false;
+export function playerAccess(template: Rec, field: Pick<Field, 'key' | 'type' | 'meaning' | 'formerKeys'>): PlayerAccess {
+  if (field.key === 'name' || field.type === 'image' || field.meaning === 'display-name') return 'read';
+  const players = isObject(template.players) ? template.players : {};
   for (const key of [field.key, ...field.formerKeys]) {
     if (!Object.hasOwn(players, key)) continue;
     const stored = players[key];
-    const access: PlayerAccess = PLAYER_ACCESS.has(stored) ? stored as PlayerAccess : 'hidden';
-    return access === 'hidden';
+    return PLAYER_ACCESS.has(stored) ? stored as PlayerAccess : 'hidden';
   }
-  return false;
+  return field.type === 'spells' ? 'read' : 'edit';
 }
 
-/**
- * Whether a template hides any field from players (Atlas 0.9's `players`): Atlas's own card shows every field, so a
- * player gets the text sheet, which leaves them out, in its place.
- */
+/** Whether players may never see `field`. */
+const hiddenFrom = (template: Rec, field: Field): boolean => playerAccess(template, field) === 'hidden';
+
+/** Whether a template hides any field from players (Atlas 0.9's `players`): Atlas's own card shows every field. */
 export function templateHidesFields(template: unknown): boolean {
   if (!isObject(template) || !isObject(template.players)) return false;
   return Object.values(template.players).some((access) => access !== 'edit' && access !== 'read');

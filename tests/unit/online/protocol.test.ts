@@ -115,8 +115,21 @@ describe('online protocol', () => {
     });
   });
 
-  it('names what players may send: a resync, a token move, a dice roll, a laser, a roll from their sheet, a ping, a template, a pin they open, the 3D board and their phone in AR and its survey of the table', () => {
-    expect([...PLAYER_MESSAGE_TYPES].sort()).toEqual(['ar-survey', 'ar-view', 'board-request', 'cutscene-ready', 'dice-result', 'dice-roll', 'laser', 'map-door', 'map-ping', 'map-spell', 'map-template', 'note-request', 'player-color', 'scene-resync', 'sheet-roll', 'token-move']);
+  it('names what players may send: a resync, a token move, a dice roll, a laser, a roll from their sheet and what they mark or use on it, a ping, a template, a pin they open, the 3D board and their phone in AR and its survey of the table', () => {
+    expect([...PLAYER_MESSAGE_TYPES].sort()).toEqual(['ar-survey', 'ar-view', 'board-request', 'cutscene-ready', 'dice-result', 'dice-roll', 'laser', 'map-door', 'map-ping', 'map-spell', 'map-template', 'note-request', 'player-color', 'scene-resync', 'sheet-play', 'sheet-roll', 'token-move']);
+  });
+
+  it('takes what a player does on their sheet and its answers only as they are written, and a reason it does not know as none', () => {
+    const decode = (message: object) => decodeControl(JSON.stringify({ v: 1, tokenId: 'hero', ...message }));
+    const play = { type: 'sheet-play', play: { kind: 'mark', values: { hope: 3 } }, seq: 1 };
+    const state = { type: 'sheet-state', resources: [], state: { marks: { hope: 3 }, used: { song: 1 } }, seq: 1 };
+    for (const good of [play, { ...play, play: { kind: 'use', use: 'dive', amount: 2, critical: true } }, { ...play, play: { kind: 'again', use: 'dive' } }, state, { ...state, seq: undefined }]) expect(decode(good).kind).toBe('message');
+    for (const bad of [
+      { ...play, seq: 0 }, { ...play, seq: undefined }, { ...play, play: { kind: 'mark', values: { hope: -1 } } }, { ...play, play: { kind: 'use', use: '' } }, { ...play, play: { kind: 'steal', use: 'x' } }, { ...play, tokenId: 5 },
+      { ...state, state: { marks: 3 } }, { ...state, resources: [{ name: 5 }] }, { ...state, seq: -1 },
+    ]) expect(decode(bad)).toEqual({ kind: 'invalid', reason: `bad-${bad.type}` });
+    expect(decode({ type: 'sheet-refused', refusal: { reason: 'asleep' }, seq: 1 })).toMatchObject({ kind: 'message', message: { refusal: { reason: 'no' } } });
+    expect(decode({ type: 'sheet-refused', refusal: { reason: 'short', of: 'hope' } })).toMatchObject({ kind: 'message', message: { refusal: { reason: 'short', of: 'hope' } } });
   });
 
   describe('dice-result and the dice offer', () => {

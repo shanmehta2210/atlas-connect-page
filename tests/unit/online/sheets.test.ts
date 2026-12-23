@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSheet, isSheetRollRef, mayHaveAdvantage, isTokenSheets, sheetRollFormula, sheetRollLabel, textParts, toRollFormula } from '../../../packages/atlas-host/src/sheets/sheets';
+import { buildSheet, isSheetRollRef, mayHaveAdvantage, isTokenSheets, sheetRollFormula, sheetRollLabel, textParts, toRollFormula, withSheetState } from '../../../packages/atlas-host/src/sheets/sheets';
 
 const GOBLIN = {
   name: 'Goblin', path: 'Bestiary/Goblin.md', image: 'secret/goblin.png', size: 'Small', type: 'humanoid', subtype: 'goblinoid', alignment: 'neutral evil',
@@ -124,8 +124,23 @@ describe("a player's sheet", () => {
     expect(isSheetRollRef({ kind: 'check', index: 1, side: 'advantage' })).toBe(true);
     expect(isSheetRollRef({ kind: 'text', section: 0, item: 0, index: 0, text: '+4', side: 'disadvantage' })).toBe(true);
     expect(isSheetRollRef({ kind: 'check', index: 1, side: 'both' })).toBe(false);
+    expect([true, 'yes', false].map((reaction) => isSheetRollRef({ kind: 'check', index: 1, reaction }))).toEqual([true, false, false]);
     expect(isSheetRollRef({ kind: 'text', section: 0, item: 0, index: 0, text: 'x'.repeat(201) })).toBe(false);
     expect(isSheetRollRef({ kind: 'text', section: 0, item: 0, index: 0, text: 4 })).toBe(false);
+  });
+
+  it("takes what a roll adds of the sheet, and the game's own roll with it", () => {
+    const sheet = buildSheet({ name: 'Anna' })!;
+    const plain = { kind: 'plain' as const, modifier: -2, with: { bonuses: ['Old sailor'], boost: true as const } };
+    expect([isSheetRollRef(plain), sheetRollFormula(sheet, plain), sheetRollLabel(sheet, plain)]).toEqual([true, '-2', 'Roll']);
+    for (const bad of [{ kind: 'plain', modifier: 1.5 }, { kind: 'plain', modifier: 100 }, { kind: 'check', index: 1, with: { bonuses: 'all' } }, { kind: 'check', index: 1, with: { bonuses: Array(11).fill('x') } }]) expect(isSheetRollRef(bad)).toBe(false);
+  });
+
+  it('puts the values of one token beside its sheet, and refuses values that are none', () => {
+    const entries = ['a', 'b'].map((tokenId) => ({ tokenId, name: tokenId, resources: [], sheet: null }));
+    const after = withSheetState(entries, { tokenId: 'b', resources: [{ name: 'HP', current: 1, max: 5 }], state: { marks: { hp: 1 } }, seq: 4 });
+    expect(after).toEqual([entries[0], { ...entries[1], resources: [{ name: 'HP', current: 1, max: 5 }], state: { marks: { hp: 1 } } }]);
+    expect([isTokenSheets(after), isTokenSheets([{ ...entries[0], state: { marks: { hp: 'x' } } }])]).toEqual([true, false]);
   });
 
   it('refuses what is no sheet or no roll, and a creature without a name', () => {

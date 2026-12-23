@@ -68,6 +68,14 @@ describe('DiceHost with a roll Atlas refuses', () => {
     expect(warn).toHaveBeenCalledOnce();
   });
 
+  it("gives the total of a roll from a player's sheet, which what they gain by it is settled with, and none where Atlas refused it", () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(host((() => ({ total: 9 })) as never).rollFor(player, '1d4+5')).toBe(9);
+    expect(host(() => { throw new Error('Atlas does not roll that'); }).rollFor(player, '1d4+5')).toBeNull();
+    const often = host((() => ({ total: 9 })) as never);
+    expect(Array.from({ length: 40 }, () => often.rollFor(player, '1d4')).includes(null)).toBe(true);
+  });
+
   it('hands the side a player chose in the tray to Atlas with the roll, and none for a normal roll', () => {
     const roll = vi.fn();
     const dice = host(roll as never);

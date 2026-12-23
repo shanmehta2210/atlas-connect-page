@@ -6,6 +6,8 @@ import type { DiceLookSource } from '../scene/sceneSources';
 import { presentedSource } from './presentedSource';
 import type { StockMeasures } from '../../../connect/stockMeasures';
 import type { StockDoors } from '../../../connect/stockDoors';
+import type { StockFear } from '../../../connect/stockFear';
+import type { StockValues } from '../../../connect/stockValues';
 import type { ProjectedMovement } from '../scene/projectForPlayers';
 import { handouts } from '../handouts';
 import { createTabScenes } from './tabScenes';
@@ -83,9 +85,11 @@ export function sessionDeps(atlas: SessionAtlas, { dice, lasers, lighting, token
     },
     ...(diceLooks ? { diceLook: diceLooks } : {}),
     ...(tokens ? { tokenControl: tokenControlPart(tokens, () => movesOnTurn(atlas.settings), (p) => atlas.rules.forMap(p).resources) } : {}),
-    ...(tokens ? { sheets: sheetHostPart(atlas, statblocks ?? null) } : {}),
+    // A stock Atlas's store keeps what players mark on their sheets (`stockAtlas.ts`); the extension API has no such namespace.
+    ...(tokens ? { sheets: sheetHostPart(atlas, statblocks ?? null, (atlas as { values?: StockValues }).values ?? null) } : {}),
     // Players' physical rolls are judged by the rules the board offer tells them.
-    ...(dice ? { dice: diceHostPart(dice, diceRules, () => gmRollsShared(atlas.settings)), diceRules } : {}),
+    // A stock Atlas's own counter of Fear goes up with their rolls (`stockAtlas.ts`); the extension API has no such namespace.
+    ...(dice ? { dice: diceHostPart(dice, diceRules, () => gmRollsShared(atlas.settings), (atlas as { fear?: StockFear }).fear ?? null), diceRules } : {}),
     ...(lasers ? { laser: laserRelayPart(lasers, atlas.settings) } : {}),
     pings: pingRelayPart(lasers),
     // A stock Atlas offers the doors of its store (`stockAtlas.ts`); the extension API has none.

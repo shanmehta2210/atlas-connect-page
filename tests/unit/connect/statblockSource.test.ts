@@ -78,7 +78,7 @@ describe('the stat block a token links', () => {
     expect(source.read(token)).toMatchObject({ template: { fields: [{ label: 'Pontos de vida' }] } });
   });
 
-  it("gives Atlas's card only where the template hides nothing from players, and none before the templates are read", async () => {
+  it("gives Atlas's card once the templates are read, drawn with the template, which says what it hides from players", async () => {
     vi.useFakeTimers();
     const { app, source, token } = setup();
     source.onChange(() => undefined);
@@ -89,12 +89,19 @@ describe('the stat block a token links', () => {
     expect(card(token)).toBeUndefined();
     await vi.runAllTimersAsync();
     expect(card(token)).toMatchObject({ html: '<div></div>' });
-    vi.mocked(captureCard).mockClear();
+    expect(captureCard).toHaveBeenLastCalledWith(app, 'Adversaries/Modelo NPC.md', null, expect.objectContaining({ id: 'adv-1' }));
+    const again = async (): Promise<void> => {
+      const changed = (vi.mocked(app.metadataCache.on).mock.calls as unknown as Array<[string, (file: unknown) => void]>).find(([name]) => name === 'changed')![1];
+      changed({ path: 'Adversaries/Modelo NPC.md' });
+      card(token);
+      await vi.runAllTimersAsync();
+    };
     vi.mocked(app.metadataCache.getFileCache).mockReturnValue({ frontmatter: { statblock: true, 'atlas-template': 'secret-1', pv: 6 } });
-    expect(card(token)).toBeNull();
-    expect(captureCard).not.toHaveBeenCalled();
-    // A note of no Atlas template keeps its card.
+    await again();
+    expect(captureCard).toHaveBeenLastCalledWith(app, 'Adversaries/Modelo NPC.md', null, expect.objectContaining({ id: 'secret-1', players: { pv: 'hidden' } }));
+    // A note of no Atlas template hides nothing.
     vi.mocked(app.metadataCache.getFileCache).mockReturnValue({ frontmatter: { statblock: true, pv: 6 } });
-    expect(card(token)).toMatchObject({ html: '<div></div>' });
+    await again();
+    expect(captureCard).toHaveBeenLastCalledWith(app, 'Adversaries/Modelo NPC.md', null, null);
   });
 });

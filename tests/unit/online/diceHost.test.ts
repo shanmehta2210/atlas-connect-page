@@ -1,4 +1,4 @@
-import type { DiceRules } from '@atlas-vtt/api-types';
+import type { DiceRollRequest, DiceRollResult, DiceRules } from '@atlas-vtt/api-types';
 import { persistableDiceLog, rollFormula } from '@atlas-vtt/shared/rules';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DICE_LIMITS } from '../../../src/app/online/tools/toolMessages';
@@ -59,6 +59,60 @@ describe.each(HUB_PATHS)('DiceHost, $atlas', ({ tabs }) => {
     w.publish(rollFormula('d10'));
     expect(live(b)).toEqual(['2d6+1', 'd8']);
     w.finish();
+  });
+
+  describe("the GM's Fear", () => {
+    /** Players' dice are a Hope and a Fear die, as the stock dice name them; `set` says what they show. */
+    const dualityWorld = async (raise: () => boolean = () => true) => {
+      const fear = { raise: vi.fn((_viewId: string | null) => raise()) };
+      let shown = { hope: 3, fear: 9 };
+      const roll = vi.fn((request: DiceRollRequest): DiceRollResult => {
+        const [hope, dread] = rollFormula('2d12').rolls;
+        const rolls = [{ ...hope!, value: shown.hope, colorName: 'Hope' }, { ...dread!, value: shown.fear, colorName: 'Fear' }];
+        const result = { ...rollFormula('2d12'), rolls, total: shown.hope + shown.fear, ...(request.rolledBy ? { rolledBy: request.rolledBy } : {}) };
+        w.publish(result);
+        return result;
+      });
+      const w = toolsWorld({ fear, roll });
+      w.present();
+      const a = await w.join('A');
+      return { w, a, fear, roll, player: w.gm.getPlayers()[0]!, set: (hope: number, dread: number) => { shown = { hope, fear: dread }; } };
+    };
+
+    it("goes up with a player's roll with Fear, on the map the GM shows, and with no other", async () => {
+      const t = await dualityWorld();
+      t.a.session.sendDiceRoll({ d12: 2 }, 0);
+      expect(t.fear.raise.mock.calls).toEqual([[t.w.view]]);
+      t.set(9, 3);
+      t.a.session.sendDiceRoll({ d12: 2 }, 0);
+      t.set(5, 5);
+      t.a.session.sendDiceRoll({ d12: 2 }, 0);
+      // The GM's own roll with such dice is none of a hero's.
+      t.set(3, 9);
+      t.roll({ formula: '2d12' });
+      expect(t.fear.raise).toHaveBeenCalledOnce();
+      t.w.finish();
+    });
+
+    it('stays as it is on a reaction roll, which Atlas is not told of', async () => {
+      const t = await dualityWorld();
+      expect(t.w.dice.rollFor?.(t.player, '2d12', { abilityName: 'Agility', reaction: true })).toBe(12);
+      expect(t.fear.raise).not.toHaveBeenCalled();
+      expect(JSON.stringify(t.roll.mock.lastCall)).not.toContain('reaction');
+      t.w.dice.rollFor?.(t.player, '2d12', { abilityName: 'Agility' });
+      expect(t.fear.raise).toHaveBeenCalledOnce();
+      t.w.finish();
+    });
+
+    it('does not spoil the roll where it cannot be raised', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const t = await dualityWorld(() => { throw new Error('no store'); });
+      expect(t.w.dice.rollFor?.(t.player, '2d12')).toBe(12);
+      expect(t.w.logs(t.a).filter((log) => !log.replay)).toHaveLength(1);
+      expect(warn).toHaveBeenCalledOnce();
+      warn.mockRestore();
+      t.w.finish();
+    });
   });
 
   it("rolls a player's roll with Atlas's dice code, named after them", async () => {

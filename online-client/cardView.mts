@@ -4,6 +4,7 @@
  * of, drawn in a shadow root so its styles and the page's never meet. Shared with the Obsidian scene tab.
  */
 import { CARD_ATTRIBUTES, CARD_DROPPED, CARD_ELEMENTS, IMAGE_DATA_URL, safeCss, type CardRoll, type SheetCard } from '../packages/atlas-host/src/sheets/sheetCards';
+import { PLAY_CSS } from './cardPlay.mts';
 
 /**
  * The name a card's inline styles take through the parser. The page allows no inline styles (`style-src`), and Firefox
@@ -77,18 +78,30 @@ const GUARD = `
 .atlas-statblock { border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: transparent !important; }
 .atlas-statblock-body { padding: 0 !important; background: transparent !important; }`;
 
+/** Gives a shadow root its one style sheet; a page without constructed ones gets a `style` element, first in it. */
+export function styleRoot(shadow: ShadowRoot, css: string, ...content: Node[]): void {
+  const Sheet = (shadow.ownerDocument.defaultView ?? window).CSSStyleSheet;
+  if ('replaceSync' in Sheet.prototype) {
+    const sheet = new Sheet();
+    sheet.replaceSync(css);
+    shadow.adoptedStyleSheets = [sheet];
+    shadow.replaceChildren(...content);
+    return;
+  }
+  const style = shadow.ownerDocument.createElement('style');
+  style.textContent = css;
+  shadow.replaceChildren(style, ...content);
+}
+
 /**
  * Draws `card` in `host`'s shadow root, in the theme of the document it is in: within wrappers standing in for that
  * document's `<html>` and `<body>` (their classes, so `.theme-dark` rules follow the player's Obsidian), the
  * variables its Obsidian or page gives inherited as they are, the GM's values only for the ones it does not give.
- * Nothing of the page's styles reaches in, or the card's out.
+ * Nothing of the page's styles reaches in, or the card's out. Returns the innermost wrapper, which holds the card.
  */
-export function renderCard(host: HTMLElement, card: SheetCard, bind: CardRollBinder): void {
+export function renderCard(host: HTMLElement, card: SheetCard, bind: CardRollBinder): HTMLElement {
   const doc = host.ownerDocument;
   const shadow = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
-  const css = `${safeCss(card.css)}\n${GUARD}`;
-  const Sheet = (doc.defaultView ?? window).CSSStyleSheet;
-  const constructed = 'replaceSync' in Sheet.prototype;
   const html = host.ownerDocument.createElement('div');
   html.setAttribute('data-connect-html', '');
   html.className = doc.documentElement.className;
@@ -106,20 +119,12 @@ export function renderCard(host: HTMLElement, card: SheetCard, bind: CardRollBin
   }
   body.append(sanitizeCardHtml(card.html, doc));
   html.append(body);
-  if (constructed) {
-    const sheet = new Sheet();
-    sheet.replaceSync(css);
-    shadow.adoptedStyleSheets = [sheet];
-    shadow.replaceChildren(html);
-  } else {
-    const style = doc.createElement('style');
-    style.textContent = css;
-    shadow.replaceChildren(style, html);
-  }
+  styleRoot(shadow, `${safeCss(card.css)}\n${GUARD}\n${PLAY_CSS}`, html);
   for (const link of body.querySelectorAll<HTMLElement>('[data-connect-roll]')) {
     const index = Number.parseInt(link.dataset.connectRoll ?? '', 10);
     const roll = card.rolls[index];
     if (roll) bind(link, index, roll);
     else link.removeAttribute('data-connect-roll');
   }
+  return body;
 }

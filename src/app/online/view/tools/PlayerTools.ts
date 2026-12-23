@@ -38,6 +38,8 @@ export type TemplateChange = { add: Pick<MapTemplate, 'shape' | 'start' | 'end'>
 const TEMPLATE_TAP = 8;
 /** How far beside a template a tap still finds it, in screen pixels: a line is thin. */
 const TEMPLATE_REACH = 12;
+/** How long a template stays as it was let go of while the GM's copy of it is on its way, at most. */
+export const TEMPLATE_WAIT_MS = 4000;
 
 /** A template as the map draws it: with its size, as the GM's measurement settings label it. */
 export type ShownTemplate = MapTemplate & { label?: string };
@@ -113,6 +115,8 @@ export class PlayerTools implements TokenGrab {
   private readonly fades: MeasureFades;
   /** The template being dragged out. */
   private draft: { start: ScenePoint; end: ScenePoint } | null = null;
+  /** The one just let go of: drawn as it was until the GM's list brings it (one not in `known`), refuses it, or `until` is past. */
+  private placed: { shape: TemplateShape; start: ScenePoint; end: ScenePoint; until: number; known: ReadonlySet<string> } | null = null;
   /** The tool whose press is in progress: it gets the moves and the release. */
   private pressed: PlayerTool | null = null;
   private connected = false;
@@ -164,7 +168,15 @@ export class PlayerTools implements TokenGrab {
   /** Takes all of this player's templates off the scene; false when there were none or the ask could not go. */
   clearOwnTemplates(): boolean {
     if (!this.hasOwnTemplates()) return false;
+    this.placed = null;
     return this.options.sendTemplate?.({ clear: true }) ?? false;
+  }
+
+  /** The GM turned down the template just placed: it goes from this view at once. */
+  templateRefused(): void {
+    if (!this.placed) return;
+    this.placed = null;
+    this.options.onChange();
   }
 
   /** Chooses a tool; choosing the active one again returns to Move. Ends any gesture. */
@@ -240,6 +252,7 @@ export class PlayerTools implements TokenGrab {
       this.lasers.clear();
       this.pings.clear();
       this.templates = [];
+      this.placed = null;
       this.fades.reset();
     }
     this.options.onChange();
@@ -272,7 +285,9 @@ export class PlayerTools implements TokenGrab {
   receiveTemplates(sceneId: string, templates: readonly MapTemplate[]): void {
     if (!this.scene || sceneId !== this.scene.sceneId) return;
     this.templates = [...templates];
-    this.fades.set(this.templates, this.options.now());
+    const arrived = this.placed ? templates.find((template) => this.isOwn(template) && !this.placed!.known.has(template.id)) : undefined;
+    if (arrived) this.placed = null;
+    this.fades.set(this.templates, this.options.now(), arrived?.id);
     this.options.onChange();
   }
 
@@ -360,17 +375,18 @@ export class PlayerTools implements TokenGrab {
         return size === undefined ? laser : { ...laser, size };
       }),
       pings: this.pings.frame(this.options.now()),
-      templates: (this.draft && this.pressed === 'template'
-        // Drawn as the measure it becomes: a line one cell wide, a square from the middle of its near side.
-        ? [...this.fades.frame(this.options.now()), { id: 'draft', owner: this.self ?? SELF, shape: this.templateShapeChoice, start: this.draft.start, end: this.draft.end, color: this.selfColor(), ...(this.templateShapeChoice === 'line' ? { width: this.grid?.geometry.size ?? 70 } : {}) }]
-        : this.fades.frame(this.options.now())).map((template) => this.withSize(template)),
+      templates: [
+        ...this.fades.frame(this.options.now()),
+        ...(this.waiting() ? [this.drawnTemplate('placed', this.placed!)] : []),
+        ...(this.draft && this.pressed === 'template' ? [this.drawnTemplate('draft', { shape: this.templateShapeChoice, ...this.draft })] : []),
+      ].map((template) => this.withSize(template)),
       coneOpening: this.grid?.coneOpening ?? Math.PI / 2,
     };
   }
 
   /** A laser is fading: the view keeps drawing. */
   isAnimating(): boolean {
-    return this.lasers.isActive || this.pings.active || this.fades.animating() || this.measure.lingering(this.options.now());
+    return this.lasers.isActive || this.pings.active || this.fades.animating() || this.measure.lingering(this.options.now()) || this.waiting();
   }
 
   dispose(): void {
@@ -392,6 +408,22 @@ export class PlayerTools implements TokenGrab {
     return (tokens && Object.hasOwn(tokens, tokenId) ? tokens[tokenId]?.speed : undefined) ?? null;
   }
 
+  /** Whether the template just placed still waits for the GM's copy; one that waited too long goes. */
+  private waiting(): boolean {
+    if (this.placed && this.options.now() >= this.placed.until) this.placed = null;
+    return this.placed !== null;
+  }
+
+  /** This player's own template (not a spell of theirs): what the Template tool places, takes off and clears. */
+  private isOwn(template: MapTemplate): boolean {
+    return template.owner === this.self && template.kind !== 'spell' && template.kind !== 'area';
+  }
+
+  /** A template of this player's before the GM has it, drawn as the measure it becomes: a line one cell wide, a square from the middle of its near side. */
+  private drawnTemplate(id: string, { shape, start, end }: { shape: TemplateShape; start: ScenePoint; end: ScenePoint }): MapTemplate {
+    return { id, owner: this.self ?? SELF, shape, start, end, color: this.selfColor(), ...(shape === 'line' ? { width: this.grid?.geometry.size ?? 70 } : {}) };
+  }
+
   /** A template with its size: a line's or cone's length, a circle's radius, a square's side. */
   private withSize(template: MapTemplate): ShownTemplate {
     return this.grid ? { ...template, label: this.grid.label(templateSpan(template)) } : template;
@@ -409,12 +441,16 @@ export class PlayerTools implements TokenGrab {
     const dragged = Math.hypot(pointer.x - draft.start.x, pointer.y - draft.start.y) * zoom;
     const { start, end } = draft;
     if (dragged >= TEMPLATE_TAP && (end.x !== start.x || end.y !== start.y)) {
-      this.options.sendTemplate?.({ add: { shape: this.templateShapeChoice, start, end } });
+      const shape = this.templateShapeChoice;
+      if (this.options.sendTemplate?.({ add: { shape, start, end } })) {
+        const known = new Set(this.templates.filter((template) => this.isOwn(template)).map((template) => template.id));
+        this.placed = { shape, start, end, until: this.options.now() + TEMPLATE_WAIT_MS, known };
+      }
       return;
     }
     const opening = this.grid?.coneOpening ?? Math.PI / 2;
     const mine = [...this.templates].reverse()
-      .find((template) => template.owner === this.self && template.kind !== 'spell' && template.kind !== 'area' && templateContains(template, pointer, opening, TEMPLATE_REACH / zoom));
+      .find((template) => this.isOwn(template) && templateContains(template, pointer, opening, TEMPLATE_REACH / zoom));
     if (mine) this.options.sendTemplate?.({ remove: mine.id });
   }
 

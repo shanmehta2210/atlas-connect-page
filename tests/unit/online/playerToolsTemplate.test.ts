@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ScenePoint } from '../../../src/app/online/scene/sceneTypes';
 import { TokenMoves } from '../../../src/app/online/view/TokenMoves';
-import { PlayerTools, type TemplateChange } from '../../../src/app/online/view/tools/PlayerTools';
+import { PlayerTools, TEMPLATE_WAIT_MS, type TemplateChange } from '../../../src/app/online/view/tools/PlayerTools';
 import { playerScene } from './sceneFixtures';
 
 function setup() {
@@ -9,8 +9,9 @@ function setup() {
   const moves = new TokenMoves({ toWorld: identity, send: () => true, onChange: () => {} });
   const changes: TemplateChange[] = [];
   const pinged: Array<[number, number]> = [];
+  const clock = { now: 0 };
   const tools = new PlayerTools({
-    moves, toWorld: identity, zoom: () => 1, now: () => 0, sendLaser: () => true, onChange: () => {},
+    moves, toWorld: identity, zoom: () => 1, now: () => clock.now, sendLaser: () => true, onChange: () => {},
     sendTemplate: (change) => { changes.push(change); return true; },
     sendPing: (x, y) => { pinged.push([x, y]); return true; },
   });
@@ -18,7 +19,7 @@ function setup() {
   tools.setScene(scene);
   tools.setPlayers(['me'], 'me');
   tools.setConnected(true);
-  return { tools, changes, pinged, sceneId: scene.sceneId };
+  return { tools, changes, pinged, clock, sceneId: scene.sceneId };
 }
 
 describe("the player's Template and Ping tools", () => {
@@ -33,7 +34,47 @@ describe("the player's Template and Ping tools", () => {
     t.tools.drop({ x: 160, y: 105 });
     // Snapped as Atlas snaps an area: its origin to a cell's centre, corner or edge middle, its size to whole cells.
     expect(t.changes).toEqual([{ add: { shape: 'cone', start: { x: 105, y: 105 }, end: { x: 175, y: 105 } } }]);
-    expect(t.tools.overlay().templates).toEqual([]);
+  });
+
+  describe('a template let go of', () => {
+    const place = (): ReturnType<typeof setup> => {
+      const t = setup();
+      t.tools.receiveTemplates(t.sceneId, [{ id: 'old', owner: 'me', shape: 'circle', start: { x: 400, y: 400 }, end: { x: 450, y: 400 }, color: '#00ff00' }]);
+      t.tools.selectTemplateShape('circle');
+      t.tools.grab({ x: 100, y: 100 }, 'touch');
+      t.tools.move({ x: 170, y: 100 });
+      t.tools.drop({ x: 170, y: 100 });
+      return t;
+    };
+    const shown = (t: ReturnType<typeof setup>): string[] => t.tools.overlay().templates.map((template) => template.id);
+
+    it("stays as it was until the GM's copy takes its place, which comes in whole", () => {
+      const t = place();
+      expect(shown(t)).toEqual(['old', 'placed']);
+      expect(t.tools.isAnimating()).toBe(true);
+      // Something else changed on the map first: the player's old template is not the new one.
+      t.tools.receiveTemplates(t.sceneId, [{ id: 'old', owner: 'me', shape: 'circle', start: { x: 400, y: 400 }, end: { x: 450, y: 400 }, color: '#00ff00' }]);
+      expect(shown(t)).toEqual(['old', 'placed']);
+      t.clock.now = 150;
+      t.tools.receiveTemplates(t.sceneId, [{ id: 'new', owner: 'me', shape: 'circle', start: { x: 105, y: 105 }, end: { x: 175, y: 105 }, color: '#00ff00' }]);
+      const drawn = t.tools.overlay().templates;
+      expect(drawn.map((template) => template.id)).toEqual(['old', 'new']);
+      expect(drawn[1]).not.toHaveProperty('alpha');
+      expect(drawn[1]).not.toHaveProperty('grow');
+      t.clock.now = 1000;
+      expect(shown(t)).toEqual(['new']);
+      expect(t.tools.isAnimating()).toBe(false);
+    });
+
+    it('goes when the GM turns it down, or when no answer comes', () => {
+      const refused = place();
+      refused.tools.templateRefused();
+      expect(shown(refused)).toEqual(['old']);
+      const silent = place();
+      silent.clock.now = TEMPLATE_WAIT_MS;
+      expect(shown(silent)).toEqual(['old']);
+      expect(silent.tools.isAnimating()).toBe(false);
+    });
   });
 
   it("a tap removes the player's own template under it, never someone else's", () => {

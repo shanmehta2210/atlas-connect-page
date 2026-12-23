@@ -153,6 +153,27 @@ describe("one tap for the game's own roll", () => {
     expect(t.rolls[1]).toEqual({ dice: { d10: 1 }, modifier: 0 });
   });
 
+  it("rolls the game's own roll with what the player's sheet adds, and other dice without", () => {
+    document.body.innerHTML = '<div id="dice-tray" hidden></div>';
+    const root = document.getElementById('dice-tray')!;
+    const sent: unknown[] = [];
+    let added = '+2 Old sailor';
+    const view = new DiceTrayView({ root, roll: (dice, modifier) => { sent.push([dice, modifier]); return true; }, rollAdded: (modifier, side) => { sent.push(['with', modifier, side]); return added ? true : null; }, added: () => added, onClose: () => undefined });
+    view.setRules({ defaultRoll: '2d12', crit: 'doubles' });
+    view.setOpen(true);
+    expect(root.querySelector('.tray-formula')?.textContent).toBe('2d12, +2 Old sailor');
+    root.querySelector<HTMLButtonElement>('.tray-roll')!.click();
+    view.setOpen(true);
+    root.querySelector<HTMLButtonElement>('[data-die="d6"]')!.click();
+    expect(root.querySelector('.tray-formula')?.textContent).toBe('1d6');
+    root.querySelector<HTMLButtonElement>('.tray-roll')!.click();
+    expect(sent).toEqual([['with', 0, null], [{ d6: 1 }, 0]]);
+    added = '';
+    view.setOpen(true);
+    root.querySelector<HTMLButtonElement>('.tray-roll')!.click();
+    expect(sent.slice(2)).toEqual([['with', 0, null], [{ d12: 2 }, 0]]);
+  });
+
   it('is an empty tray again without rules from the GM', () => {
     const t = setup();
     t.view.setRules({ defaultRoll: '1d20', crit: 'natural' });

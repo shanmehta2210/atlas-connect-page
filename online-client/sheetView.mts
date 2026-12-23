@@ -5,11 +5,26 @@
  * the GM to roll it. As in Atlas, a click rolls, Shift-click rolls with advantage and Alt-click (Option) with
  * disadvantage, both at once cancel, and a right-click offers the three. Its button shows only while the player has
  * sheets. Text only, never markup: everything comes from the GM. Shared with the Obsidian scene tab.
+ *
+ * On Atlas's own card the player also marks boxes, switches Experiences on for their next roll and uses abilities
+ * (`cardPlay.mts`, `SheetBar`). Each is a request: the GM keeps the values, and a tick shows at once and stays only if
+ * the GM took it.
  */
-import { ABILITY_NAMES, modifierOf, rollableName, textParts, type AdvantageSide, type PlayerSheet, type SheetRollRef, type TokenSheet } from '../packages/atlas-host/src/sheets/sheets';
+import {
+  ABILITY_NAMES, modifierOf, rollableName, textParts, withSheetState,
+  type AdvantageSide, type PlayerSheet, type SheetRefused, type SheetRollRef, type SheetStateChange, type TokenSheet,
+} from '../packages/atlas-host/src/sheets/sheets';
+import {
+  bonusesText, gained, isCheck, keptOf, refusalText, settleBonuses, settleUse, trackFor, useText,
+  type CardPlay, type CardState, type CardUse, type SheetPlay,
+} from '../packages/atlas-host/src/sheets/cardPlay';
+import { DUALITY_TEXT, dualityOutcome } from '../src/app/online/page/dualityRoll';
 import { toolIconUrl, type ToolIconName } from '../src/app/online/page/toolIcons';
+import type { DiceLogEntry } from '../src/app/online/tools/toolMessages';
+import { CardPlayView, layTables, wireTabs, type CardNow } from './cardPlay.mts';
 import { iconElement } from './icons.mts';
 import { renderCard } from './cardView.mts';
+import { SheetBar } from './sheetBar.mts';
 
 export interface SheetViewOptions {
   panel: HTMLElement;
@@ -21,6 +36,8 @@ export interface SheetViewOptions {
   toggleButton: HTMLButtonElement;
   /** Asks the GM to roll on the sheet of `tokenId`; false when it could not be sent. */
   onRoll(tokenId: string, roll: SheetRollRef): boolean;
+  /** Asks the GM for something else on that sheet (a box marked, an ability used): the request's number, null when it could not be sent. Without it a card is only read and rolled from. */
+  onPlay?(tokenId: string, play: SheetPlay): number | null;
   /** Whether this drawer's surface has the keyboard: inside Obsidian other panes' Escape must not close it. */
   active?: () => boolean;
   doc?: Document;
@@ -49,13 +66,55 @@ const MENU_CHOICES: ReadonlyArray<{ label: string; icon: ToolIconName; side: Adv
 ];
 const formatNumber = (value: number): string => (Number.isInteger(value) ? String(value) : value.toFixed(1));
 
+/** How long something asked of the GM may go unanswered before the sheet shows again what it last heard. */
+const ANSWER_MS = 4000;
+const MESSAGE_MS = 4000;
+const NOT_SENT = "That couldn't be sent. Check your connection.";
+const NOTHING_TO_GAIN = 'Nothing to gain right now.';
+
+/** What a player has going on one of their sheets, beside the values the GM keeps. */
+interface Going {
+  /** Ticks sent and not answered yet, which show at once. */
+  marks: Array<{ seq: number; values: Record<string, number> }>;
+  /** Uses sent and not answered yet, by id. */
+  waiting: Map<string, number>;
+  /** For the next roll: the bonuses switched on, whether Experiences are paid for the hero's own way, and its side. */
+  armed: Set<string>;
+  boost: boolean;
+  side: AdvantageSide | null;
+  /** Whether the next roll is a reaction. */
+  reacts: boolean;
+  /** What the last roll came with, while that brings something to take. */
+  outcome: 'hope' | 'critical' | null;
+  /** Whether the next damage is a critical hit's; null while no roll was one. */
+  critical: boolean | null;
+  /** The last roll asked for was a reaction, which brings nothing. */
+  reaction: boolean;
+  /** The open tab of each row of tabs. */
+  tabs: Map<string, string>;
+}
+
+const sameCard = (a: TokenSheet, b: TokenSheet): boolean => {
+  const text = ({ resources: _resources, state: _state, ...rest }: TokenSheet): string => JSON.stringify(rest);
+  return text(a) === text(b);
+};
+
 export class SheetView {
-  private entries: readonly TokenSheet[] = [];
+  /** The player's sheets, as the GM last told. */
+  entries: readonly TokenSheet[] = [];
   private picked: string | null = null;
   private open = false;
   private readonly listeners = new AbortController();
   /** The right-click menu of a roll, while it is open. */
   private menu: { element: HTMLElement; from: HTMLElement } | null = null;
+  private readonly going = new Map<string, Going>();
+  /** The controls of the card shown, where it has any. */
+  private controls: CardPlayView | null = null;
+  /** The token whose sheet is drawn. */
+  private drawn: string | null = null;
+  private readonly bar: SheetBar;
+  private message = '';
+  private messageTimer = 0;
 
   constructor(private readonly options: SheetViewOptions) {
     const { signal } = this.listeners;
@@ -75,15 +134,68 @@ export class SheetView {
       if (this.menu && !this.menu.element.contains(event.target as Node)) this.closeMenu(false);
     }, { capture: true, signal });
     options.panel.addEventListener('scroll', () => this.closeMenu(false), { capture: true, passive: true, signal });
+    this.bar = new SheetBar(options.panel.ownerDocument, {
+      side: (side) => this.change((going) => { going.side = side; }),
+      reaction: () => this.change((going) => { going.reacts = !going.reacts; }),
+      clear: () => this.change((going) => { going.armed.clear(); }),
+      gain: () => this.takeGain(),
+      critical: () => this.change((going) => { going.critical = !going.critical; }),
+    });
+    options.panel.append(this.bar.element);
   }
 
   /** The player's sheets now (`token-sheets`); none hides the button and closes the drawer. */
   receive(entries: readonly TokenSheet[]): void {
+    const before = this.entries;
     this.entries = entries;
     if (!entries.some((entry) => entry.tokenId === this.picked)) this.picked = entries[0]?.tokenId ?? null;
     this.options.toggleButton.hidden = entries.length === 0;
     if (entries.length === 0 && this.open) this.setOpen(false);
-    this.render();
+    // Where only values changed, the card stays as it stands: scrolled, its tab open, a finger on its way to a button.
+    const same = this.controls !== null && before.length === entries.length && entries.every((entry, index) => sameCard(entry, before[index]!));
+    if (same) this.showValues();
+    else this.render();
+  }
+
+  /** The values of one of the sheets, alone; those of a request of this player answer it. */
+  receiveState(change: SheetStateChange): void {
+    this.entries = withSheetState(this.entries, change);
+    if (change.seq !== undefined) this.settled(change.tokenId, (seq) => seq <= change.seq!);
+    if (change.tokenId !== this.picked) return;
+    if (this.controls) this.showValues();
+    else this.render();
+  }
+
+  /** The GM did not do what the player asked: what they saw at once goes back, and they read why. */
+  receiveRefusal({ tokenId, refusal, seq }: SheetRefused): void {
+    if (seq !== undefined) this.settled(tokenId, (sent) => sent === seq);
+    this.say(refusalText(refusal));
+  }
+
+  /** The player's own roll, once its dice lie still: one with Hope brings the hero a Hope to take, as the table would. */
+  ownRoll(entry: DiceLogEntry): void {
+    const outcome = dualityOutcome(entry.dice);
+    if (outcome === null) return;
+    this.change((going) => {
+      if (!going.reaction && outcome !== 'fear') going.outcome = outcome;
+      if (!going.reaction && outcome === 'critical') going.critical = false;
+      going.reaction = false;
+    });
+  }
+
+  /** What the game's own roll takes from the sheet, said in the dice tray; empty for nothing. */
+  get addedText(): string {
+    const entry = this.current();
+    const play = entry?.card?.play;
+    const going = entry ? this.going.get(entry.tokenId) : undefined;
+    return play && going ? [bonusesText(play, [...going.armed], going.boost), going.reacts ? 'reaction roll' : ''].filter(Boolean).join(' · ') : '';
+  }
+
+  /** Rolls the game's own roll with what is switched on for it on the sheet (the dice tray's); null where nothing is. */
+  rollAdded(modifier: number, side: AdvantageSide | null): boolean | null {
+    const entry = this.current();
+    if (!entry || !this.addedText) return null;
+    return this.check(entry, this.stateOf(entry), side, false, (extra) => this.options.onRoll(entry.tokenId, { kind: 'plain', modifier, ...extra }));
   }
 
   setOpen(open: boolean): void {
@@ -98,6 +210,178 @@ export class SheetView {
 
   dispose(): void {
     this.listeners.abort();
+    window.clearTimeout(this.messageTimer);
+    this.bar.element.remove();
+  }
+
+  // ── What the player has going ──────────────────────────────────────────
+
+  private current(): TokenSheet | undefined {
+    return this.entries.find((candidate) => candidate.tokenId === this.picked);
+  }
+
+  private goingOf(tokenId: string): Going {
+    let going = this.going.get(tokenId);
+    if (!going) {
+      going = { marks: [], waiting: new Map(), armed: new Set(), boost: false, side: null, reacts: false, outcome: null, critical: null, reaction: false, tabs: new Map() };
+      this.going.set(tokenId, going);
+    }
+    return going;
+  }
+
+  /** The values of a sheet as they are once the ticks on their way are done. */
+  private stateOf(entry: TokenSheet): CardState {
+    const marks = Object.assign({}, entry.state?.marks, ...this.goingOf(entry.tokenId).marks.map(({ values }) => values)) as Record<string, number>;
+    return { marks, ...(entry.state?.used ? { used: entry.state.used } : {}) };
+  }
+
+  private change(how: (going: Going) => void): void {
+    if (this.picked !== null) how(this.goingOf(this.picked));
+    this.showValues();
+  }
+
+  private say(message: string): void {
+    window.clearTimeout(this.messageTimer);
+    this.message = message;
+    if (message) this.messageTimer = window.setTimeout(() => this.say(''), MESSAGE_MS);
+    this.showValues();
+  }
+
+  /** Requests that were answered, or never will be: nothing waits on them any more. */
+  private settled(tokenId: string, which: (seq: number) => boolean): void {
+    const going = this.goingOf(tokenId);
+    going.marks = going.marks.filter(({ seq }) => !which(seq));
+    for (const [id, seq] of going.waiting) if (which(seq)) going.waiting.delete(id);
+  }
+
+  private ask(tokenId: string, play: SheetPlay): number | null {
+    const sent = this.options.onPlay?.(tokenId, play) ?? null;
+    if (sent === null) this.say(NOT_SENT);
+    else {
+      window.setTimeout(() => {
+        if (this.listeners.signal.aborted) return;
+        this.settled(tokenId, (seq) => seq === sent);
+        this.showValues();
+      }, ANSWER_MS);
+    }
+    return sent;
+  }
+
+  private mark(entry: TokenSheet, values: Record<string, number>): boolean {
+    const seq = this.ask(entry.tokenId, { kind: 'mark', values });
+    if (seq === null) return false;
+    this.goingOf(entry.tokenId).marks.push({ seq, values });
+    this.say('');
+    return true;
+  }
+
+  private use(entry: TokenSheet, play: CardPlay, use: CardUse, amount: number): void {
+    const going = this.goingOf(entry.tokenId);
+    const state = this.stateOf(entry);
+    const settled = settleUse(play, use, state, amount);
+    if ('refused' in settled) {
+      this.say(refusalText(settled.refused));
+      return;
+    }
+    // A Hope with all six kept, a Stress cleared where none is marked: said, as nothing on the sheet would move.
+    const kept = play.tracks.every((track) => (settled.marks[track.key] ?? keptOf(track, state)) === keptOf(track, state));
+    if (kept && use.gain.length > 0 && use.cost.length === 0 && !use.roll && !use.damage && !use.limit && !use.advantage && !use.gain.some((gain) => gain.dice)) {
+      this.say(NOTHING_TO_GAIN);
+      return;
+    }
+    const critical = going.critical === true && use.damage !== undefined && !use.damage.other;
+    const send = (extra: Pick<SheetRollRef, 'side' | 'with' | 'reaction'>): boolean => {
+      const seq = this.ask(entry.tokenId, {
+        kind: 'use', use: use.id, ...(use.cost.some((price) => price.any) ? { amount } : {}), ...extra, ...(critical ? { critical: true as const } : {}),
+      });
+      if (seq === null) return false;
+      going.waiting.set(use.id, seq);
+      if (critical) going.critical = null;
+      if (use.advantage) going.side = 'advantage';
+      this.say('');
+      return true;
+    };
+    if (use.roll) this.check(entry, { ...state, marks: { ...state.marks, ...settled.marks } }, null, use.roll.reaction === true, send);
+    else send({});
+  }
+
+  /**
+   * Sends a roll that takes what is switched on for the next one, and switches it off. What its Experiences cost is
+   * settled by the GM; what cannot be paid is not even asked.
+   */
+  private check(entry: TokenSheet, state: CardState, side: AdvantageSide | null, reaction: boolean, send: (extra: Pick<SheetRollRef, 'side' | 'with' | 'reaction'>) => boolean): boolean {
+    const play = entry.card?.play;
+    const going = this.goingOf(entry.tokenId);
+    const bonuses = [...going.armed];
+    const settled = play && bonuses.length > 0 ? settleBonuses(play, bonuses, going.boost, state) : null;
+    if (settled && 'refused' in settled) {
+      this.say(refusalText(settled.refused));
+      return false;
+    }
+    const chosen = side ?? going.side;
+    const reacts = reaction || going.reacts;
+    if (!send({
+      ...(chosen ? { side: chosen } : {}), ...(settled ? { with: { bonuses, ...(going.boost ? { boost: true as const } : {}) } } : {}), ...(reacts ? { reaction: true } : {}),
+    })) return false;
+    if (settled) going.boost = false;
+    going.armed.clear();
+    going.side = null;
+    going.reacts = false;
+    going.outcome = null;
+    going.critical = null;
+    going.reaction = reacts;
+    this.showValues();
+    return true;
+  }
+
+  /** A roll of the sheet: one that takes a side and Experiences goes with what is switched on for it. */
+  private roll(tokenId: string, roll: SheetRollRef, side: AdvantageSide | null): void {
+    const entry = this.entries.find((candidate) => candidate.tokenId === tokenId);
+    const formula = roll.kind === 'card' && entry?.card?.play ? entry.card.rolls[roll.index]?.formula : undefined;
+    if (entry && formula !== undefined && isCheck(formula)) {
+      this.check(entry, this.stateOf(entry), side, false, (extra) => this.options.onRoll(tokenId, { ...roll, ...extra }) || (this.say(NOT_SENT), false));
+    } else this.options.onRoll(tokenId, side ? { ...roll, side } : roll);
+  }
+
+  /** What the last roll brings the hero that they have room for: a Hope, and on a critical success a Stress cleared too. */
+  private gain(entry: TokenSheet, play: CardPlay): CardUse | null {
+    const { outcome } = this.goingOf(entry.tokenId);
+    const state = this.stateOf(entry);
+    const brings = outcome === null ? [] : outcome === 'critical' ? ['hope', 'stress'] as const : ['hope'] as const;
+    const gain = brings.filter((of) => {
+      const track = trackFor(play, of);
+      return track !== undefined && gained(track, state, 1) !== keptOf(track, state);
+    }).map((of) => ({ of, amount: 1 }));
+    return gain.length > 0 ? { id: 'roll', name: 'Roll', cost: [], gain } : null;
+  }
+
+  private takeGain(): void {
+    const entry = this.current();
+    const play = entry?.card?.play;
+    const gain = entry && play ? this.gain(entry, play) : null;
+    if (!entry || !play || !gain) return;
+    const settled = settleUse(play, gain, this.stateOf(entry));
+    if ('marks' in settled && this.mark(entry, settled.marks)) this.change((going) => { going.outcome = null; });
+  }
+
+  /** Shows the values and what is switched on, on the card as it stands, and the bar. */
+  private showValues(): void {
+    const entry = this.current();
+    const play = entry?.card?.play;
+    if (!entry || !play || !this.options.onPlay) {
+      this.bar.show(null);
+      return;
+    }
+    const going = this.goingOf(entry.tokenId);
+    // A bonus the card no longer has cannot be added.
+    for (const name of going.armed) if (!play.bonuses.some((bonus) => bonus.name === name)) going.armed.delete(name);
+    const now: CardNow = { state: this.stateOf(entry), armed: going.armed, boost: going.boost, critical: going.critical === true, waiting: new Set(going.waiting.keys()) };
+    this.controls?.show(now);
+    const gain = this.gain(entry, play);
+    this.bar.show({
+      side: going.side, reaction: play.duality ? going.reacts : null, added: bonusesText(play, [...going.armed], going.boost), critical: going.critical, message: this.message,
+      gain: gain && going.outcome ? { label: DUALITY_TEXT[going.outcome].replace(/^w/, 'W'), text: useText(play, gain, undefined) } : null,
+    });
   }
 
   private close(): void {
@@ -122,9 +406,7 @@ export class SheetView {
   /** Makes `button` (a sheet's roll button, or a dice link of Atlas's card) ask the GM to roll `roll`. */
   private wireRoll(button: HTMLElement, tokenId: string, roll: SheetRollRef, title: string, advantage: boolean): void {
     button.setAttribute('aria-label', `Roll ${title}`);
-    const send = (side: AdvantageSide | null): void => {
-      this.options.onRoll(tokenId, side && advantage ? { ...roll, side } : roll);
-    };
+    const send = (side: AdvantageSide | null): void => this.roll(tokenId, roll, advantage ? side : null);
     button.addEventListener('click', (event) => send(advantageSide(event.shiftKey, event.altKey)));
     // Enter and Space roll with the side their modifiers ask for, which a button's own click would drop.
     button.addEventListener('keydown', (event) => {
@@ -184,7 +466,11 @@ export class SheetView {
 
   private render(): void {
     this.closeMenu(false);
-    const { tabs, body } = this.options;
+    this.controls = null;
+    const { tabs, body, panel } = this.options;
+    // The same sheet drawn anew stays where the player was reading.
+    const scrollTop = this.drawn === this.picked ? panel.scrollTop : 0;
+    this.drawn = this.picked;
     tabs.replaceChildren();
     tabs.hidden = this.entries.length < 2;
     for (const entry of this.entries) {
@@ -197,13 +483,34 @@ export class SheetView {
       });
       tabs.append(tab);
     }
-    const entry = this.entries.find((candidate) => candidate.tokenId === this.picked);
+    const entry = this.current();
     body.replaceChildren(...(entry ? sheetContent(
       entry,
       body.ownerDocument,
       (roll, label, title, advantage) => this.rollButton(entry.tokenId, roll, label, title, advantage),
       (link, roll, title, advantage) => this.wireRoll(link, entry.tokenId, roll, title, advantage),
+      (root) => this.wireCard(root, entry),
     ) : []));
+    panel.scrollTop = scrollTop;
+    this.showValues();
+  }
+
+  private wireCard(root: HTMLElement, entry: TokenSheet): void {
+    wireTabs(root, this.goingOf(entry.tokenId).tabs);
+    const play = entry.card?.play;
+    if (!play) return;
+    // The sheet may have been sent anew since the card was drawn: each tap reads the one there is now.
+    const now = (): TokenSheet => this.entries.find((candidate) => candidate.tokenId === entry.tokenId) ?? entry;
+    this.controls = new CardPlayView(root, play, this.options.onPlay ? {
+      mark: (track, value) => { this.mark(now(), { [track.key]: value }); },
+      use: (use, amount) => this.use(now(), play, use, amount),
+      again: (use) => {
+        const seq = this.ask(entry.tokenId, { kind: 'again', use: use.id });
+        if (seq !== null) this.change((going) => { going.waiting.set(use.id, seq); });
+      },
+      arm: ({ name }) => this.change((going) => { if (!going.armed.delete(name)) going.armed.add(name); }),
+      boost: () => this.change((going) => { going.boost = !going.boost; }),
+    } : null);
   }
 }
 
@@ -211,13 +518,15 @@ export class SheetView {
 export type RollMaker = (roll: SheetRollRef, label: string, title: string, advantage: boolean) => HTMLElement;
 /** What a dice link of Atlas's card does: asks the GM to roll it; nothing in a preview. */
 export type RollBinder = (link: HTMLElement, roll: SheetRollRef, title: string, advantage: boolean) => void;
+/** Makes the rest of Atlas's card work once it is drawn: its tabs, boxes and buttons. A preview only shows its values. */
+export type CardBinder = (root: HTMLElement) => void;
 
 /**
  * A token's sheet as elements: its name, its resources as Atlas's stat block gauges (`TrackView`: a thin track filled in
  * the accent, with "current / max"), and its stat block, the rolls in it made by `roll`. The drawer and the Ctrl+hover
  * preview draw it alike.
  */
-export function sheetContent(entry: TokenSheet, doc: Document, roll: RollMaker, bindRoll?: RollBinder): HTMLElement[] {
+export function sheetContent(entry: TokenSheet, doc: Document, roll: RollMaker, bindRoll?: RollBinder, bindCard?: CardBinder): HTMLElement[] {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] => {
     const element = doc.createElement(tag);
     if (className) element.className = className;
@@ -234,11 +543,14 @@ export function sheetContent(entry: TokenSheet, doc: Document, roll: RollMaker, 
   // Atlas's card, as the GM sees it, where the GM's Atlas drew one: it carries its own name.
   const card = entry.card ? el('div', 'sheet-card') : null;
   if (card && entry.card) {
-    renderCard(card, entry.card, (link, index, cardRoll) => {
+    const root = renderCard(card, entry.card, (link, index, cardRoll) => {
       if (!bindRoll) return;
       link.classList.add('is-connect-roll');
       bindRoll(link, { kind: 'card', index, text: cardRoll.text }, `${cardRoll.label}: ${cardRoll.formula}`, mayHaveAdvantage(cardRoll.formula));
     });
+    layTables(root);
+    if (bindCard) bindCard(root);
+    else if (entry.card.play) new CardPlayView(root, entry.card.play, null).show({ state: entry.state, armed: new Set(), boost: false, critical: false, waiting: new Set() });
     parts.push(card);
   } else parts.push(el('h3', 'sheet-name', entry.name ?? sheet?.name ?? 'Token'));
   if (sheet?.subtitle && !card) parts.push(el('p', 'sheet-subtitle', sheet.subtitle));

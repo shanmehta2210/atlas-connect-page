@@ -4,7 +4,7 @@
  */
 import type { MapSpell, SpellRequest } from '../tools/spells';
 import type { BoardCamera, BoardExtras } from '../scene/boardTypes';
-import type { TokenSheet } from '../../../../packages/atlas-host/src/sheets/sheets';
+import { withSheetState, type TokenSheet } from '../../../../packages/atlas-host/src/sheets/sheets';
 import type { MapTemplate } from '../tools/templates';
 import type { AssetLoader } from '../assets/AssetLoader';
 import type { JoinTarget } from '../joinLink';
@@ -144,6 +144,12 @@ export function startJoinedSession(joined: Joined, host: FlowHost): PlayerSessio
       joined.sheets = entries;
       host.sink()?.sheets?.(entries);
     },
+    onSheetState: (change) => {
+      if (!current()) return;
+      if (joined.sheets) joined.sheets = withSheetState(joined.sheets, change);
+      host.sink()?.sheetState?.(change);
+    },
+    onSheetRefused: (refused) => { if (current()) host.sink()?.sheetRefused?.(refused); },
     onPinNote: (answer) => { if (current()) host.sink()?.pinNote?.(answer); },
     onDoorRefused: (refused) => { if (current()) host.sink()?.doorRefused?.(refused); },
     onBoardOffer: (available, dice) => {

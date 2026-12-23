@@ -39,7 +39,7 @@ import type { PeerServerOptions } from './transport/PeerTransport';
 import type { HostTransport } from './transport/types';
 import type { JoinRequestInfo } from './ui/joinRequestNotice';
 import type { EditTokenSectionSpec } from './gm-ui/editTokenSection';
-import type { SheetRollExtras, SheetRollLabels } from './tools/DiceHost';
+import type { PlayerRollExtras, SheetRollLabels } from './tools/DiceHost';
 import type { OfferedDiceRules } from './tools/toolMessages';
 import { ArViewRelay } from './tools/ArViewRelay';
 
@@ -77,17 +77,21 @@ export interface OptionalParts {
   tokenControl?: (context: HostedContext) => HostedPart & { readonly control: TokenControl };
   /** Players' dice, rolled and logged through Atlas's dice (B7). Without it players cannot roll. */
   dice?: (context: HostedContext) => HostedPart & {
-    rollFor?: (player: SessionPlayer, formula: string, extras?: SheetRollExtras) => boolean;
+    rollFor?: (player: SessionPlayer, formula: string, extras?: PlayerRollExtras) => number | null;
     /** Names players' physical sheet rolls from the sheets part. */
     useSheets?: (sheets: SheetRollLabels | null) => void;
   };
   /** The dice rules players' physical rolls are judged by; with `dice`, the board offer tells players the GM takes them. */
   diceRules?: (mapPath: string | null) => OfferedDiceRules;
   /**
-   * Players' own sheets: the tokens they control with their exact numbers and stat blocks, and rolls from them through
-   * the dice part. Needs token control; without it no sheet is sent.
+   * Players' own sheets: the tokens they control with their exact numbers and stat blocks, rolls from them through the
+   * dice part, and what players mark and use on them. Needs token control; without it no sheet is sent.
    */
-  sheets?: (context: HostedContext & { control: TokenControl; rollFor?: (player: SessionPlayer, formula: string, extras?: SheetRollExtras) => boolean }) => HostedPart & Partial<SheetRollLabels>;
+  sheets?: (context: HostedContext & {
+    control: TokenControl;
+    rollFor?: (player: SessionPlayer, formula: string, extras?: PlayerRollExtras) => number | null;
+    notify: (message: string) => void;
+  }) => HostedPart & Partial<SheetRollLabels>;
   /** Players' lasers and the GM's (B7). Without it no laser is relayed. */
   laser?: (context: HostedContext) => HostedPart;
   /** Players' pings, relayed to their scene and shown in the GM's view where Connect can draw on it. */
@@ -261,8 +265,8 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
   boardHub?.useResourceShows(env.resourceShows ? (mapPath, tokenId) => env.resourceShows?.(mapPath, tokenId) ?? null : null);
 
   const notes = env.notes?.(context) ?? null;
-  const rollFor = dice?.rollFor ? (player: SessionPlayer, formula: string, extras?: SheetRollExtras): boolean => dice.rollFor?.(player, formula, extras) ?? false : null;
-  const sheets = tokenControl && env.sheets ? env.sheets({ ...context, control: tokenControl.control, ...(rollFor ? { rollFor } : {}) }) : null;
+  const rollFor = dice?.rollFor ? (player: SessionPlayer, formula: string, extras?: PlayerRollExtras): number | null => dice.rollFor?.(player, formula, extras) ?? null : null;
+  const sheets = tokenControl && env.sheets ? env.sheets({ ...context, control: tokenControl.control, notify, ...(rollFor ? { rollFor } : {}) }) : null;
   // Players' physical sheet rolls are named from the GM's own copy of their sheets.
   dice?.useSheets?.(sheets && typeof sheets.rollLabel === 'function' ? { rollLabel: sheets.rollLabel.bind(sheets) } : null);
   const given = (list: Array<HostedPart | null>): HostedPart[] => list.filter((part): part is HostedPart => part !== null);

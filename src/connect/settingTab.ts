@@ -4,6 +4,7 @@ import {
 import { DEFAULT_ONLINE_SETTINGS, formatTurnServers, parseTurnServers, type OnlineSettings } from '../app/online/onlineSettings';
 import { NEW_TABLE_KEY_LABEL, newTableKey } from './newTableKey';
 import type { ConnectSettingsStore } from './settingsStore';
+import { campaignsIn, LAST_CAMPAIGN, NO_CAMPAIGN } from './stockCampaign';
 
 function isHttpUrl(text: string): boolean {
   try {
@@ -69,7 +70,7 @@ export class ConnectSettingTab extends PluginSettingTab {
   private rows(): SettingRow[] {
     const notice = this.sharingNotice();
     return [
-      this.signalingRow(), this.addressRow(), this.keyRow(), this.relayRow(), this.pageRow(), this.tableKeyRow(),
+      this.signalingRow(), this.addressRow(), this.keyRow(), this.relayRow(), this.pageRow(), this.tableKeyRow(), this.campaignRow(),
       ...(notice ? [this.sharingRow(notice)] : []), this.propertiesRow(), this.imagesRow(), this.logRow(),
     ];
   }
@@ -202,6 +203,26 @@ export class ConnectSettingTab extends PluginSettingTab {
         setting.addButton((button) => button
           .setButtonText(NEW_TABLE_KEY_LABEL)
           .onClick(() => this.replaceTableKey()));
+      },
+    };
+  }
+
+  private campaignRow(): SettingRow {
+    return {
+      name: 'Campaign to play',
+      desc: "While you host, tokens marked as player characters keep their values (hit points, Hope) on every map. Make a campaign in Atlas's dashboard for this.",
+      aliases: ['campaign', 'player characters', 'hit points', 'hope', 'stress', 'resources'],
+      render: (setting) => {
+        setting.addDropdown((dropdown) => {
+          const chosen = (): string => this.settings.get().campaign;
+          dropdown.addOption(LAST_CAMPAIGN, 'The last one played').addOption(NO_CAMPAIGN, 'None');
+          if (chosen() === NO_CAMPAIGN) dropdown.setValue(NO_CAMPAIGN);
+          dropdown.onChange((campaign) => this.settings.set({ campaign }));
+          void campaignsIn(this.app).then((campaigns) => {
+            for (const { id, name } of campaigns) dropdown.addOption(id, name);
+            dropdown.setValue(chosen());
+          });
+        });
       },
     };
   }

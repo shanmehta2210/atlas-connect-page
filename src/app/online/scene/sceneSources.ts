@@ -128,6 +128,8 @@ export function sliceOf(snapshot: SceneSnapshot): Slice {
     snapshot.initiativeTrackerOpen, snapshot.lighting,
     // Walls and lights: what players on Tabletop's 3D board see of them (`projectBoard`).
     (snapshot.objects as { walls?: unknown }).walls, (snapshot.objects as { lights?: unknown }).lights,
+    // The kept measures (`projectMeasures`), a player's own template among them, and the map's water, lava and acid.
+    (snapshot.objects as { measures?: unknown }).measures, (snapshot.objects as { liquids?: unknown }).liquids,
     // A stock Atlas's snapshot carries its note pins (an Atlas API's has none): the readable ones go to players.
     (snapshot.objects as { pins?: unknown }).pins,
     // And its token settings: the instance badges and ring size players see follow them.

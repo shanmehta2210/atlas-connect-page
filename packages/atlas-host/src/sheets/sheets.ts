@@ -12,6 +12,7 @@
  */
 
 import { writtenSide } from '../../../atlas-shared/src/app/tools/writtenAdvantage';
+import { isCardState, isRollWith, type CardState, type PlayRefusal, type RollWith } from './cardPlay';
 import { CARD_LIMITS, isSheetCard, type SheetCard } from './sheetCards';
 
 export const SHEET_LIMITS = {
@@ -93,7 +94,28 @@ export interface TokenSheet {
   sheet: PlayerSheet | null;
   /** The stat block as Atlas draws it (`sheetCards.ts`), shown in place of `sheet` where a page can; absent where Atlas draws none. */
   card?: SheetCard;
+  /** What the token keeps of the card's tracks and limits now (`cardPlay.ts`); with a card that has any. */
+  state?: CardState;
 }
+
+/** The values of a token's sheet on their own, when nothing else on it changed; `seq`: the player's request they answer. */
+export interface SheetStateChange {
+  tokenId: string;
+  resources: SheetResource[];
+  state: CardState;
+  seq?: number;
+}
+
+/** Something a player asked of their sheet that was not done, and why; `seq`: which request (none: a roll that added something of the sheet). */
+export interface SheetRefused {
+  tokenId: string;
+  refusal: PlayRefusal;
+  seq?: number;
+}
+
+/** The sheets with the values of one of them as they are now. */
+export const withSheetState = (entries: readonly TokenSheet[], { tokenId, resources, state }: SheetStateChange): TokenSheet[] =>
+  entries.map((entry) => (entry.tokenId === tokenId ? { ...entry, resources, state } : entry));
 
 /** A roll with advantage or disadvantage: Atlas's dice set rule for that side decides what it does (`diceAdvantage`). */
 export const ADVANTAGE_SIDES = ['advantage', 'disadvantage'] as const;
@@ -123,7 +145,9 @@ export type SheetRollRef = (
   | { kind: 'skill'; index: number }
   | { kind: 'text'; section: number; item: number; index: number; text?: string }
   | { kind: 'card'; index: number; text: string }
-) & { side?: AdvantageSide };
+  /** The game's own roll with a bonus the player gives it (the dice tray's), for a roll that adds something of the sheet. */
+  | { kind: 'plain'; modifier: number }
+) & { side?: AdvantageSide; with?: RollWith; reaction?: true };
 
 type Rec = Record<string, unknown>;
 const isObject = (value: unknown): value is Rec => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -409,6 +433,7 @@ export function sheetRollFormula(sheet: PlayerSheet, ref: SheetRollRef): string 
     }
     // A card's rolls are the card's (`cardRollFormula`).
     case 'card': return null;
+    case 'plain': return signed(ref.modifier);
   }
 }
 
@@ -438,7 +463,8 @@ export function sheetRollLabel(sheet: PlayerSheet, ref: SheetRollRef): string {
       const item = sheet.sections[ref.section]?.items[ref.item];
       return (item && rollableName(item, ref.index)) || 'Roll';
     }
-    case 'card': return 'Roll';
+    case 'card':
+    case 'plain': return 'Roll';
   }
 }
 
@@ -452,7 +478,10 @@ const isFiniteNumber = (value: unknown): value is number => typeof value === 'nu
 export function isSheetRollRef(value: unknown): value is SheetRollRef {
   if (!isObject(value)) return false;
   if (value.side !== undefined && !(ADVANTAGE_SIDES as readonly unknown[]).includes(value.side)) return false;
+  if (value.with !== undefined && !isRollWith(value.with)) return false;
+  if (value.reaction !== undefined && value.reaction !== true) return false;
   switch (value.kind) {
+    case 'plain': return isInt(value.modifier, -99, 99);
     case 'check': return isInt(value.index, 0, 5);
     case 'save':
     case 'skill': return isInt(value.index, 0, SHEET_LIMITS.bonuses - 1);
@@ -487,11 +516,15 @@ function isSheetResource(value: unknown): value is SheetResource {
     && (value.color === undefined || (typeof value.color === 'string' && HEX.test(value.color)));
 }
 
+/** The numbers of a token's sheet on their own (`sheet-state`). */
+export const isSheetResources = (value: unknown): value is SheetResource[] => Array.isArray(value) && value.length <= SHEET_LIMITS.resources && value.every(isSheetResource);
+
 export function isTokenSheets(value: unknown): value is TokenSheet[] {
   return Array.isArray(value) && value.length <= SHEET_LIMITS.tokens && value.every((entry) => isObject(entry)
     && isText(entry.tokenId, 128) && entry.tokenId.length > 0 && isTextOrNull(entry.name, SHEET_LIMITS.name)
-    && Array.isArray(entry.resources) && entry.resources.length <= SHEET_LIMITS.resources && entry.resources.every(isSheetResource)
-    && (entry.sheet === null || isPlayerSheet(entry.sheet)) && (entry.card === undefined || isSheetCard(entry.card)));
+    && isSheetResources(entry.resources)
+    && (entry.sheet === null || isPlayerSheet(entry.sheet)) && (entry.card === undefined || isSheetCard(entry.card))
+    && (entry.state === undefined || isCardState(entry.state)));
 }
 
 /** A resource colour as a sheet may carry it. */

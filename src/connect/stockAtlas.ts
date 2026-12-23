@@ -27,6 +27,8 @@ import { PlayersDice, rulesOfSet, type PlayersDiceSet } from './stockDice/player
 import { stockGame, stockMapRules, stockMovement } from './stockRules';
 import { StockPresets } from './stockPresets';
 import { stockDoorsApi } from './stockDoors';
+import { stockFearApi } from './stockFear';
+import { stockValuesApi } from './stockValues';
 import { stockMeasuresApi } from './stockMeasures';
 import { fileMemory, PartyLinks, type LibraryToken } from './stockParty/partyLinks';
 import { partyScenes, SavedSceneTokens } from './stockParty/savedScene';
@@ -269,6 +271,8 @@ function snapshotSlice(view: StockView, presented: StockPresentedScene | null): 
     (s.objects as { rooms?: unknown }).rooms,
     // Atlas 0.10's water, lava and acid: map art players are sent.
     (s.objects as { liquids?: unknown }).liquids,
+    // Atlas 0.15's kept measures: areas and rulers, and players' own templates, which only come back to them this way.
+    (s.objects as { measures?: unknown }).measures,
     // The zones' light and the level surfaces: Tabletop's 3D board shows players their light and the openings.
     (s.objects as { lightZones?: unknown }).lightZones, (s.objects as { levelSurfaces?: unknown }).levelSurfaces,
     s.levels, s.viewedLevel, s.levelAlignments];
@@ -936,6 +940,10 @@ export function stockAtlasApi(app: App, atlasPlugin: StockPlugin): AtlasApi {
         }),
         // The doors of its walls, turned through its own store for players. The extension API has no such namespace.
         doors: stockDoorsApi({ view: (viewId) => trackedView(app, viewId) }),
+        // The values of its tokens (Hit Points, Hope), kept through its own store for what players mark on their sheets.
+        values: stockValuesApi({ view: (viewId) => trackedView(app, viewId) }),
+        // The GM's counter of Fear, raised by players' rolls: on the map they show, else on the one they work in.
+        fear: stockFearApi({ view: (viewId) => (viewId === null ? null : trackedView(app, viewId)) ?? activeMapView(app) }),
         tokens: stockTokensApi({
           view: (viewId) => trackedView(app, viewId),
           mapSize,

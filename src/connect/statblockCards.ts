@@ -8,6 +8,7 @@
  */
 import { Component, MarkdownRenderer, type App } from 'obsidian';
 import { CARD_LIMITS, type CardRoll, type SheetCard } from '../../packages/atlas-host/src/sheets/sheetCards';
+import { dropHidden, findPlays, readyTabs } from './cardPlays';
 
 /** About the width of a player's drawer, so Atlas picks the columns the player will see. */
 const CARD_WIDTH = 330;
@@ -125,6 +126,8 @@ async function variablesFor(css: string, root: Element): Promise<Record<string, 
 async function shrunk(url: string, longest = MAX_IMAGE_PX): Promise<string | null> {
   try {
     const image = createEl('img');
+    // The vault's files come from an origin of their own: without this the canvas may not be read back.
+    image.crossOrigin = 'anonymous';
     // Loaded, not decoded: `decode()` waits for a window that is not on screen, as the GM's may well be.
     await new Promise<void>((resolve, reject) => {
       const timer = window.setTimeout(() => reject(new Error('timed out')), RENDER_TIMEOUT_MS);
@@ -213,8 +216,12 @@ function putTokenArt(app: App, root: Element, art: TokenArt): void {
   }
 }
 
-/** Atlas's card of the note at `notePath`, with `art` in its header, ready for a player; null when this Atlas draws none. */
-export async function captureCard(app: App, notePath: string, art: TokenArt | null = null): Promise<SheetCard | null> {
+/**
+ * Atlas's card of the note at `notePath`, with `art` in its header, ready for a player: without what its `template` (as
+ * its file holds it, null where the note names none that was found) hides from players, and with what they can mark, add
+ * to a roll and use on it (`cardPlays.ts`). Null when this Atlas draws none.
+ */
+export async function captureCard(app: App, notePath: string, art: TokenArt | null = null, template: unknown = null): Promise<SheetCard | null> {
   const doc = document;
   // Outside a note, as Atlas draws its own sheets: a note's table rules would widen the ability tables past the card.
   const container = createDiv();
@@ -231,6 +238,10 @@ export async function captureCard(app: App, notePath: string, art: TokenArt | nu
     container.querySelectorAll('.atlas-statblock-fence__bar').forEach((bar) => bar.remove());
     const root = container.firstElementChild ?? container;
     if (art) putTokenArt(app, root, art);
+    dropHidden(root, template);
+    readyTabs(root);
+    // Before the rolls are numbered: a dice link a button stands for is that button, no roll of its own.
+    const play = findPlays(root, template);
 
     const rolls: CardRoll[] = [];
     for (const link of Array.from(root.querySelectorAll<HTMLElement>('[data-formula]'))) {
@@ -264,7 +275,7 @@ export async function captureCard(app: App, notePath: string, art: TokenArt | nu
       console.warn(`[Atlas VTT Connect] The stat block of ${notePath} is too large to send as a card (${outer.length} + ${css.length} characters).`);
       return null;
     }
-    return { html: outer, css, variables, rolls };
+    return { html: outer, css, variables, rolls, ...(play ? { play } : {}) };
   } finally {
     component.unload();
     container.remove();

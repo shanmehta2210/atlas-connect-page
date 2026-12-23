@@ -36,6 +36,17 @@ describe("the join page's own rolls", () => {
     expect(t.fallback).not.toHaveBeenCalled();
   });
 
+  it('tells of a roll once its dice lie still, not before', async () => {
+    const landed = vi.fn();
+    const throwRoll = vi.fn<DiceThrowModule['throwRoll']>(() => true);
+    const throws = new OwnRollThrows({ container: document.body, display: () => 'full', reducedMotion: () => false, load: () => Promise.resolve({ throwRoll }), fallback: () => undefined, landed });
+    throws.handle(own('a'));
+    await flush();
+    expect(landed).not.toHaveBeenCalled();
+    throwRoll.mock.calls[0]![1].landed!();
+    expect(landed).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }));
+  });
+
   it('throws fast dice at double speed', async () => {
     const t = setup('fast');
     t.throws.handle(own('a'));

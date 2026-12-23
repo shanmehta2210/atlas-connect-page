@@ -1,6 +1,6 @@
 # Connect for Atlas VTT, modified copy
 
-**This is not the original.** It is a changed copy of [Connect for Atlas VTT](https://github.com/evolJoaoBento/atlas-vtt-connect) 0.15.0 (commit `9c4fcf2`) by evolJoaoBento, changed on 23 December 2026 for one group's own games. Like the original it is licensed under the [GNU AGPL v3.0](LICENSE) and comes without any warranty. Please do not report problems with this copy to the original author.
+**This is not the original.** It is a changed copy of [Connect for Atlas VTT](https://github.com/evolJoaoBento/atlas-vtt-connect) 0.15.0 (commit `9c4fcf2`) by evolJoaoBento, changed on 23 and 24 December 2026 for one group's own games. Like the original it is licensed under the [GNU AGPL v3.0](LICENSE) and comes without any warranty. Please do not report problems with this copy to the original author.
 
 - Branch `main`: the source with the changes. `npm ci`, then `npm run build` (the GM's plugin) and `npm run build:page` (the page players join from).
 - Branch `gh-pages`: that page, built from `main`.
@@ -9,11 +9,13 @@ Left out of this copy: the pictures in `docs/media` and the GitHub workflows.
 
 ## What is changed
 
-- **On a phone:** the toolbar's menus stay inside the screen, and the line and the shape button no longer offer the same tools.
-- **Dice:** one tap rolls Hope and Fear in a Daggerheart game, with advantage or disadvantage; dice have the colours and names of their set. Players roll Hope and Fear while the GM's own dice stay as the collection has them. The GM's log names who rolled.
+- **On a phone:** the toolbar's menus stay inside the screen, and the line and the shape button no longer offer the same tools. An area marked with a finger stays until it is taken away.
+- **Dice:** one tap rolls Hope and Fear in a Daggerheart game, with advantage or disadvantage; dice have the colours and names of their set. Players roll Hope and Fear while the GM's own dice stay as the collection has them. The GM's log names who rolled. A player's roll with Fear raises the GM's counter called "Fear" by one, to twelve at most; a reaction roll does not.
 - **Doors:** players see doors and can open and close one while a token of theirs stands beside it. Locked doors stay shut, and a secret door is never told to a player.
 - **Light:** light, darkness and torches look as they do in Atlas, and a moving light moves for players too.
-- **Sheets:** Atlas's card keeps its columns in every browser, and a roll made from it shows in front of the sheet.
+- **Sheets:** Atlas's card keeps its columns in every browser, shows the hero's picture, leaves out what its template hides from players, and a roll made from it shows in front of the sheet.
+- **Playing from the sheet:** players tick the boxes and change the numbers of their own token (Hit Points, Stress, Hope), with − and + beside them, and the GM's Atlas has it at once. On a Daggerheart sheet, Experiences are switched on for the next roll and paid for, and abilities and weapons have buttons that take their cost, roll, and give what they bring; a limit such as "once per rest" lasts until the sheet shows the rest.
+- **From map to map:** while hosting, one of Atlas's campaigns is played (setting "Campaign to play"), so tokens marked as player characters keep their values on every map.
 
 The original README follows.
 

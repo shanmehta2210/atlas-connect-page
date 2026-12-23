@@ -43,6 +43,8 @@ export interface OnlineSettings {
   table: StoredTable | null;
   /** Note properties that shared notes keep (all others are stripped; `atlas-share` always). */
   shareableProperties: string[];
+  /** The campaign of Atlas's that is played while hosting (`stockCampaign.ts`): its id, `auto` (the one played last) or `off`. */
+  campaign: string;
 }
 
 export const DEFAULT_STUN = 'stun:stun.l.google.com:19302';
@@ -57,6 +59,7 @@ export const DEFAULT_ONLINE_SETTINGS: OnlineSettings = {
   keepImages: true,
   table: null,
   shareableProperties: ['tags', 'aliases'],
+  campaign: 'auto',
 };
 
 /** PeerJS options for these settings: the PeerJS cloud unless a custom server is set. */
@@ -123,5 +126,6 @@ export function resolveOnlineSettings(stored: unknown): OnlineSettings {
       ? source.shareableProperties.filter((key): key is string => typeof key === 'string' && key.trim().length > 0 && key.length <= 64)
         .map((key) => key.trim()).slice(0, 50)
       : [...defaults.shareableProperties],
+    campaign: typeof source.campaign === 'string' && source.campaign && source.campaign.length <= 200 ? source.campaign : defaults.campaign,
   };
 }

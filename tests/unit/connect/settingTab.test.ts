@@ -6,9 +6,14 @@ import { ConnectSettingsStore } from '../../../src/connect/settingsStore';
 import { fakeDataPlugin } from './fakeDataPlugin';
 import { memoryKeyValueStore } from '../../../src/app/online/sharing/identity/deviceKeys';
 
+/** An Obsidian whose vault holds these files. */
+const appWith = (files: Record<string, string> = {}): App => Object.assign(new App(), {
+  vault: { getFiles: () => Object.keys(files).map((path) => ({ path })), cachedRead: ({ path }: { path: string }) => Promise.resolve(files[path] ?? '') },
+}) as unknown as App;
+
 async function renderTab(): Promise<{ tab: ConnectSettingTab; store: ConnectSettingsStore; el: HTMLElement }> {
   const store = await ConnectSettingsStore.load(fakeDataPlugin(null), memoryKeyValueStore());
-  const tab = new ConnectSettingTab(new App(), {} as Plugin, store);
+  const tab = new ConnectSettingTab(appWith(), {} as Plugin, store);
   tab.display();
   return { tab, store, el: tab.containerEl };
 }
@@ -37,7 +42,7 @@ describe('ConnectSettingTab', () => {
   it('offers New table key, which asks before replacing the key', async () => {
     const store = await ConnectSettingsStore.load(fakeDataPlugin(null), memoryKeyValueStore());
     let asked = 0;
-    const tab = new ConnectSettingTab(new App(), {} as Plugin, store, () => null, () => { asked++; });
+    const tab = new ConnectSettingTab(appWith(), {} as Plugin, store, () => null, () => { asked++; });
     tab.display();
     const button = rowOf(tab.containerEl, 'Table key').querySelector('button')!;
     expect(button.textContent).toBe('New table key');
@@ -55,6 +60,19 @@ describe('ConnectSettingTab', () => {
     pageRow.render(new Setting(host), undefined as never);
     type(host.querySelector('input')!, 'https://other.example/');
     expect(store.get().playerPageUrl).toBe('https://other.example/');
+  });
+
+  it("offers Atlas's campaigns to play while hosting, the last one played and none", async () => {
+    const store = await ConnectSettingsStore.load(fakeDataPlugin(null), memoryKeyValueStore());
+    store.set({ campaign: 'sea' });
+    const tab = new ConnectSettingTab(appWith({ 'atlas-vtt/campaigns/Sea/campaign.json': '{"id":"sea","name":"Sea"}' }), {} as Plugin, store);
+    tab.display();
+    const select = rowOf(tab.containerEl, 'Campaign to play').querySelector('select')!;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect([[...select.options].map((option) => option.textContent), select.value]).toEqual([['The last one played', 'None', 'Sea'], 'sea']);
+    select.value = 'off';
+    select.dispatchEvent(new Event('change'));
+    expect(store.get().campaign).toBe('off');
   });
 
   it('saves a new player page address, and ignores one that is not a web address', async () => {
@@ -109,7 +127,7 @@ describe('ConnectSettingTab', () => {
   it('says to update Atlas while the bound Atlas cannot share notes and maps, and not otherwise', async () => {
     const store = await ConnectSettingsStore.load(fakeDataPlugin(null), memoryKeyValueStore());
     let notice: string | null = UPDATE_ATLAS_TO_SHARE;
-    const tab = new ConnectSettingTab(new App(), {} as Plugin, store, () => notice);
+    const tab = new ConnectSettingTab(appWith(), {} as Plugin, store, () => notice);
     tab.display();
     expect(rowOf(tab.containerEl, 'Sharing notes and maps').querySelector('.setting-item-description')?.textContent).toBe('Update Atlas VTT to share notes and maps.');
     notice = null;

@@ -8,6 +8,7 @@
 import { swatchLaserColor } from '../tools/laserColors';
 import type { SpellChange } from '../tools/spells';
 import type { AdvantageSide, SheetRollRef } from '../../../../packages/atlas-host/src/sheets/sheets';
+import type { SheetPlay } from '../../../../packages/atlas-host/src/sheets/cardPlay';
 import type { PhysicalRoll } from '../tools/toolMessages';
 import type { TemplateChange } from '../view/tools/PlayerTools';
 import { Notice, type App } from 'obsidian';
@@ -343,6 +344,11 @@ export class OnlineJoinService {
   /** Asks the GM to roll something on the player's own sheet. */
   sendSheetRoll(tokenId: string, roll: SheetRollRef): boolean {
     return this.joined?.session?.sendSheetRoll(tokenId, roll) ?? false;
+  }
+
+  /** Asks the GM for something else on the player's own sheet (a box marked, an ability used): the request's number, null when it cannot go. */
+  sendSheetPlay(tokenId: string, play: SheetPlay): number | null {
+    return this.joined?.session?.sendSheetPlay(tokenId, play) ?? null;
   }
 
   sendLaser(points: readonly ScenePoint[], lifted: boolean, dt?: readonly number[], color?: string, size?: number): boolean {

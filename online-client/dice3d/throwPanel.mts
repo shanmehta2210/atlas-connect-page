@@ -25,6 +25,8 @@ export interface PageThrow {
   style: ThrowStyle;
   /** The player asked for reduced motion: the dice lie on their faces at once. */
   reduced: boolean;
+  /** Told once the dice lie still and the result shows. */
+  landed?: () => void;
 }
 
 /** `DiceRollPanel`'s times: how long the total stays, the ripcord per throw, the modifier's beat, the fade. */
@@ -129,6 +131,7 @@ export class ThrowPanel {
       if (outcome) this.slot.append(element('span', `duality-outcome is-${outcome}`, DUALITY_TEXT[outcome]));
       if (breakdown !== null) this.slot.append(element('span', 'dice-throw-breakdown', breakdown));
       this.holder.setAttribute('aria-label', `Rolled ${result.total}${outcome ? `, ${DUALITY_TEXT[outcome]}` : ''}`);
+      this.roll.landed?.();
     };
     // Landed: the ripcord is no longer needed, the linger starts.
     this.clearTimers();

@@ -196,6 +196,8 @@ fitButton.addEventListener('click', () => { if (map?.showsBoard) map.fitMap(); }
 const diceTray = new DiceTrayView({
   root: element('dice-tray'),
   roll: (dice, modifier, advantage) => session?.sendDiceRoll(dice, modifier, advantage) ?? false,
+  rollAdded: (modifier, side) => sheets.rollAdded(modifier, side),
+  added: () => sheets.addedText,
   onClose: () => setDiceOpen(false),
 });
 const diceDisplay = new DiceDisplayView(element('dice-display'), loadDiceDisplay(() => localStorage), (display) => {
@@ -212,17 +214,27 @@ const ownRolls = new OwnRollThrows({
     installDomHost(browserDomHost());
     return import('./dice3d/diceThrows.mts');
   }).then((chunk) => chunk.diceThrows),
-  fallback: (entry) => diceLog.log.toastRoll(entry),
+  fallback: (entry) => {
+    diceLog.log.toastRoll(entry);
+    sheets.ownRoll(entry);
+  },
+  landed: (entry) => sheets.ownRoll(entry),
 });
 const sheets = new SheetView({
   panel: element('sheet-panel'), body: element('sheet-body'), tabs: element('sheet-tabs'),
   closeButton: element('sheet-close'), toggleButton: element('sheet-button'),
   onRoll: (tokenId, roll) => session?.sendSheetRoll(tokenId, roll) ?? false,
+  onPlay: (tokenId, play) => session?.sendSheetPlay(tokenId, play) ?? null,
 });
 const diceLog = new DiceLogView({
   panel: element('dice-log'), list: element('dice-log-list'), empty: element('dice-log-empty'),
   closeButton: element('dice-log-close'), toggleButton: element('dice-log-button'), toast: element('dice-toast'),
-  onOwnRoll: (entry) => ownRolls.handle(entry),
+  onOwnRoll: (entry) => {
+    const thrown = ownRolls.handle(entry);
+    // Thrown dice say what they brought once they lie still (`landed`).
+    if (!thrown) sheets.ownRoll(entry);
+    return thrown;
+  },
 });
 const toolbar = new PageToolbar({
   root: element('toolbar'),
@@ -486,6 +498,14 @@ if (!target) {
       onSheets: (entries) => {
         sheets.receive(entries);
         map.setSheets(entries);
+      },
+      onSheetState: (change) => {
+        sheets.receiveState(change);
+        map.setSheets(sheets.entries);
+      },
+      onSheetRefused: (refused) => {
+        log.event('sheet refused', { reason: refused.refusal.reason });
+        sheets.receiveRefusal(refused);
       },
       onPinNote: (answer) => map.receiveNote(answer),
       onDoorRefused: (refused) => {

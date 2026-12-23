@@ -1,13 +1,12 @@
 /**
  * The stat block a token links, read as Atlas reads it (`linkedCreatures` in `packages/atlas-host/src/sheets`, shared
- * with Tabletop), and each note's card as Atlas draws it (`statblockCards.ts`): what players see where their page can
- * show it, unless its template hides fields from players.
+ * with Tabletop), and each note's card as Atlas draws it (`statblockCards.ts`), without what its template hides from
+ * players: what players see where their page can show it.
  */
 import type { App, EventRef } from 'obsidian';
 import type { Character } from '@atlas-vtt/api-types';
 import type { StatblockSource } from '../app/online/atlas/toolParts';
 import { linkedCreatures, notePath } from '../../packages/atlas-host/src/sheets/linkedCreature';
-import { templateHidesFields } from '../../packages/atlas-host/src/sheets/templateSheets';
 import { captureCard, cardKey, cardKeyParts, StatblockCards } from './statblockCards';
 
 export function obsidianStatblocks(app: App): StatblockSource {
@@ -15,7 +14,7 @@ export function obsidianStatblocks(app: App): StatblockSource {
   const notify = (): void => listeners.forEach((listener) => listener());
   const cards = new StatblockCards((key) => {
     const { notePath: path, art } = cardKeyParts(key);
-    return captureCard(app, path, art);
+    return captureCard(app, path, art, linked.templated(path)?.template ?? null);
   }, notify);
   const linked = linkedCreatures(app, {
     label: 'Atlas VTT Connect',
@@ -33,10 +32,9 @@ export function obsidianStatblocks(app: App): StatblockSource {
       const imagePath = typeof token.imagePath === 'string' ? token.imagePath : '';
       const art = imagePath ? { imagePath, ringColor: typeof token.ringColor === 'string' ? token.ringColor : undefined, showRing: token.showRing } : null;
       if (!path) return null;
-      // Atlas's card shows every field: none where the template hides some from players (Atlas 0.9's `players`), nor
-      // while its template is not read; the player gets the text sheet, which leaves them out.
+      // While its template is not read, nobody knows what it hides from players (Atlas 0.9's `players`): no card yet.
       const templated = linked.templated(path);
-      if (templated && (templated.template === undefined || templateHidesFields(templated.template))) return null;
+      if (templated && templated.template === undefined) return null;
       return cards.get(cardKey(path, art));
     },
     onChange(listener: () => void): () => void {

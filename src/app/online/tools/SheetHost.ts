@@ -9,6 +9,11 @@
  * Rolls from a sheet (`sheet-roll`) are found again on the GM's own copy of the stat block (`sheetRollFormula`) and
  * rolled through the dice host as the player's roll, so a player rolls only what their sheet offers. A roll of a sheet
  * the player threw on Tabletop's board is named the same way (`rollLabel`).
+ *
+ * What else a player does on Atlas's card (`sheet-play`: a box marked, an ability used) is settled by `SheetPlays` and
+ * answered with the token's values as they then are (`sheet-state`). Values that change otherwise, the GM's own ticks
+ * included, reach a page that has asked for something of the kind the same way, without the sheet; any other page gets
+ * its sheets anew, as it did before there was such a message.
  */
 import type { Character, ResourceDefinition, SceneSnapshot, TokenEntity } from '@atlas-vtt/api-types';
 import type { TokenControl } from '../control/TokenControl';
@@ -19,21 +24,28 @@ import type { SceneSession } from '../scene/sceneContracts';
 import { admitted } from '../scene/slotAudience';
 import type { SlotChange, SlotProjection } from '../scene/slotViews';
 import { RateLimit } from '../rateLimit';
-import { SHEET_LIMITS, sheetColor, type AdvantageSide, sheetRollFormula, sheetRollLabel, type PlayerSheet, type SheetResource, type SheetRollRef, type TokenSheet } from '../../../../packages/atlas-host/src/sheets/sheets';
-import type { SheetRollExtras } from './DiceHost';
+import { SHEET_LIMITS, sheetColor, signed, type AdvantageSide, sheetRollFormula, sheetRollLabel, type PlayerSheet, type SheetResource, type SheetRollRef, type TokenSheet } from '../../../../packages/atlas-host/src/sheets/sheets';
+import type { StockValues } from '../../../connect/stockValues';
+import type { PlayerRollExtras } from './DiceHost';
+import { SheetPlays, type PlayedToken } from './SheetPlays';
 import { combinedSide, writtenSide } from '../../../../packages/atlas-shared/src/index';
 import { buildPlayerSheet } from '../../../../packages/atlas-host/src/sheets/templateSheets';
 import { cardRollFormula, type SheetCard } from '../../../../packages/atlas-host/src/sheets/sheetCards';
+import { isCheck, type CardPlay, type PlayRefusal } from '../../../../packages/atlas-host/src/sheets/cardPlay';
 
 /** A sheets message stays under this, well inside a control message, with room for the envelope. */
 const SHEETS_BUDGET_BYTES = Math.floor(MAX_CONTROL_MESSAGE_BYTES * 0.75);
 /** How long a stat block read stays fresh without a change heard from the statblock plugin. */
 const SHEET_CACHE_MS = 30_000;
+/** Things a player may do on their sheets per second besides rolling: boxes are tapped quickly, one after the other. */
+const PLAYS_PER_SECOND = 20;
+
+type SheetPlayMessage = Extract<ControlMessage, { type: 'sheet-play' }>;
 
 export interface SheetHostOptions {
   session: SceneSession;
   control: TokenControl;
-  projection: Pick<SlotProjection, 'slotOf' | 'shownSnapshot' | 'audience' | 'onSlotChange'>;
+  projection: Pick<SlotProjection, 'slotOf' | 'shownSnapshot' | 'audience' | 'onSlotChange' | 'watchLive'>;
   /** The resources of the collection holding the map at `mapPath`. */
   resources(mapPath: string | null): readonly ResourceDefinition[];
   /** The creature a token links (Fantasy Statblocks' shape, or a templated note's `TemplatedStatblock`), or null: none linked, or it cannot be read. */
@@ -42,8 +54,12 @@ export interface SheetHostOptions {
   readCard?(token: Character): SheetCard | null | undefined;
   /** Calls `listener` when stat blocks may read differently (the statblock plugin updated); returns the stop. */
   onStatblocksChanged?(listener: () => void): () => void;
-  /** Rolls a formula as the player's roll, named after the ability it was rolled from and with its side; false when refused. Without it sheets offer no rolls. */
-  rollFor?(player: SessionPlayer, formula: string, extras?: SheetRollExtras): boolean;
+  /** Rolls a formula as the player's roll, named after the ability it was rolled from and with its side: its total, null when refused. Without it sheets offer no rolls. */
+  rollFor?(player: SessionPlayer, formula: string, extras?: PlayerRollExtras): number | null;
+  /** Writes a token's values in the GM's Atlas; without it a sheet is only read and rolled from. */
+  values?: StockValues | null;
+  /** Tells the GM what a player used that no roll shows. */
+  notify?(message: string): void;
   now?: () => number;
 }
 
@@ -61,6 +77,16 @@ function displayName(token: Character): string | null {
   const statblockName = typeof token.statblockName === 'string' ? token.statblockName.trim() : '';
   return statblockName ? statblockName.slice(0, SHEET_LIMITS.name) : null;
 }
+
+/** The stat block a token links, as one name for every token of it; empty for none. */
+function linkOf(token: Character): string {
+  if (typeof token.statblockPath === 'string' && token.statblockPath) return token.statblockPath;
+  return typeof token.statblockName === 'string' ? `name:${token.statblockName}` : '';
+}
+
+/** What of a sheet changes as the hero is played: it goes on its own where only this did. */
+const valuesText = ({ resources, state }: TokenSheet): string => JSON.stringify([resources, state]);
+const restText = (entries: readonly TokenSheet[]): string => JSON.stringify(entries.map(({ resources: _resources, state: _state, ...rest }) => rest));
 
 /** The token's numbers for every resource of the collection it has a value for. */
 function resourcesOf(token: Character, definitions: readonly ResourceDefinition[]): SheetResource[] {
@@ -110,12 +136,27 @@ function fitSheets(entries: TokenSheet[]): TokenSheet[] {
 
 export class SheetHost implements SessionHandler {
   private readonly stops: Array<() => void> = [];
-  /** What each player was sent last (its JSON), so a projection that changes nothing for them sends nothing. */
-  private readonly sent = new Map<string, string>();
+  /** What each player was sent last (its JSON), so a projection that changes nothing for them sends nothing: the sheets, and each one's values. */
+  private readonly sent = new Map<string, { rest: string; values: Map<string, string> }>();
+  /** Players whose page takes a sheet's values on their own (`sheet-state`): it has sent a `sheet-play`, or a roll with something added. */
+  private readonly takesValues = new Set<string>();
+  /** The values of each player's tokens as last seen in the GM's store, to tell when one changed. */
+  private readonly seen = new Map<string, readonly unknown[]>();
+  /** The player whose request is being settled: they are told once, with the answer. */
+  private answering: string | null = null;
+  private readonly plays: SheetPlays;
   private readonly cache = new Map<string, { at: number; sheet: PlayerSheet | null }>();
   private readonly limit = new RateLimit(SHEET_LIMITS.rollsPerSecond);
+  private readonly playLimit = new RateLimit(PLAYS_PER_SECOND);
 
-  constructor(private readonly options: SheetHostOptions) {}
+  constructor(private readonly options: SheetHostOptions) {
+    this.plays = new SheetPlays({
+      values: options.values ?? null,
+      ...(options.rollFor ? { rollFor: (player, formula, extras) => options.rollFor!(player, formula, extras) } : {}),
+      ...(options.notify ? { notify: (message) => options.notify!(message) } : {}),
+      now: () => this.now(),
+    });
+  }
 
   start(): void {
     if (this.stops.length > 0) return;
@@ -124,6 +165,8 @@ export class SheetHost implements SessionHandler {
       session.use(this),
       control.onChange((playerIds) => playerIds.forEach((playerId) => this.sendIfChanged(playerId))),
       projection.onSlotChange((change) => this.slotChanged(change)),
+      // Values players do not see of a token change no projection of their scene, but their own sheet.
+      projection.watchLive((sceneId, snapshot) => this.liveChanged(sceneId, snapshot)),
     );
     const stopStatblocks = this.options.onStatblocksChanged?.(() => {
       this.cache.clear();
@@ -135,33 +178,93 @@ export class SheetHost implements SessionHandler {
   stop(): void {
     this.stops.splice(0).forEach((stop) => stop());
     this.sent.clear();
+    this.takesValues.clear();
+    this.seen.clear();
     this.cache.clear();
+    this.plays.forget();
   }
 
   onAdmitted(player: SessionPlayer): void {
     // A reconnect or a new tab has none of what was sent before.
-    this.sent.delete(player.playerId);
+    this.onGone(player);
     this.sendIfChanged(player.playerId);
   }
 
   onGone(player: SessionPlayer): void {
     this.sent.delete(player.playerId);
+    this.takesValues.delete(player.playerId);
+    this.seen.delete(player.playerId);
   }
 
   onMessage(player: SessionPlayer, message: ControlMessage): void {
-    if (message.type !== 'sheet-roll' || !this.options.rollFor) return;
-    if (!this.options.control.controls(player.playerId, message.tokenId) || !this.limit.allow(player.playerId, this.now())) return;
+    if (message.type === 'sheet-play') this.play(player, message);
+    if (message.type !== 'sheet-roll' || !this.options.rollFor || !this.options.control.controls(player.playerId, message.tokenId)) return;
+    const added = message.roll.with;
+    if (added) this.takesValues.add(player.playerId);
+    if (!this.limit.allow(player.playerId, this.now())) {
+      if (added) this.refuse(player.playerId, message.tokenId, { reason: 'busy' });
+      return;
+    }
     const found = this.sheetRoll(player, message.tokenId, message.roll);
     if (!found) return;
     // A side written into the text (`+5 adv`, Atlas 0.18) and the one the player asked for with Shift or Alt: opposite sides cancel.
     // The word goes with the roll as its side, not in the formula, so an Atlas before 0.18 (which does not read it) rolls it too.
     const side = combinedSide(found.written, message.roll.side ?? null);
-    this.options.rollFor(player, found.formula, { abilityName: found.label, ...(side ? { advantage: side } : {}) });
+    const extras: PlayerRollExtras = {
+      ...(found.label ? { abilityName: found.label } : {}), ...(side ? { advantage: side } : {}), ...(message.roll.reaction ? { reaction: true } : {}),
+    };
+    if (!added || !isCheck(found.formula)) {
+      this.options.rollFor(player, found.formula, extras);
+      return;
+    }
+    const token = this.playedToken(player.playerId, message.tokenId);
+    const refusal = 'reason' in token ? token : this.plays.roll(player, token, found.formula, extras, added);
+    if (refusal) this.refuse(player.playerId, message.tokenId, refusal);
   }
 
-  /** The ability a roll of `player`'s sheet is named after, from the GM's own copy of it; null when they have no such roll. */
+  /** Does what a player asks of their sheet and answers them: the values as they are now, or why it was not done. */
+  private play(player: SessionPlayer, { tokenId, play, seq }: SheetPlayMessage): void {
+    const { playerId } = player;
+    this.takesValues.add(playerId);
+    const token = this.playLimit.allow(playerId, this.now()) ? this.playedToken(playerId, tokenId) : { reason: 'busy' as const };
+    let refusal: PlayRefusal | null;
+    this.answering = playerId;
+    try {
+      refusal = 'reason' in token ? token : this.plays.apply(player, token, play);
+    } catch (error) {
+      console.warn('[Atlas VTT Connect] Something a player did on their sheet was ignored:', error);
+      refusal = { reason: 'no' };
+    } finally {
+      this.answering = null;
+    }
+    if (refusal) this.refuse(playerId, tokenId, refusal, seq);
+    this.sendIfChanged(playerId, refusal ? undefined : { tokenId, seq });
+  }
+
+  private refuse(playerId: string, tokenId: string, refusal: PlayRefusal, seq?: number): void {
+    this.options.session.send(playerId, { v: 1, type: 'sheet-refused', tokenId, refusal, ...(seq === undefined ? {} : { seq }) });
+  }
+
+  /** The token as its player acts for it now, by the GM's own copy of its card; else why they cannot. */
+  private playedToken(playerId: string, tokenId: string): PlayedToken | PlayRefusal {
+    if (!this.options.control.controls(playerId, tokenId)) return { reason: 'no' };
+    const scene = this.sceneOf(playerId);
+    if (!scene) return { reason: 'not-held' };
+    const token = scene.snapshot.objects.tokens[tokenId];
+    const play = isCharacter(token) && Object.hasOwn(scene.shown, tokenId) ? this.cardOf(token)?.play : undefined;
+    return play ? this.playedOf(tokenId, token as Character, play, scene) : { reason: 'no' };
+  }
+
+  private playedOf(tokenId: string, token: Character, play: CardPlay, { viewId, mapPath }: { viewId: string; mapPath: string }): PlayedToken {
+    return { tokenId, hero: linkOf(token) || `token:${tokenId}`, play, values: token.resources, viewId, mapPath };
+  }
+
+  /**
+   * The ability a roll of `player`'s sheet is named after, from the GM's own copy of it; null when they have no such
+   * roll, or it is not one to throw: what a roll adds of the sheet is paid for where it is rolled.
+   */
   rollLabel(player: SessionPlayer, tokenId: string, roll: SheetRollRef): string | null {
-    return this.sheetRoll(player, tokenId, roll)?.label ?? null;
+    return roll.with || roll.kind === 'plain' ? null : this.sheetRoll(player, tokenId, roll)?.label ?? null;
   }
 
   /** The formula of a roll of `player`'s sheet, from the GM's own copy of it (the rerolls it throws are judged by this, never by the message); null when they have no such roll. */
@@ -178,6 +281,7 @@ export class SheetHost implements SessionHandler {
     const scene = this.sceneOf(player.playerId);
     const token = scene?.snapshot.objects.tokens[tokenId];
     if (!scene || !isCharacter(token) || !Object.hasOwn(scene.shown, tokenId)) return null;
+    if (ref.kind === 'plain') return { formula: signed(ref.modifier), written: null, label: '' };
     if (ref.kind === 'card') {
       // The card the player was sent last, as the GM's Atlas drew it: a roll is its formula, never the player's.
       const card = this.cardOf(token);
@@ -194,7 +298,9 @@ export class SheetHost implements SessionHandler {
   }
 
   playersChanged(players: readonly SessionPlayer[]): void {
-    this.limit.retain(new Set(players.map((player) => player.playerId)));
+    const known = new Set(players.map((player) => player.playerId));
+    this.limit.retain(known);
+    this.playLimit.retain(known);
   }
 
   private now(): number {
@@ -212,12 +318,27 @@ export class SheetHost implements SessionHandler {
     }
   }
 
+  /** Something changed on the map the GM's view holds: the players whose own tokens' values did are told. */
+  private liveChanged(sceneId: string, snapshot: SceneSnapshot | null): void {
+    if (!snapshot) return;
+    for (const playerId of this.options.projection.audience(sceneId)) {
+      const values = this.options.control.tokensOf(playerId).map((tokenId): unknown => {
+        const token = snapshot.objects.tokens[tokenId];
+        return isCharacter(token) ? token.resources : undefined;
+      });
+      const before = this.seen.get(playerId);
+      if (before?.length === values.length && before.every((value, index) => value === values[index])) continue;
+      this.seen.set(playerId, values);
+      if (playerId !== this.answering) this.sendIfChanged(playerId);
+    }
+  }
+
   /** The player's scene as the GM has it now, with the tokens their projection shows; null while it is not at hand. */
-  private sceneOf(playerId: string): { snapshot: SceneSnapshot; shown: Record<string, unknown>; mapPath: string } | null {
+  private sceneOf(playerId: string): { snapshot: SceneSnapshot; shown: Record<string, unknown>; mapPath: string; viewId: string } | null {
     const slot = this.options.projection.slotOf(playerId);
     if (!slot?.lastSent) return null;
     const snapshot = this.options.projection.shownSnapshot(slot.sceneId);
-    return snapshot ? { snapshot, shown: slot.lastSent.tokens, mapPath: slot.mapPath } : null;
+    return snapshot ? { snapshot, shown: slot.lastSent.tokens, mapPath: slot.mapPath, viewId: slot.tab.viewId } : null;
   }
 
   private read(token: Character): unknown {
@@ -230,8 +351,7 @@ export class SheetHost implements SessionHandler {
   }
 
   private sheetOf(token: Character): PlayerSheet | null {
-    const path = typeof token.statblockPath === 'string' ? token.statblockPath : '';
-    const key = path || (typeof token.statblockName === 'string' ? `name:${token.statblockName}` : '');
+    const key = linkOf(token);
     if (!key) return null;
     const cached = this.cache.get(key);
     if (cached && this.now() - cached.at < SHEET_CACHE_MS) return cached.sheet;
@@ -242,7 +362,11 @@ export class SheetHost implements SessionHandler {
 
   private cardOf(token: Character): SheetCard | null {
     try {
-      return this.options.readCard?.(token) ?? null;
+      const card = this.options.readCard?.(token) ?? null;
+      if (!card?.play || this.options.values) return card;
+      // Where nothing can be kept, nothing is offered: the card is read and rolled from.
+      const { play: _play, ...rest } = card;
+      return rest;
     } catch (error) {
       console.warn('[Atlas VTT Connect] Could not read a stat block card for a player:', error);
       return null;
@@ -261,18 +385,31 @@ export class SheetHost implements SessionHandler {
       const token = scene.snapshot.objects.tokens[tokenId];
       if (!Object.hasOwn(scene.shown, tokenId) || !isCharacter(token)) continue;
       const card = this.cardOf(token);
-      entries.push({ tokenId, name: displayName(token), resources: resourcesOf(token, definitions), sheet: this.sheetOf(token), ...(card ? { card } : {}) });
+      const state = card?.play ? this.plays.stateOf(this.playedOf(tokenId, token, card.play, scene)) : null;
+      entries.push({
+        tokenId, name: displayName(token), resources: resourcesOf(token, definitions), sheet: this.sheetOf(token), ...(card ? { card } : {}), ...(state ? { state } : {}),
+      });
       if (entries.length >= SHEET_LIMITS.tokens) break;
     }
     return fitSheets(entries);
   }
 
-  private sendIfChanged(playerId: string): void {
+  /** Sends a player what changed on their sheets; `answer`: their request, answered with its token's values whether they changed or not. */
+  private sendIfChanged(playerId: string, answer?: { tokenId: string; seq: number }): void {
     const entries = this.sheetsOf(playerId);
     if (entries === null) return;
-    const json = JSON.stringify(entries);
-    if (this.sent.get(playerId) === json) return;
-    this.sent.set(playerId, json);
-    this.options.session.send(playerId, { v: 1, type: 'token-sheets', entries });
+    const { session } = this.options;
+    const before = this.sent.get(playerId);
+    const rest = restText(entries);
+    const values = new Map(entries.map((entry) => [entry.tokenId, valuesText(entry)]));
+    this.sent.set(playerId, { rest, values });
+    const changed = entries.filter((entry) => before?.values.get(entry.tokenId) !== values.get(entry.tokenId));
+    const onlyValues = before?.rest === rest;
+    if (!onlyValues || (changed.length > 0 && !this.takesValues.has(playerId))) session.send(playerId, { v: 1, type: 'token-sheets', entries });
+    for (const { tokenId, resources, state } of entries) {
+      const answers = answer?.tokenId === tokenId;
+      if (!state || !(answers || (onlyValues && this.takesValues.has(playerId) && changed.some((entry) => entry.tokenId === tokenId)))) continue;
+      session.send(playerId, { v: 1, type: 'sheet-state', tokenId, resources, state, ...(answers ? { seq: answer.seq } : {}) });
+    }
   }
 }

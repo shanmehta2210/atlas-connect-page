@@ -3,11 +3,12 @@
  * side: the dice host and the laser relay, built as the session service builds them, over a fake Atlas
  * whose dice roll the middle of every die and whose view shows the lasers it is given.
  */
-import type { DiceRollResult, ViewId } from '@atlas-vtt/api-types';
+import type { DiceApi, DiceRollResult, ViewId } from '@atlas-vtt/api-types';
 import type { PlayerViewRules } from '../../../src/app/online/scene/playerViewRules';
 import { diceHostPart, laserRelayPart, offeredRulesOf } from '../../../src/app/online/atlas/toolParts';
 import type { ControlMessage } from '../../../src/app/online/protocol';
 import type { HostedContext } from '../../../src/app/online/hostedSession';
+import type { StockFear } from '../../../src/connect/stockFear';
 import { controlWorld, type ControlPlayer } from './controlFixtures';
 
 /** Rolls the middle of every die: a d4 rolls 3, a d6 4, a d8 5, a d20 11. */
@@ -16,7 +17,7 @@ export const MIDDLE_ROLL = (): number => 0.5;
 type Laser = Extract<ControlMessage, { type: 'laser' }>;
 type DiceLog = Extract<ControlMessage, { type: 'dice-log' }>;
 
-export function toolsWorld(options: { rules?: Partial<PlayerViewRules>; gmRollsShared?: () => boolean } = {}) {
+export function toolsWorld(options: { rules?: Partial<PlayerViewRules>; gmRollsShared?: () => boolean; fear?: StockFear; roll?: DiceApi['roll'] } = {}) {
   const world = controlWorld({ scene: { rules: { showTokenNameplates: true, ...options.rules } } });
   const scene = world.scene!;
   const { atlas, extension } = scene.presented;
@@ -25,7 +26,7 @@ export function toolsWorld(options: { rules?: Partial<PlayerViewRules>; gmRollsS
   const logged: DiceRollResult[] = [];
   extension.dice.onRolled((result) => logged.push(result));
   const context: HostedContext = { session: world.gm, presented: scene.presented, projection: scene.broadcaster };
-  const dice = diceHostPart(extension.dice, offeredRulesOf(extension), options.gmRollsShared)(context);
+  const dice = diceHostPart(options.roll ? { ...extension.dice, roll: options.roll } : extension.dice, offeredRulesOf(extension), options.gmRollsShared, options.fear)(context);
   const lasers = laserRelayPart(extension.lasers, extension.settings)(context);
   dice.start();
   lasers.start();

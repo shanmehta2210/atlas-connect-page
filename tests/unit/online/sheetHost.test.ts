@@ -3,13 +3,14 @@ import type { SessionHandler, SessionPlayer } from '../../../src/app/online/GmSe
 import { TokenControl } from '../../../src/app/online/control/TokenControl';
 import type { ControlMessage } from '../../../src/app/online/protocol';
 import { SheetHost } from '../../../src/app/online/tools/SheetHost';
+import type { CardPlay } from '../../../packages/atlas-host/src/sheets/cardPlay';
 import type { SheetCard } from '../../../packages/atlas-host/src/sheets/sheetCards';
 
 const ANA: SessionPlayer = { playerId: 'p1', name: 'Ana', status: 'admitted' };
 const BEN: SessionPlayer = { playerId: 'p2', name: 'Ben', status: 'admitted' };
 const HP = { key: 'hp', name: 'HP', field: 'hp', direction: 'drains' as const, color: '#22c55e', visibleToPlayers: false };
 
-function world(readCard?: (token: { name?: unknown }) => SheetCard | null | undefined, actionText = '+5 to hit. Hit: 1d8 + 3.') {
+function world(readCard?: (token: { name?: unknown }) => SheetCard | null | undefined, actionText = '+5 to hit. Hit: 1d8 + 3.', keeps = false) {
   const sent: Array<[string, ControlMessage]> = [];
   let handler: SessionHandler | null = null;
   const tokens: Record<string, unknown> = {
@@ -17,9 +18,16 @@ function world(readCard?: (token: { name?: unknown }) => SheetCard | null | unde
     ogre: { id: 'ogre', kind: 'character', x: 0, y: 0, imagePath: 'b.png', name: 'Ogre', statblockPath: 'Ogre.md', resources: { hp: { current: 50, max: 59 } } },
   };
   const shown: Record<string, unknown> = { hero: {}, ogre: {} };
+  const live: Array<(sceneId: string, snapshot: unknown) => void> = [];
   const slotListeners: Array<(change: never) => void> = [];
   const control = new TokenControl();
-  const rollFor = vi.fn(() => true);
+  const rollFor = vi.fn((): number | null => 11);
+  // As the GM's map takes a value: the token is another one after it, and everyone watching the map hears of it.
+  const set = (tokenId: string, values: Record<string, { current: number; max: number }>): void => {
+    const token = tokens[tokenId] as { resources?: object };
+    tokens[tokenId] = { ...token, resources: { ...token.resources, ...values } };
+    for (const listener of live) listener('s1', { objects: { tokens } });
+  };
   const host = new SheetHost({
     session: {
       use: (h: SessionHandler) => { handler = h; return () => { handler = null; }; },
@@ -28,14 +36,16 @@ function world(readCard?: (token: { name?: unknown }) => SheetCard | null | unde
     } as never,
     control,
     projection: {
-      slotOf: () => ({ sceneId: 's1', lastSent: { tokens: shown }, mapPath: 'm.atlasmap' }),
+      slotOf: () => ({ sceneId: 's1', lastSent: { tokens: shown }, mapPath: 'm.atlasmap', tab: { viewId: 'v1' } }),
       shownSnapshot: () => ({ objects: { tokens } }),
       audience: () => ['p1', 'p2'],
       onSlotChange: (listener: (change: never) => void) => { slotListeners.push(listener); return () => undefined; },
+      watchLive: (listener: (sceneId: string, snapshot: unknown) => void) => { live.push(listener); return () => undefined; },
     } as never,
     resources: () => [HP],
     readStatblock: (token) => ({ name: token.name, ac: 16, stats: [10, 14, 10, 10, 10, 10], actions: [{ name: 'Sword', desc: actionText }] }),
     ...(readCard ? { readCard } : {}),
+    ...(keeps ? { values: { holds: () => true, write: (_view: string, _map: string, tokenId: string, values: Record<string, { current: number; max: number }>) => { set(tokenId, values); return true; } } } : {}),
     rollFor,
   });
   host.start();
@@ -45,8 +55,14 @@ function world(readCard?: (token: { name?: unknown }) => SheetCard | null | unde
     for (const listener of slotListeners) listener({ kind: 'projected', slot: { sceneId: 's1' } } as never);
     await Promise.resolve();
   };
-  return { host, control, sent, tokens, shown, sheetsFor, project, rollFor, handler: () => handler! };
+  return { host, control, sent, tokens, shown, sheetsFor, project, rollFor, set, handler: () => handler! };
 }
+
+const PLAY: CardPlay = {
+  duality: true, tracks: [{ key: 'hope', label: 'Hope', max: 6, counts: 'down', of: 'hope' }], bonuses: [{ name: 'Old sailor', value: 2, experience: true }],
+  uses: [{ id: 'dive', name: 'Deep Dive', cost: [{ of: 'hope', amount: 4 }], gain: [] }],
+};
+const HERO: SheetCard = { html: '<div class="atlas-statblock"><a data-connect-roll="0">+1</a><a data-connect-roll="1">d6</a></div>', css: '', variables: {}, rolls: [{ formula: '+1', text: '+1', label: 'Agility' }, { formula: '1d6', text: 'd6', label: 'Oar' }], play: PLAY };
 
 describe('players\' own sheets', () => {
   it('sends a player only the sheets of the tokens they control, with exact numbers', () => {
@@ -142,6 +158,73 @@ describe('players\' own sheets', () => {
     w.handler().onMessage?.(ANA, { v: 1, type: 'sheet-roll', tokenId: 'hero', roll: { kind: 'card', index: 0, text: '99d100' } });
     w.handler().onMessage?.(ANA, { v: 1, type: 'sheet-roll', tokenId: 'hero', roll: { kind: 'card', index: 1, text: 'Claws' } });
     expect(w.rollFor).not.toHaveBeenCalled();
+  });
+
+  describe('played on', () => {
+    /** Ana plays Anna by her card; what she was sent since the last look. */
+    const played = async () => {
+      const w = world((token) => (token.name === 'Anna' ? HERO : undefined), undefined, true);
+      w.control.set('hero', 'p1', true);
+      await w.project();
+      let seen = w.sent.length;
+      const news = () => { const since = w.sent.slice(seen).map(([to, message]) => ({ to, ...message })); seen = w.sent.length; return since; };
+      const play = (play: object, seq: number, player = ANA) => w.handler().onMessage?.(player, { v: 1, type: 'sheet-play', tokenId: 'hero', play, seq } as never);
+      return { ...w, news, play };
+    };
+
+    it('starts with the values as they are, and answers each tick with the new ones, under its number', async () => {
+      const w = await played();
+      expect(w.sheetsFor('p1')[0]?.[0]).toMatchObject({ card: { play: PLAY }, state: { marks: {} } });
+      w.play({ kind: 'mark', values: { hope: 4 } }, 1);
+      expect(w.tokens.hero).toMatchObject({ resources: { hope: { current: 4, max: 6 } } });
+      expect(w.news()).toEqual([{ to: 'p1', v: 1, type: 'sheet-state', tokenId: 'hero', resources: [{ name: 'HP', current: 7, max: 12, color: '#22c55e' }], state: { marks: { hope: 4 } }, seq: 1 }]);
+    });
+
+    it('answers what cannot be done with why', async () => {
+      const w = await played();
+      w.play({ kind: 'mark', values: { hope: 3 } }, 1);
+      w.news();
+      w.play({ kind: 'use', use: 'dive' }, 2);
+      expect(w.news()).toEqual([{ to: 'p1', v: 1, type: 'sheet-refused', tokenId: 'hero', refusal: { reason: 'short', of: 'hope' }, seq: 2 }]);
+      expect(w.tokens.hero).toMatchObject({ resources: { hope: { current: 3 } } });
+      // A token of someone else's, and more taps a second than a hand has.
+      w.play({ kind: 'mark', values: { hope: 0 } }, 1, BEN);
+      expect(w.news()).toEqual([expect.objectContaining({ to: 'p2', type: 'sheet-refused', refusal: { reason: 'no' } })]);
+      for (let seq = 3; seq < 40; seq += 1) w.play({ kind: 'mark', values: { hope: seq % 6 } }, seq);
+      expect(w.news().filter((message) => message.type === 'sheet-refused').at(-1)).toMatchObject({ refusal: { reason: 'busy' }, seq: 39 });
+    });
+
+    it("tells the player of the GM's own changes, as values alone once their page takes them", async () => {
+      const w = await played();
+      w.set('hero', { hope: { current: 5, max: 6 } });
+      // A page that has not asked for anything yet may be an older one: it gets the sheet anew.
+      expect(w.news()).toEqual([expect.objectContaining({ to: 'p1', type: 'token-sheets' })]);
+      w.play({ kind: 'mark', values: { hope: 4 } }, 1);
+      w.news();
+      w.set('hero', { hope: { current: 1, max: 6 } });
+      expect(w.news()).toEqual([expect.objectContaining({ to: 'p1', type: 'sheet-state', state: { marks: { hope: 1 } } })]);
+      w.set('ogre', { hp: { current: 9, max: 59 } });
+      expect(w.news()).toEqual([]);
+    });
+
+    it('adds an Experience to a roll of the card that takes one, and pays for it', async () => {
+      const w = await played();
+      w.handler().onMessage?.(ANA, { v: 1, type: 'sheet-roll', tokenId: 'hero', roll: { kind: 'card', index: 0, text: '+1', with: { bonuses: ['Old sailor'] } } });
+      expect(w.rollFor).toHaveBeenLastCalledWith(ANA, '+1+2[Old sailor]', { abilityName: 'Agility' });
+      expect(w.tokens.hero).toMatchObject({ resources: { hope: { current: 5 } } });
+      expect(w.news()).toEqual([expect.objectContaining({ type: 'sheet-state', state: { marks: { hope: 5 } } })]);
+      // Damage takes none: rolled as it is, and nothing is paid.
+      w.handler().onMessage?.(ANA, { v: 1, type: 'sheet-roll', tokenId: 'hero', roll: { kind: 'card', index: 1, text: 'd6', with: { bonuses: ['Old sailor'] } } });
+      expect(w.rollFor).toHaveBeenLastCalledWith(ANA, '1d6', { abilityName: 'Oar' });
+      expect(w.news()).toEqual([]);
+    });
+
+    it('offers nothing to mark or use where nothing can be kept', () => {
+      const w = world(() => HERO);
+      w.control.set('hero', 'p1', true);
+      const [entry] = w.sheetsFor('p1')[0]!;
+      expect([entry?.card?.play, entry?.state, entry?.card?.html]).toEqual([undefined, undefined, HERO.html]);
+    });
   });
 
   it('leaves out a card too large to send, and keeps the text sheet', () => {

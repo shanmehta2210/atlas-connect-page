@@ -2,7 +2,7 @@
 import type { MapSpell, SpellRequest } from '../tools/spells';
 import type { BoardCamera, BoardCutscene, BoardExtras, CutsceneCamera } from '../scene/boardTypes';
 import type { PinNoteAnswer } from '../tools/pinNotes';
-import type { TokenSheet } from '../../../../packages/atlas-host/src/sheets/sheets';
+import type { SheetRefused, SheetStateChange, TokenSheet } from '../../../../packages/atlas-host/src/sheets/sheets';
 import type { PlayerPing } from '../tools/pings';
 import type { MapTemplate } from '../tools/templates';
 import type { DiceSelection } from '@atlas-vtt/shared/rules';
@@ -31,6 +31,10 @@ export interface OnlineSceneSink {
   laser(laser: PlayerLaser): void;
   /** The sheets of the tokens this player controls; a view that shows none leaves it out. */
   sheets?(entries: readonly TokenSheet[]): void;
+  /** The values of one of those sheets changed, nothing else on it. */
+  sheetState?(change: SheetStateChange): void;
+  /** Something the player did on their sheet was not done. */
+  sheetRefused?(refused: SheetRefused): void;
   /** Every lasting template on the scene `sceneId`; a view that shows none leaves it out. */
   templates?(sceneId: string, templates: readonly MapTemplate[]): void;
   /** Every spell on the scene `sceneId` (the 3D board draws them); a view that shows none leaves it out. */

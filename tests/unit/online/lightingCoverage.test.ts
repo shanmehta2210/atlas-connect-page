@@ -80,5 +80,9 @@ describe('coverage of dynamic lighting', () => {
     const changed = (patch: Partial<SceneSnapshot>): boolean => !sameSlice(sliceOf(base), sliceOf({ ...base, ...patch }));
     expect(changed({ lighting: { ...base.lighting, ambient: 1 } })).toBe(true);
     expect(changed({ lighting: base.lighting })).toBe(false);
+    // A template a player places reaches them only as a changed scene; the liquids are map art they are sent.
+    expect(changed({ objects: { ...base.objects, measures: {} } as SceneSnapshot['objects'] })).toBe(true);
+    expect(changed({ objects: { ...base.objects, liquids: {} } as SceneSnapshot['objects'] })).toBe(true);
+    expect(changed({ objects: { ...base.objects } })).toBe(false);
   });
 });

@@ -82,6 +82,22 @@ describe('stock Atlas stand-in', () => {
     expect(seen.at(-1)).toEqual({ ...mist, fit: { mode: 'tile', scale: 2 } });
   });
 
+  it('follows the kept measures and the liquids, which players are sent', () => {
+    const { app, atlas, a } = setup();
+    const extension = stockAtlasApi(app, atlas).connect(fakeConnectPlugin(app));
+    const seen: unknown[] = [];
+    extension.views.subscribe('view-a', (snapshot) => seen.push(snapshot.objects));
+    const { objects } = a.scene.getState() as unknown as { objects: object };
+    const measures = { m1: { id: 'm1', kind: 'measure', shape: 'circle', points: [{ x: 0, y: 0 }, { x: 70, y: 0 }] } };
+    a.scene.set({ objects: { ...objects, measures } } as never);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ measures });
+    a.scene.set({ objects: { ...objects, measures: {} } } as never);
+    expect(seen).toHaveLength(2);
+    a.scene.set({ objects: { ...objects, measures: {}, liquids: { l1: {} } } } as never);
+    expect(seen.length).toBeGreaterThan(2);
+  });
+
   it("follows a map image Atlas replaced, on the scene's own map and on a level's (Atlas 0.10, 'Replace map image')", () => {
     const { app, atlas, a } = setup();
     const extension = stockAtlasApi(app, atlas).connect(fakeConnectPlugin(app));

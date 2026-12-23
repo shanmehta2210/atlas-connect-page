@@ -9,6 +9,8 @@
  * and its text; the GM rolls the formula of its own copy (`cardRollFormula`), never one a player sends.
  */
 
+import { isCardPlay, type CardPlay } from './cardPlay';
+
 export const CARD_LIMITS = {
   /** The card's markup, its images embedded. */
   html: 160_000,
@@ -41,6 +43,8 @@ export interface SheetCard {
    */
   variables: Record<string, string>;
   rolls: CardRoll[];
+  /** What a player can mark, add to a roll and use on it, each found in the markup by its `data-connect-*` name. */
+  play?: CardPlay;
 }
 
 type Rec = Record<string, unknown>;
@@ -53,7 +57,8 @@ export function isSheetCard(value: unknown): value is SheetCard {
     && Object.entries(value.variables).every(([name, variable]) => /^--[\w-]{1,120}$/.test(name) && isText(variable, CARD_LIMITS.variable))
     && Array.isArray(value.rolls) && value.rolls.length <= CARD_LIMITS.rolls
     && value.rolls.every((roll) => isObject(roll) && isText(roll.formula, CARD_LIMITS.formula) && isText(roll.text, CARD_LIMITS.rollText)
-      && isText(roll.label, CARD_LIMITS.label));
+      && isText(roll.label, CARD_LIMITS.label))
+    && (value.play === undefined || isCardPlay(value.play));
 }
 
 /** The formula of the card's roll `index`, when its text is what the player clicked; null otherwise. */

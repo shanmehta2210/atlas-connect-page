@@ -270,6 +270,8 @@ export class MapView {
 
   /** The GM refused a move of this token. */
   moveRefused(tokenId: string, reason?: 'not-held' | 'limit' | 'full'): void {
+    // No token: a template or a spell was refused, not a move (`map-refused`).
+    if (tokenId === '') this.tools.templateRefused();
     this.moves.refused(tokenId, reason);
   }
 

@@ -48,8 +48,8 @@ export class MeasureFades {
     this.primed = false;
   }
 
-  /** The scene's templates as the GM last sent them. */
-  set(templates: readonly MapTemplate[], time: number): void {
+  /** The scene's templates as the GM last sent them; `placed`: the one its player still sees as they let go of it, which comes in whole. */
+  set(templates: readonly MapTemplate[], time: number, placed?: string): void {
     const baseline = !this.primed;
     this.primed = true;
     const present = new Set<string>();
@@ -59,7 +59,7 @@ export class MeasureFades {
       if (!entry) {
         const whole = { level: 1, grow: 1 };
         const fresh: Entry = { template, level: 1, grow: 1, tween: null, from: whole, to: whole, leaving: false };
-        if (!baseline) {
+        if (!baseline && template.id !== placed) {
           fresh.level = 0;
           fresh.grow = MEASURE_GROW.enterFrom;
           this.moveTo(fresh, whole, MEASURE_FADE.enterMs, time);

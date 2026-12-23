@@ -10,7 +10,8 @@ import {
 } from './scene/sceneValidation';
 import type { BoardCamera, BoardCutscene, BoardExtras } from './scene/boardTypes';
 import { isBoardCamera, isBoardCutscene, isBoardExtras, isBoardPart, isCutsceneKeyName, isCutsceneRunId, isCutscenePose } from './scene/boardValidation';
-import { ADVANTAGE_SIDES, isSheetRollRef, isTokenSheets, type AdvantageSide, type SheetRollRef, type TokenSheet } from '../../../packages/atlas-host/src/sheets/sheets';
+import { ADVANTAGE_SIDES, isSheetResources, isSheetRollRef, isTokenSheets, type AdvantageSide, type SheetRefused, type SheetRollRef, type SheetStateChange, type TokenSheet } from '../../../packages/atlas-host/src/sheets/sheets';
+import { isCardState, isPlayRefusal, isSheetPlay, type SheetPlay } from '../../../packages/atlas-host/src/sheets/cardPlay';
 import { isPingPoint } from './tools/pings';
 import { DOOR_REFUSALS, type DoorRefusal } from './tools/doors';
 import { isArPose, type ArPose } from './tools/arViews';
@@ -129,6 +130,15 @@ export type ControlMessage =
   | { v: 1; type: 'token-sheets'; entries: TokenSheet[] }
   /** Player to GM: a roll from their own sheet, by where it is on it; the GM finds the formula on its own copy. */
   | { v: 1; type: 'sheet-roll'; tokenId: string; roll: SheetRollRef }
+  /**
+   * Player to GM: something done on their own sheet (`atlas-host/src/sheets/cardPlay.ts`): a track marked, an ability used.
+   * A request, settled on the GM's own copy; `seq` counts the player's requests, and the answer names it.
+   */
+  | { v: 1; type: 'sheet-play'; tokenId: string; play: SheetPlay; seq: number }
+  /** GM to one player: the values of a token they control, when only those changed: the sheet itself is not sent again. `seq`: it answers that request. */
+  | ({ v: 1; type: 'sheet-state' } & SheetStateChange)
+  /** GM to the player who asked: it was not done, and why; `seq` the request (none: a roll that added something). */
+  | ({ v: 1; type: 'sheet-refused' } & SheetRefused)
   /** A ping at a world point of `sceneId`. Players send it without `from`; the GM relays it with `from` and the colour. */
   | { v: 1; type: 'map-ping'; sceneId: string; x: number; y: number; from?: string; color?: string }
   /**
@@ -195,7 +205,7 @@ type Vec3 = { x: number; y: number; z: number };
 
 /** What an admitted player may send besides `ping`, `pong` and `bye`; the GM drops every other type from a player. */
 export const PLAYER_MESSAGE_TYPES: ReadonlySet<ControlMessage['type']> = new Set<ControlMessage['type']>([
-  'scene-resync', 'token-move', 'dice-roll', 'dice-result', 'laser', 'sheet-roll', 'map-ping', 'map-template', 'map-door', 'note-request', 'board-request', 'ar-view', 'ar-survey', 'map-spell', 'player-color', 'cutscene-ready',
+  'scene-resync', 'token-move', 'dice-roll', 'dice-result', 'laser', 'sheet-roll', 'sheet-play', 'map-ping', 'map-template', 'map-door', 'note-request', 'board-request', 'ar-view', 'ar-survey', 'map-spell', 'player-color', 'cutscene-ready',
 ]);
 
 export type Decoded =
@@ -209,6 +219,7 @@ type Fields = Record<string, unknown>;
 const isString = (value: unknown, max = 1024): value is string => typeof value === 'string' && value.length <= max;
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const isRecord = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isPlaySeq = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 
 function isDeviceProof(value: unknown): value is DeviceProof {
   return isRecord(value) && isKeyId(value.table) && isB64(value.key) && typeof value.nonce === 'string'
@@ -259,6 +270,10 @@ const VALIDATORS: Record<ControlMessage['type'], (m: Fields) => boolean> = {
     && (m.size === undefined || (isNumber(m.size) && m.size >= 8 && m.size <= 100)),
   'token-sheets': (m) => isTokenSheets(m.entries),
   'sheet-roll': (m) => isSceneId(m.tokenId) && isSheetRollRef(m.roll),
+  'sheet-play': (m) => isSceneId(m.tokenId) && isSheetPlay(m.play) && isPlaySeq(m.seq),
+  'sheet-state': (m) => isSceneId(m.tokenId) && isSheetResources(m.resources) && isCardState(m.state) && (m.seq === undefined || isPlaySeq(m.seq)),
+  // A reason a newer GM gives is not an error: the page then says only that it was not done (`decodeControl`).
+  'sheet-refused': (m) => isSceneId(m.tokenId) && isRecord(m.refusal) && (m.seq === undefined || isPlaySeq(m.seq)),
   'map-template': (m) => isSceneId(m.sceneId) && [m.add, m.remove, m.clear].filter((part) => part !== undefined).length === 1
     && (m.add === undefined || (typeof m.add === 'object' && m.add !== null && isTemplateDraft(m.add)))
     && (m.remove === undefined || isTemplateId(m.remove)) && (m.clear === undefined || m.clear === true),
@@ -323,6 +338,7 @@ export function decodeControl(raw: unknown, known?: ReadonlySet<string>): Decode
   const message = parsed as unknown as ControlMessage;
   if (message.type === 'dice-log') cleanLoggedEntries(message.entries);
   if (message.type === 'door-refused' && !(DOOR_REFUSALS as readonly unknown[]).includes(message.reason)) delete message.reason;
+  if (message.type === 'sheet-refused' && !isPlayRefusal(message.refusal)) message.refusal = { reason: 'no' };
   if (message.type === 'board-offer') {
     if (message.diceResults !== true) delete message.diceResults;
     if (message.diceRules !== undefined && !isOfferedDiceRules(message.diceRules)) delete message.diceRules;

@@ -1,6 +1,6 @@
 import { Curtain } from '../app/online/atlas/curtain';
 import { obsidianStatblocks } from './statblockSource';
-import type { Plugin } from 'obsidian';
+import { Notice, type Plugin } from 'obsidian';
 import type { AtlasApi, AtlasExtension, Disposer } from '@atlas-vtt/api-types';
 import { sessionDeps } from '../app/online/atlas/sessionDeps';
 import { isInSession, joinedSessionStore } from '../app/online/obsidian/joinedSessionStore';
@@ -15,6 +15,8 @@ import type { SharingLifetime } from '../app/online/sharing/sharingLifetime';
 import { need } from './capabilities';
 import { canShare, startConnectSharing } from './connectSharing';
 import { connectStorage } from './connectStorage';
+import { onlineSessionStore } from '../app/online/onlineSessionStore';
+import { campaignsIn, campaignSwitch, isCampaignFile, playCampaignWhileHosting } from './stockCampaign';
 import type { MigrationSettings } from './migrateFromFork';
 import { migrationGate, startMigration, type MigrationStart } from './startMigration';
 import { startJoining, type JoinSettings } from './startJoining';
@@ -92,12 +94,29 @@ async function startHosting(plugin: Plugin, api: AtlasApi, atlas: AtlasExtension
     presented: deps.presented, joinSession: () => openJoinSessionModal(plugin.app),
     ...(resourceVisibility && resources ? { resourceVisibility: { store: resourceVisibility, resources } } : {}),
   }) : undefined;
+  const { vault } = plugin.app;
+  const stopCampaign = playCampaignWhileHosting({
+    campaign: () => campaignSwitch(plugin.app.plugins?.plugins?.['atlas-vtt']),
+    campaigns: () => campaignsIn(plugin.app),
+    chosen: () => options.settings.get().campaign,
+    onChange: (listener) => {
+      const stopSettings = options.settings.onChange(listener);
+      const files = [vault.on('create', (file) => { if (isCampaignFile(file.path)) listener(); }), vault.on('delete', (file) => { if (isCampaignFile(file.path)) listener(); })];
+      return () => {
+        stopSettings();
+        for (const file of files) vault.offref(file);
+      };
+    },
+    hosting: { state: () => onlineSessionStore.getState(), subscribe: (listener) => onlineSessionStore.subscribe(listener) },
+    notify: (name) => { new Notice(`Campaign "${name}": tokens marked as player characters keep their values on every map.`); },
+  });
   const stopOnline = registerOnline(plugin, service, { presentation: atlas.presentation, splitParty: api.has('scene-tabs'), curtain, ...(gmUi ? { gmUi } : {}) });
   return {
     service,
     stop: () => {
       gmUi?.();
       stopOnline();
+      stopCampaign();
       curtain.dispose();
       minis.dispose();
       board.dispose();
