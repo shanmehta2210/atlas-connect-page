@@ -230,6 +230,7 @@ export class CanvasScene implements OnlineSceneSink {
   scene(scene: PlayerScene | null): void {
     this.shown = scene;
     this.map?.setScene(scene);
+    this.sheetView.receiveScene(scene);
     this.showStatus();
     if (this.view instanceof BoardSceneView) this.syncToolbar();
     this.showEyes();

@@ -11,6 +11,7 @@ import {
   type CardBonus, type CardKeep, type CardPlay, type CardState, type CardTrack, type CardUse,
 } from '../packages/atlas-host/src/sheets/cardPlay';
 import { GEAR_CSS, gearList, type GearActions } from './cardGear.mts';
+import { REST_CSS, restPanel, type RestActions } from './cardRest.mts';
 import { damageHelper, LOOK_CSS, lookIcon, marksOf, shapeOf, thresholdsOf } from './cardLook.mts';
 
 /** What the card shows now. */
@@ -40,6 +41,7 @@ export interface CardActions extends GearActions {
   again(use: CardUse): void;
   arm(bonus: CardBonus): void;
   boost(): void;
+  rest: RestActions;
 }
 
 const NOTHING: CardNow = { armed: new Set(), boost: false, critical: false, waiting: new Set(), changing: null };
@@ -88,12 +90,22 @@ export class CardPlayView {
     if (play.duality) this.damage(root);
     const gear = gearList(root, play, actions);
     if (gear) this.parts.push(gear);
+    if (play.rests && actions) this.rest(root, actions.rest);
     this.show(NOTHING);
   }
 
   show(now: CardNow): void {
     this.now = now;
     for (const part of this.parts) part(now);
+  }
+
+  /** Under the values a rest brings back, in their panel. */
+  private rest(root: HTMLElement, actions: RestActions): void {
+    const panel = root.querySelector('.connect-tracks');
+    if (!panel) return;
+    const { element, show } = restPanel(this.doc, this.play, actions);
+    panel.append(element);
+    this.parts.push(({ state }) => show(state));
   }
 
   private button(className: string, label?: string): HTMLButtonElement {
@@ -583,4 +595,4 @@ export const PLAY_CSS = `
 [data-connect-duality] .atlas-sb-entries > .atlas-sb-trait > .atlas-sb-trait-name { display: block; margin: 0 0 2px !important; font-size: var(--font-ui-medium, 15px); font-style: normal !important; font-weight: 600; }
 /* A card's first line ("Codex, level 1") stands on its own. */
 [data-connect-duality] .atlas-sb-trait > .atlas-sb-markdown > em:first-child { display: block; color: var(--text-muted, inherit); font-size: 12px; }
-${LOOK_CSS}${GEAR_CSS}`;
+${LOOK_CSS}${GEAR_CSS}${REST_CSS}`;

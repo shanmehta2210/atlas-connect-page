@@ -38,6 +38,8 @@ import type { PeopleBook } from './sharing/people/PeopleBook';
 import type { PeerServerOptions } from './transport/PeerTransport';
 import { PLAYER_BLOCKED, type HostTransport } from './transport/types';
 import type { JoinRequestInfo } from './ui/joinRequestNotice';
+import { showRestNotice } from './ui/restNotice';
+import type { AskRests } from './tools/SheetRests';
 import type { EditTokenSectionSpec } from './gm-ui/editTokenSection';
 import type { PlayerRollExtras, PlayerRolls, SheetRollLabels } from './tools/DiceHost';
 import type { OfferedDiceRules } from './tools/toolMessages';
@@ -98,6 +100,8 @@ export interface OptionalParts {
     /** The dice part's rolls that no formula says, and those that change a player's last one. */
     rolls?: PlayerRolls;
     notify: (message: string) => void;
+    /** Asks the GM whether heroes may rest. */
+    askRests?: AskRests;
   }) => HostedPart & Partial<SheetRollLabels>;
   /** Players' lasers and the GM's (B7). Without it no laser is relayed. */
   laser?: (context: HostedContext) => HostedPart;
@@ -288,7 +292,7 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
   const fonts = env.fonts?.(context) ?? null;
   const rollFor = dice?.rollFor ? (player: SessionPlayer, formula: string, extras?: PlayerRollExtras): number | null => dice.rollFor?.(player, formula, extras) ?? null : null;
   const rolls = dice && 'rollDice' in dice ? dice as PlayerRolls : null;
-  const sheets = tokenControl && env.sheets ? env.sheets({ ...context, control: tokenControl.control, notify, ...(rollFor ? { rollFor } : {}), ...(rolls ? { rolls } : {}) }) : null;
+  const sheets = tokenControl && env.sheets ? env.sheets({ ...context, control: tokenControl.control, notify, askRests: showRestNotice, ...(rollFor ? { rollFor } : {}), ...(rolls ? { rolls } : {}) }) : null;
   // Players' physical sheet rolls are named from the GM's own copy of their sheets.
   dice?.useSheets?.(sheets && typeof sheets.rollLabel === 'function' ? { rollLabel: sheets.rollLabel.bind(sheets) } : null);
   const given = (list: Array<HostedPart | null>): HostedPart[] => list.filter((part): part is HostedPart => part !== null);

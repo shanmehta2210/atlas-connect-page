@@ -7,9 +7,11 @@
  * a hero keeps beside their abilities outlast it (`heroNumbers.ts`).
  */
 import {
-  boonsFor, boonText, dealsDamage, diceFormulaOf, fitsKeep, gained, keptNumber, keptOf, mostOf, rolledDice, settle, settleBonuses, settleUse, useText, withBonuses,
+  boonsFor, boonText, dealsDamage, diceFormulaOf, fitsKeep, gained, keptNumber, keptOf, mostOf, payable, rolledDice, settle, settleBonuses, settleUse, trackFor, useText, withBonuses,
   type CardBonus, type CardBoon, type CardItem, type CardPlay, type CardState, type CardUse, type PaidDamage, type PlayRefusal, type RollFrom, type RollWith, type SheetPlay,
 } from '../../../../packages/atlas-host/src/sheets/cardPlay';
+import { restsTrack } from '../../../../packages/atlas-host/src/sheets/cardRest';
+import type { RestKind } from '../../../../packages/atlas-host/src/sheets/restMoves';
 import type { TraitName, UsePeriod } from '../../../../packages/atlas-host/src/sheets/abilityText';
 import type { GearDone } from '../../../connect/heroGear';
 import { heroNumbers, type HeroNumbers } from '../../../connect/heroNumbers';
@@ -17,6 +19,7 @@ import type { StockValues } from '../../../connect/stockValues';
 import type { SessionPlayer } from '../GmSession';
 import { RateLimit } from '../rateLimit';
 import type { PlayerRollExtras, PlayerRolls } from './DiceHost';
+import { SheetRests, type AskRests } from './SheetRests';
 
 /** A token a player acts for: what its card offers, and where its values are kept. */
 export interface PlayedToken {
@@ -41,6 +44,12 @@ export interface SheetPlaysOptions {
   kept?: HeroNumbers | null;
   /** Tells the GM something a player used that no roll shows. */
   notify?(message: string): void;
+  /** Asks the GM whether heroes may rest; without it none can from their sheet. */
+  askRests?: AskRests | null;
+  /** The token as it is now, for what the GM allows later; null where its player cannot act for it. */
+  tokenNow?(playerId: string, tokenId: string): PlayedToken | null;
+  /** The player's sheet changed without a request of theirs. */
+  changed?(playerId: string): void;
   now?(): number;
 }
 
@@ -91,9 +100,26 @@ export class SheetPlays {
   private readonly paid = new Map<string, Paid[]>();
   private readonly saying = new RateLimit(3);
   private readonly numbers: HeroNumbers;
+  private readonly resting: SheetRests;
 
   constructor(private readonly options: SheetPlaysOptions) {
     this.numbers = options.kept ?? heroNumbers();
+    this.resting = new SheetRests({
+      ask: options.askRests ?? null,
+      tokenNow: (playerId, tokenId) => options.tokenNow?.(playerId, tokenId) ?? null,
+      stateOf: (token) => this.stateOf(token),
+      keep: (token, marks) => this.keep(token, marks) === null,
+      canKeep: (token, marks) => this.canKeep(token, marks),
+      roll: (player, formula, extras) => this.rolls(player, formula, extras),
+      over: ({ hero, play }, rest) => this.restOver(hero, play, rest),
+      say: (player, text) => this.say(player, text),
+      changed: (playerId) => options.changed?.(playerId),
+    });
+  }
+
+  /** Whoever is not at the table any more waits for no rest. */
+  retain(known: ReadonlySet<string>): void {
+    this.resting.retain(known);
   }
 
   forget(): void {
@@ -102,6 +128,7 @@ export class SheetPlays {
     this.beforeRest.clear();
     this.paid.clear();
     this.boons.clear();
+    this.resting.forget();
   }
 
   /** What the token keeps of its card's tracks now, and how often its limits were used. */
@@ -118,7 +145,8 @@ export class SheetPlays {
     const kept = (play.keeps ?? []).flatMap((keep) => (Object.hasOwn(numbers, keep.id) && fitsKeep(keep, numbers[keep.id]!) ? [[keep.id, numbers[keep.id]!] as const] : []));
     const next = this.nextOf(hero);
     const boons = this.boons.get(hero) ?? [];
-    return { marks, ...(used.length > 0 ? { used: Object.fromEntries(used) } : {}), ...(kept.length > 0 ? { kept: Object.fromEntries(kept) } : {}), ...(next ? { next } : {}), ...(boons.length > 0 ? { boons: [...boons] } : {}) };
+    const rest = this.resting.restOf(hero);
+    return { marks, ...(used.length > 0 ? { used: Object.fromEntries(used) } : {}), ...(kept.length > 0 ? { kept: Object.fromEntries(kept) } : {}), ...(next ? { next } : {}), ...(boons.length > 0 ? { boons: [...boons] } : {}), ...(rest ? { rest } : {}) };
   }
 
   /** What the hero's next damage gets. A Fear Die's result is that of one roll, and dice paid for before an attack are for that attack. */
@@ -137,7 +165,7 @@ export class SheetPlays {
    * way back right after it was no rest but a slip put right, and what was used up is so again.
    */
   private watchRests({ hero, play, mapPath, tokenId }: PlayedToken, state: CardState): void {
-    const track = play.tracks.find((candidate) => candidate.counts === 'down' && /\bshort rests?\b.*\b(?:remaining|left)\b/i.test(candidate.label));
+    const track = restsTrack(play);
     if (!track) return;
     const left = keptOf(track, state);
     const on = `${tokenId}|${mapPath}`;
@@ -157,15 +185,29 @@ export class SheetPlays {
       return;
     }
     const used = this.used.get(hero);
-    const boons = this.boons.get(hero) ?? [];
-    recent.push({ left: before, used: new Map(used), boons, at: now });
-    this.boons.set(hero, boons.filter(({ until }) => until !== 'rest'));
-    const over: ReadonlySet<UsePeriod> = new Set<UsePeriod>(left < before ? ['rest'] : left === track.max ? ['rest', 'long-rest'] : []);
+    recent.push({ left: before, used: new Map(used), boons: this.boons.get(hero) ?? [], at: now });
+    this.restOver(hero, play, left < before ? 'short' : left === track.max ? 'long' : null);
+  }
+
+  /** What a rest ends and gives back; null for one that is neither short nor long. */
+  private restOver(hero: string, play: CardPlay, rest: RestKind | null): void {
+    this.boons.set(hero, (this.boons.get(hero) ?? []).filter(({ until }) => until !== 'rest'));
+    const over: ReadonlySet<UsePeriod> = new Set<UsePeriod>(rest === 'short' ? ['rest'] : rest === 'long' ? ['rest', 'long-rest'] : []);
+    const used = this.used.get(hero);
     for (const { limit } of play.uses) if (limit && over.has(limit.per)) used?.delete(limit.id);
   }
 
-  /** Does what the player asks; null when done, else why not. */
+  /** Does what the player asks; null when done, else why not. The GM hears of it when a hero's last Stress is marked. */
   apply(player: SessionPlayer, token: PlayedToken, asked: SheetPlay): PlayRefusal | null {
+    const stress = token.play.duality ? trackFor(token.play, 'stress') : undefined;
+    const left = stress ? payable(stress, this.stateOf(token)) : 0;
+    const refusal = this.act(player, token, asked);
+    const now = stress && left > 0 ? this.options.tokenNow?.(player.playerId, token.tokenId) : null;
+    if (stress && now && payable(stress, this.stateOf(now)) === 0) this.say(player, `${player.name}: Stress is full, so their hero is Vulnerable.`);
+    return refusal;
+  }
+
+  private act(player: SessionPlayer, token: PlayedToken, asked: SheetPlay): PlayRefusal | null {
     switch (asked.kind) {
       case 'mark': return this.mark(token, asked.values);
       case 'use': return this.use(player, token, asked);
@@ -183,6 +225,7 @@ export class SheetPlays {
         this.boons.set(token.hero, boons.filter(({ id }) => id !== asked.boon));
         return null;
       }
+      case 'rest': return this.resting.apply(player, token, asked);
       // The hero's note is changed first (`mayGear`, `geared`).
       case 'gear': return { reason: 'no' };
     }

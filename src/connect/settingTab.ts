@@ -5,6 +5,8 @@ import { DEFAULT_ONLINE_SETTINGS, formatTurnServers, parseTurnServers, type Onli
 import { NEW_TABLE_KEY_LABEL, newTableKey } from './newTableKey';
 import type { ConnectSettingsStore } from './settingsStore';
 import { checkRelay, relayAnswerText, relaysText } from './relayCheck';
+import { CHECK_SESSION_LABEL } from '../app/online/ui/onlineCopy';
+import { sessionCheck } from '../app/online/ui/sessionCheckSlot';
 import { campaignsIn, LAST_CAMPAIGN, NO_CAMPAIGN } from './stockCampaign';
 
 function isHttpUrl(text: string): boolean {
@@ -71,9 +73,18 @@ export class ConnectSettingTab extends PluginSettingTab {
   private rows(): SettingRow[] {
     const notice = this.sharingNotice();
     return [
-      this.signalingRow(), this.addressRow(), this.keyRow(), this.relayRow(), this.pageRow(), this.tableKeyRow(), this.campaignRow(),
+      ...(sessionCheck.open ? [this.checkRow()] : []), this.signalingRow(), this.addressRow(), this.keyRow(), this.relayRow(), this.pageRow(), this.tableKeyRow(), this.campaignRow(),
       ...(notice ? [this.sharingRow(notice)] : []), this.propertiesRow(), this.imagesRow(), this.logRow(),
     ];
+  }
+
+  private checkRow(): SettingRow {
+    return {
+      name: CHECK_SESSION_LABEL,
+      desc: 'Looks at the player page, your network and relay, the open map, the campaign and your heroes\u2019 sheets, and says what to do. Starts nothing.',
+      aliases: ['test', 'ready'],
+      render: (setting) => { setting.addButton((button) => button.setCta().setButtonText('Check').onClick(() => sessionCheck.open?.())); },
+    };
   }
 
   private signaling(): Signaling {

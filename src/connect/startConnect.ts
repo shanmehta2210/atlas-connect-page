@@ -18,6 +18,7 @@ import { connectStorage } from './connectStorage';
 import { onlineSessionStore } from '../app/online/onlineSessionStore';
 import { campaignsIn, campaignSwitch, isCampaignFile, playCampaignWhileHosting } from './stockCampaign';
 import type { HeroNumbers } from './heroNumbers';
+import { registerSessionCheck } from './sessionCheckWindow';
 import type { MigrationSettings } from './migrateFromFork';
 import { migrationGate, startMigration, type MigrationStart } from './startMigration';
 import { startJoining, type JoinSettings } from './startJoining';
@@ -114,9 +115,17 @@ async function startHosting(plugin: Plugin, api: AtlasApi, atlas: AtlasExtension
     notify: (name) => { new Notice(`Campaign "${name}": tokens marked as player characters keep their values on every map.`); },
   });
   const stopOnline = registerOnline(plugin, service, { presentation: atlas.presentation, splitParty: api.has('scene-tabs'), curtain, ...(gmUi ? { gmUi } : {}) });
+  const stopCheck = registerSessionCheck(plugin, {
+    settings: () => options.settings.get(), atlas,
+    atlasVersion: () => {
+      const running = plugin.app.plugins?.plugins?.['atlas-vtt'] as { manifest?: { version?: unknown } } | undefined;
+      return typeof running?.manifest?.version === 'string' ? running.manifest.version : null;
+    },
+  });
   return {
     service,
     stop: () => {
+      stopCheck();
       gmUi?.();
       stopOnline();
       stopCampaign();

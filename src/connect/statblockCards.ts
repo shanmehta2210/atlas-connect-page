@@ -232,12 +232,18 @@ export async function captureCard(app: App, notePath: string, art: TokenArt | nu
   doc.body.append(container);
   const component = new Component();
   component.load();
+  // Atlas takes its drawing apart itself when it is done with, and fails on a part that is gone.
+  const putBack: Array<() => void> = [];
   try {
     await MarkdownRenderer.render(app, '```atlas-statblock\n```', container, notePath, component);
     await settled(container);
     const card = container.querySelector('.atlas-statblock');
     if (!card) return null;
-    container.querySelectorAll('.atlas-statblock-fence__bar').forEach((bar) => bar.remove());
+    for (const bar of Array.from(container.querySelectorAll('.atlas-statblock-fence__bar'))) {
+      const { parentNode: parent, nextSibling: next } = bar;
+      bar.remove();
+      putBack.push(() => parent?.insertBefore(bar, next?.parentNode === parent ? next : null));
+    }
     const root = container.firstElementChild ?? container;
     if (art) putTokenArt(app, root, art);
     dropHidden(root, template);
@@ -283,6 +289,7 @@ export async function captureCard(app: App, notePath: string, art: TokenArt | nu
     }
     return { html: outer, css, variables, rolls, ...(play ? { play } : {}) };
   } finally {
+    putBack.forEach((put) => put());
     component.unload();
     container.remove();
   }

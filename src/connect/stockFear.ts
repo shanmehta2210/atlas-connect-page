@@ -15,6 +15,8 @@ export interface CounterStoreView {
 }
 
 export interface StockFear {
+  /** Whether such a counter is on that map. */
+  has?(viewId: string | null): boolean;
   /** Adds one to the GM's Fear on the map of the view `viewId`, or of the one they work in; false where no such counter takes it. */
   raise(viewId: string | null): boolean;
   /** Takes one back that a player's roll gave; false where there is none to take. */
@@ -46,5 +48,12 @@ export function stockFearApi(deps: { view(viewId: string | null): CounterStoreVi
     (state.setWidgetValue as (id: string, value: number) => void)(counter.id, now + by);
     return true;
   };
-  return { raise: (viewId) => step(viewId, 1), lower: (viewId) => step(viewId, -1) };
+  return {
+    has: (viewId) => {
+      const state = deps.view(viewId)?.atlasStore.getState();
+      return isRec(state) && fearCounter(state) !== null;
+    },
+    raise: (viewId) => step(viewId, 1),
+    lower: (viewId) => step(viewId, -1),
+  };
 }

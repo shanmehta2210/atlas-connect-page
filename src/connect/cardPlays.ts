@@ -9,6 +9,7 @@
  */
 import { abilityUses, TRAIT_NAMES, writtenDice, type PriceName, type TraitName } from '../../packages/atlas-host/src/sheets/abilityText';
 import { PLAY_LIMITS, type CardBonus, type CardItem, type CardKeep, type CardPlay, type CardTrack, type CardUse } from '../../packages/atlas-host/src/sheets/cardPlay';
+import { canRest } from '../../packages/atlas-host/src/sheets/cardRest';
 import { damageRulesIn, keepIn, switchIn, type AbilityKeep, type DamageRules } from '../../packages/atlas-host/src/sheets/diceText';
 import { boonsIn } from '../../packages/atlas-host/src/sheets/itemText';
 import { hiddenParts, resourceBlocks, trackedFields } from '../../packages/atlas-host/src/sheets/templateCards';
@@ -491,6 +492,7 @@ export function findPlays(root: Element, template: unknown, gearIn: GearIn | nul
     if (uses.keeps.length > 0) play.keeps = uses.keeps;
     const gear = gearIn ? findGear(root, gearIn, { traits, spellcast: play.spellcast }) : [];
     if (gear.length > 0) play.gear = gear;
+    if (canRest(play)) play.rests = true;
   }
   return play.tracks.length + play.bonuses.length + play.uses.length + (play.gear?.length ?? 0) > 0 ? play : undefined;
 }

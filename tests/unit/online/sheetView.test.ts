@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SheetView } from '../../../online-client/sheetView.mts';
 import type { CardPlay, CardState, SheetPlay } from '../../../packages/atlas-host/src/sheets/cardPlay';
 import { buildSheet, type TokenSheet } from '../../../packages/atlas-host/src/sheets/sheets';
+import type { PlayerToken } from '../../../src/app/online/scene/sceneTypes';
+import { playerScene, playerToken } from './sceneFixtures';
 import type { DiceLogEntry } from '../../../src/app/online/tools/toolMessages';
 
 let last: SheetView | null = null;
@@ -143,6 +145,36 @@ describe('the sheet drawer', () => {
         rolled: (hope: number, fear: number, from: object = {}) => t.view.ownRoll({ id: `r${(rolls += 1)}`, name: 'Anna', formula: '', modifier: 0, total: 0, mine: true, at: 0, from: { tokenId: 'a', ...from }, dice: [{ die: 'd12', value: hope, colorName: 'Hope' }, { die: 'd12', value: fear, colorName: 'Fear' }] } as DiceLogEntry),
       };
     };
+
+    it("shows the hero's conditions as the map has them, and that full Stress makes them Vulnerable", () => {
+      const t = played({ marks: { stress: 5 } });
+      const chips = (): string[] => [...document.querySelectorAll('.sheet-condition')].map((chip) => chip.textContent ?? '');
+      const at = (conditions: PlayerToken['conditions']) => t.view.receiveScene(playerScene({ tokens: { a: playerToken({ conditions }), b: playerToken({ conditions: [{ id: 'x', value: null, name: 'Asleep' }] }) } }));
+      expect(document.querySelector<HTMLElement>('.sheet-conditions')!.hidden).toBe(true);
+      at([{ id: 'r', value: null, name: 'Restrained' }, { id: 'f', value: 2, name: 'Frightened' }]);
+      expect(chips()).toEqual(['Restrained', 'Frightened 2']);
+      t.view.receiveState({ tokenId: 'a', resources: [], state: { marks: { stress: 6 } } });
+      expect(chips()).toEqual(['Restrained', 'Frightened 2', 'Stress is full: you are Vulnerable']);
+      // The GM marked it: said once.
+      at([{ id: 'v', value: null, name: 'Vulnerable' }]);
+      expect(chips()).toEqual(['Vulnerable']);
+      t.view.receiveState({ tokenId: 'a', resources: [], state: { marks: { stress: 0 } } });
+      at([]);
+      expect([chips(), document.querySelector<HTMLElement>('.sheet-conditions')!.hidden]).toEqual([[], true]);
+    });
+
+    it('says what the GM answered about a rest, and offers the moves they allowed', () => {
+      const t = played({ marks: {}, rest: { rest: 'short', moves: ['stress', 'prepare'] } });
+      const state = (rest?: CardState['rest']) => t.view.receiveState({ tokenId: 'a', resources: [], state: { marks: {}, ...(rest ? { rest } : {}) } });
+      state({ rest: 'short', moves: ['stress', 'prepare'], granted: true });
+      expect(t.panel.querySelector('.sheet-bar')!.shadowRoot!.textContent).toContain('Your GM allows the rest. Take your moves:');
+      t.press('Roll 1d4+1');
+      expect(t.onPlay).toHaveBeenLastCalledWith('a', { kind: 'rest', do: 'move', at: 0 });
+      state();
+      state({ rest: 'short', moves: ['stress', 'prepare'] });
+      state();
+      expect(t.panel.querySelector('.sheet-bar')!.shadowRoot!.textContent).toContain('Your GM says: not now.');
+    });
 
     it('says that the page is the older one where it could not read what can be done, and still rolls', () => {
       const t = setup();

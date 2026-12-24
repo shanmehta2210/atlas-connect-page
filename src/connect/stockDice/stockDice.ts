@@ -20,7 +20,7 @@ import type { DiceApi, DicePublishOptions, DiceRollResult, Disposer } from '@atl
 import { SHEET_AWARE_DICE, type PlayerRollRequest } from '../../app/online/tools/DiceHost';
 import { dieTagOf } from '../../app/online/tools/diceTags';
 import { ADVANTAGE_SIDES, type AdvantageSide } from '../../../packages/atlas-host/src/sheets/sheets';
-import { rollsWithSet, type PlayersDiceSet } from './playersDice';
+import { rollsWithSet, setInLook, type PlayersDiceSet } from './playersDice';
 
 /** Most dice a roll may list, as the API's `publish` holds it to. */
 const MAX_DICE = 1000;
@@ -201,7 +201,7 @@ export function stockDiceApi(deps: StockDiceDeps): DiceApi {
         const source = sourceOf(request);
         const set = !request.plain && rollsWithSet(request.formula, request.advantage) ? deps.playersSet?.(request.mapPath ?? view.mapPath()) ?? null : null;
         rolled = found.tool.rollDice(request.formula, source, undefined, {
-          ...(request.advantage ? { advantage: request.advantage } : {}), setAppearance: true, ...(set ? { set } : {}),
+          ...(request.advantage ? { advantage: request.advantage } : {}), setAppearance: true, ...(set ? { set: setInLook(set, request.look) } : {}),
         });
       } finally {
         rolling = null;

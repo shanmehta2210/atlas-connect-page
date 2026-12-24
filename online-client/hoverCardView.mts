@@ -16,6 +16,22 @@ export const HOVER_CARD = { offset: 8, badgeRadius: 8 } as const;
 /** A pin's title keeps this far from the pointer, so the card never sits under it. */
 const POINTER_OFFSET = 14;
 
+/** A condition's badge as on the token, without its number: decorative, its name stands beside it. */
+export function conditionBadge(doc: Document, { look }: ConditionRow): HTMLCanvasElement {
+  const size = HOVER_CARD.badgeRadius * 2 + 4;
+  const pixels = Math.ceil(size * Math.max(2, doc.defaultView?.devicePixelRatio ?? 1));
+  const canvas = doc.createElement('canvas');
+  canvas.className = 'hover-card-badge';
+  canvas.setAttribute('aria-hidden', 'true');
+  const surface = createCanvasSurface(canvas);
+  if (surface) {
+    surface.begin(pixels, pixels, null);
+    surface.setCamera(pixels / size, pixels / 2, pixels / 2);
+    drawConditionBadge(surface, look, 1, HOVER_CARD.badgeRadius);
+  }
+  return canvas;
+}
+
 export class HoverCardView {
   /** What is shown now, so a hover that moves within a token does not rebuild the card. */
   private shown = '';
@@ -97,21 +113,10 @@ export class HoverCardView {
     const doc = this.element.ownerDocument;
     const element = doc.createElement('div');
     element.className = 'hover-card-row';
-    const size = HOVER_CARD.badgeRadius * 2 + 4;
-    const pixels = Math.ceil(size * Math.max(2, doc.defaultView?.devicePixelRatio ?? 1));
-    const canvas = doc.createElement('canvas');
-    canvas.className = 'hover-card-badge';
-    canvas.setAttribute('aria-hidden', 'true');
-    const surface = createCanvasSurface(canvas);
-    if (surface) {
-      surface.begin(pixels, pixels, null);
-      surface.setCamera(pixels / size, pixels / 2, pixels / 2);
-      drawConditionBadge(surface, row.look, 1, HOVER_CARD.badgeRadius);
-    }
     const label = doc.createElement('span');
     label.className = 'hover-card-label';
     label.textContent = row.label;
-    element.append(canvas, label);
+    element.append(conditionBadge(doc, row), label);
     return element;
   }
 }

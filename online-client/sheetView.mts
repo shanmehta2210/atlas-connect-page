@@ -15,15 +15,20 @@ import {
   type AdvantageSide, type PlayerSheet, type SheetRefused, type SheetRollRef, type SheetStateChange, type TokenSheet,
 } from '../packages/atlas-host/src/sheets/sheets';
 import {
-  bonusesText, dealsDamage, isCheck, keptOf, refusalText, settle, settleBonuses, settleUse,
+  bonusesText, dealsDamage, isCheck, keptOf, payable, refusalText, settle, settleBonuses, settleUse, trackFor,
   type CardPlay, type CardState, type CardUse, type SheetPlay,
 } from '../packages/atlas-host/src/sheets/cardPlay';
+import type { CardRest } from '../packages/atlas-host/src/sheets/restMoves';
 import { dualityOutcome } from '../src/app/online/page/dualityRoll';
+import { isRestOffer, placeOfOffer, restOffers } from '../src/app/online/page/restOffers';
 import { damageText, nothingText, rollOffers, withLanded, type LandedRoll, type RollOffer } from '../src/app/online/page/rollOffers';
+import type { PlayerScene } from '../src/app/online/scene/sceneTypes';
+import { conditionRows, type ConditionRow } from '../src/app/online/view/tokenHover';
 import { toolIconUrl, type ToolIconName } from '../src/app/online/page/toolIcons';
 import type { DiceLogEntry } from '../src/app/online/tools/toolMessages';
 import { CardPlayView, layTables, wireTabs, type CardNow } from './cardPlay.mts';
 import { dressCard, lookIcon, vitalsOf } from './cardLook.mts';
+import { conditionBadge } from './hoverCardView.mts';
 import { iconElement } from './icons.mts';
 import { renderCard } from './cardView.mts';
 import { SheetBar } from './sheetBar.mts';
@@ -73,6 +78,9 @@ const ANSWER_MS = 4000;
 const MESSAGE_MS = 4000;
 const NOT_SENT = "That couldn't be sent. Check your connection.";
 const NOTHING_TO_GAIN = 'Nothing to gain right now.';
+const STRESS_FULL = 'Stress is full: you are Vulnerable';
+const REST_ALLOWED = 'Your GM allows the rest. Take your moves:';
+const REST_DENIED = 'Your GM says: not now.';
 const PICK_DICE_BELOW = 'Roll first, then pick the dice down here.';
 
 /** What a player has going on one of their sheets, beside the values the GM keeps. */
@@ -97,6 +105,8 @@ interface Going {
   critical: boolean | null;
   /** The change of the hero's gear that is on its way: the request, and the thing. */
   changing: { seq: number; item: string; timer: number } | null;
+  /** A rest asked for that the player took back: its end is no answer of the GM's. */
+  restBack: boolean;
   /** The open tab of each row of tabs. */
   tabs: Map<string, string>;
 }
@@ -126,6 +136,10 @@ export class SheetView {
   private readonly title: HTMLElement | null;
   private readonly titleText: string;
   private readonly vitals: HTMLElement;
+  /** What the hero is under, as the map shows it on their token. */
+  private readonly conditions: HTMLElement;
+  private conditionsDrawn = '';
+  private scene: PlayerScene | null = null;
 
   constructor(private readonly options: SheetViewOptions) {
     const { signal } = this.listeners;
@@ -156,7 +170,11 @@ export class SheetView {
         if (entry) this.ask(entry.tokenId, { kind: 'drop', boon: boon.id });
       },
       take: (offer, button) => this.take(offer, button),
-      dismiss: (offer) => this.change((going) => { going.gone.add(offer.id); }),
+      dismiss: (offer) => {
+        const entry = this.current();
+        if (entry && isRestOffer(offer.id)) this.ask(entry.tokenId, { kind: 'rest', do: 'skip', at: placeOfOffer(offer.id) });
+        else this.change((going) => { going.gone.add(offer.id); });
+      },
       pick: (offer, at) => this.change((going) => {
         const picked = going.picked.get(offer.id) ?? new Set();
         if (!picked.delete(at)) picked.add(at);
@@ -170,6 +188,10 @@ export class SheetView {
     this.vitals = this.el('div', 'sheet-vitals');
     this.vitals.hidden = true;
     this.title?.after(this.vitals);
+    this.conditions = this.el('div', 'sheet-conditions');
+    this.conditions.setAttribute('role', 'status');
+    this.conditions.hidden = true;
+    options.body.before(this.conditions);
     options.panel.addEventListener('scroll', () => this.showHead(), { passive: true, signal });
   }
 
@@ -194,13 +216,29 @@ export class SheetView {
     going.changing = null;
   }
 
+  /** The scene the player sees: it says which conditions their tokens have. */
+  receiveScene(scene: PlayerScene | null): void {
+    this.scene = scene;
+    this.showConditions();
+  }
+
   /** The values of one of the sheets, alone; those of a request of this player answer it. */
   receiveState(change: SheetStateChange): void {
+    const before = this.entries.find(({ tokenId }) => tokenId === change.tokenId)?.state?.rest;
     this.entries = withSheetState(this.entries, change);
     if (change.seq !== undefined) this.settled(change.tokenId, (seq) => seq <= change.seq!, true);
     if (change.tokenId !== this.picked) return;
+    this.heardOfRest(change.tokenId, before, change.state.rest);
     if (this.controls) this.showValues();
     else this.render();
+  }
+
+  /** The GM's answer to a rest asked for. */
+  private heardOfRest(tokenId: string, before: CardRest | undefined, now: CardRest | undefined): void {
+    const going = this.goingOf(tokenId);
+    if (before && !before.granted && now?.granted) this.say(REST_ALLOWED);
+    else if (before && !before.granted && !now && !going.restBack) this.say(REST_DENIED);
+    if (!now) going.restBack = false;
   }
 
   /** The GM did not do what the player asked: what they saw at once goes back, and they read why. */
@@ -257,6 +295,7 @@ export class SheetView {
   dispose(): void {
     this.listeners.abort();
     this.vitals.remove();
+    this.conditions.remove();
     window.clearTimeout(this.messageTimer);
     this.bar.element.remove();
   }
@@ -270,7 +309,7 @@ export class SheetView {
   private goingOf(tokenId: string): Going {
     let going = this.going.get(tokenId);
     if (!going) {
-      going = { marks: [], waiting: new Map(), armed: new Set(), boost: false, side: null, reacts: false, landed: [], gone: new Set(), taking: new Map(), picked: new Map(), critical: null, changing: null, tabs: new Map() };
+      going = { marks: [], waiting: new Map(), armed: new Set(), boost: false, side: null, reacts: false, restBack: false, landed: [], gone: new Set(), taking: new Map(), picked: new Map(), critical: null, changing: null, tabs: new Map() };
       this.going.set(tokenId, going);
     }
     return going;
@@ -304,7 +343,8 @@ export class SheetView {
     for (const [seq, offer] of going.taking) {
       if (!which(seq)) continue;
       going.taking.delete(seq);
-      if (done) going.gone.add(offer);
+      // A move of a rest is done where the GM's side says so: the next rest has the same places.
+      if (done && !isRestOffer(offer)) going.gone.add(offer);
     }
   }
 
@@ -434,7 +474,8 @@ export class SheetView {
   private offersOf(entry: TokenSheet, play: CardPlay): RollOffer[] {
     const { landed, gone, taking } = this.goingOf(entry.tokenId);
     const being = new Set(taking.values());
-    return rollOffers(play, this.stateOf(entry), landed).filter(({ id }) => !gone.has(id) && !being.has(id));
+    const state = this.stateOf(entry);
+    return [...restOffers(play, state), ...rollOffers(play, state, landed)].filter(({ id }) => !gone.has(id) && !being.has(id));
   }
 
   private take(offer: RollOffer, button: number): void {
@@ -443,6 +484,13 @@ export class SheetView {
     const does = offer.buttons[button]?.does;
     if (!entry || !play || !does) return;
     const going = this.goingOf(entry.tokenId);
+    if (does.kind === 'rest') {
+      const { kind, ...how } = does;
+      const seq = this.ask(entry.tokenId, { kind, do: 'move', ...how });
+      if (seq !== null) going.taking.set(seq, offer.id);
+      this.say('');
+      return;
+    }
     if (does.kind === 'settle') {
       const settled = settle(play, this.stateOf(entry), does.cost, does.gain);
       if ('refused' in settled) {
@@ -459,8 +507,27 @@ export class SheetView {
     if (use) this.use(entry, play, use, 1, { id: offer.id, ...(use.again ? { roll: offer.id.slice(0, offer.id.lastIndexOf('/')) } : {}), ...(dice.length > 0 ? { dice } : {}) });
   }
 
+  /** The conditions of the hero shown, and that a full track of Stress makes them Vulnerable where the GM has not marked it. */
+  private showConditions(): void {
+    const entry = this.current();
+    const rows: ConditionRow[] = entry && this.scene ? conditionRows(this.scene, entry.tokenId) : [];
+    const play = entry?.card?.play;
+    const stress = play?.duality ? trackFor(play, 'stress') : undefined;
+    const full = entry !== undefined && stress !== undefined && stress.max > 0 && payable(stress, this.stateOf(entry)) === 0 && !rows.some(({ label }) => /^vulnerable\b/i.test(label));
+    const drawn = JSON.stringify([rows, full]);
+    if (drawn === this.conditionsDrawn) return;
+    this.conditionsDrawn = drawn;
+    this.conditions.hidden = rows.length === 0 && !full;
+    this.conditions.replaceChildren(...rows.map((row) => {
+      const chip = this.el('span', 'sheet-condition');
+      chip.append(conditionBadge(this.options.body.ownerDocument, row), this.el('span', '', row.label));
+      return chip;
+    }), ...(full ? [this.el('span', 'sheet-condition is-hint', STRESS_FULL)] : []));
+  }
+
   /** Shows the values and what is switched on, on the card as it stands, and the bar. */
   private showValues(): void {
+    this.showConditions();
     const entry = this.current();
     const play = entry?.card?.play;
     if (!entry || !play || !this.options.onPlay) {
@@ -642,6 +709,12 @@ export class SheetView {
       again: (use) => {
         const seq = this.ask(entry.tokenId, { kind: 'again', use: use.id });
         if (seq !== null) this.change((going) => { going.waiting.set(use.id, seq); });
+      },
+      rest: {
+        ask: (rest, moves) => { if (this.ask(entry.tokenId, { kind: 'rest', do: 'ask', rest, moves }) !== null) this.say(''); },
+        cancel: () => {
+          if (this.ask(entry.tokenId, { kind: 'rest', do: 'cancel' }) !== null) this.change((going) => { going.restBack = true; });
+        },
       },
       arm: ({ name }) => this.change((going) => { if (!going.armed.delete(name)) going.armed.add(name); }),
       boost: () => this.change((going) => { going.boost = !going.boost; }),

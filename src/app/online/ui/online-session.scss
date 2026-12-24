@@ -42,10 +42,20 @@
 .atlas-connect-session-modal__name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--font-medium); }
 .atlas-connect-session-modal__state { font-size: var(--font-ui-smaller); color: var(--text-muted); }
 .atlas-connect-session-modal__warning { flex-basis: 100%; font-size: var(--font-ui-smaller); color: var(--text-warning); }
-.atlas-connect-session-modal__footer { display: flex; justify-content: flex-end; }
+.atlas-connect-session-modal__footer { display: flex; justify-content: flex-end; gap: 8px; }
+
+// The check before a session: one line for each thing looked at.
+.atlas-connect-check { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.atlas-connect-check__line { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 0 10px; margin: 0; font-size: var(--font-ui-small); line-height: var(--line-height-normal); }
+.atlas-connect-check__mark { display: flex; padding-top: 2px; svg { width: 16px; height: 16px; } }
+.atlas-connect-check__line--good .atlas-connect-check__mark { color: var(--color-green); }
+.atlas-connect-check__line--look .atlas-connect-check__mark { color: var(--color-orange); }
+.atlas-connect-check__line--bad .atlas-connect-check__mark { color: var(--color-red); }
+.atlas-connect-check__hint { grid-column: 2; color: var(--text-muted); }
 
 // The join request notice lives in Obsidian's notice container, outside any Atlas view.
 .atlas-connect-request { display: flex; flex-direction: column; gap: 8px; }
 .atlas-connect-request__actions { display: flex; align-items: center; gap: 8px; }
-.atlas-connect-request__mark { color: var(--text-muted); }
+/* A notice is dark in light themes too, where the muted text colour cannot be read. */
+.atlas-connect-request__mark { color: inherit; opacity: 0.8; }
 .atlas-connect-request__warning { color: var(--text-warning); }

@@ -2,6 +2,7 @@
  * The online play wire format. Shared with the web player page, so this file
  * imports nothing but the scene wire format beside it: no Obsidian, no PIXI, no PeerJS.
  */
+import { isDiceLook, type DiceLook } from './diceLook';
 import type { SceneCamera } from './scene/sceneCamera';
 import type { DiceSelection } from '@atlas-vtt/shared/rules';
 import type { PlayerDrawing, PlayerFogOp, PlayerScene, PlayerSceneBody, ScenePatchBody, ScenePoint } from './scene/sceneTypes';
@@ -117,6 +118,8 @@ export type ControlMessage =
   | { v: 1; type: 'token-move-refused'; tokenId: string; reason?: MoveRefusedReason }
   /** Player to GM: a roll from the dice tray, rolled on the GM's side; with `advantage`, on the side the player chose (a lone d20). */
   | { v: 1; type: 'dice-roll'; dice: DiceSelection; modifier: number; advantage?: AdvantageSide }
+  /** Player to GM, on each admission and whenever they pick others: the colours of their dice (`diceLook.ts`). */
+  | { v: 1; type: 'dice-look'; look: DiceLook }
   /** Player to GM: dice thrown on Tabletop's board, every die as it landed; sent only when the GM offered `diceResults`. */
   | { v: 1; type: 'dice-result'; rolls: PhysicalDie[]; modifier: number; label?: string; sheet?: { tokenId: string; roll: SheetRollRef } }
   /** GM to players: dice log entries, newest first; `replay` replaces a player's log (sent on every admission). */
@@ -210,7 +213,7 @@ type Vec3 = { x: number; y: number; z: number };
 
 /** What an admitted player may send besides `ping`, `pong` and `bye`; the GM drops every other type from a player. */
 export const PLAYER_MESSAGE_TYPES: ReadonlySet<ControlMessage['type']> = new Set<ControlMessage['type']>([
-  'scene-resync', 'token-move', 'dice-roll', 'dice-result', 'laser', 'sheet-roll', 'sheet-play', 'map-ping', 'map-template', 'map-door', 'note-request', 'font-request', 'board-request', 'ar-view', 'ar-survey', 'map-spell', 'player-color', 'cutscene-ready',
+  'scene-resync', 'token-move', 'dice-roll', 'dice-look', 'dice-result', 'laser', 'sheet-roll', 'sheet-play', 'map-ping', 'map-template', 'map-door', 'note-request', 'font-request', 'board-request', 'ar-view', 'ar-survey', 'map-spell', 'player-color', 'cutscene-ready',
 ]);
 
 export type Decoded =
@@ -267,6 +270,7 @@ const VALIDATORS: Record<ControlMessage['type'], (m: Fields) => boolean> = {
   'token-move': (m) => isSceneId(m.sceneId) && isSceneId(m.tokenId) && typeof m.x === 'number' && typeof m.y === 'number',
   'token-move-refused': (m) => isSceneId(m.tokenId) && (m.reason === undefined || m.reason === 'not-held'),
   'dice-roll': (m) => isDiceSelection(m.dice) && isDiceModifier(m.modifier) && (m.advantage === undefined || (ADVANTAGE_SIDES as readonly unknown[]).includes(m.advantage)),
+  'dice-look': (m) => isDiceLook(m.look),
   'dice-result': (m) => isPhysicalRoll(m),
   'dice-log': (m) => isDiceLogEntries(m.entries) && typeof m.replay === 'boolean',
   laser: (m) => isSceneId(m.sceneId) && isLaserPoints(m.points) && typeof m.lifted === 'boolean'

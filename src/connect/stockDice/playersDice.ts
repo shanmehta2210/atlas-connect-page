@@ -10,6 +10,7 @@
  */
 import type { App, EventRef, TAbstractFile } from 'obsidian';
 import type { DiceRules } from '@atlas-vtt/api-types';
+import { lookOf, type DiceLook } from '../../app/online/diceLook';
 
 export const DICE_SET_FOLDER = 'atlas-vtt/dice-sets';
 /** Atlas's own Daggerheart system, as a collection names it (`systemPresetId`). */
@@ -117,6 +118,16 @@ export function vaultDualitySet(files: ReadonlyArray<{ path: string; text: strin
     first ??= set;
   }
   return first;
+}
+
+/** `set` with the player's own colours for the dice they gave one; under another id, as Atlas rolls a stored set by its own. */
+export function setInLook(set: PlayersDiceSet, look: DiceLook | undefined): PlayersDiceSet {
+  const dice = set.dice.map((die) => {
+    const colour = lookOf(look, die.name);
+    return colour === undefined || colour === die.colour ? die : { ...die, colour };
+  });
+  if (dice.every((die, at) => die === set.dice[at])) return set;
+  return Object.freeze({ ...set, id: set.id.startsWith('connect:') ? set.id : `connect:${set.id}`, dice: Object.freeze(dice) });
 }
 
 /** The dice rules a player's tray follows with `set`. */

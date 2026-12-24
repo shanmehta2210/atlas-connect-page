@@ -7,7 +7,8 @@ import { LabelTooltip } from '../../ui/primitives/LabelTooltip';
 import { TOKENS_UNAVAILABLE_NOTICE } from '../control/TokenControlHost';
 import type { OnlineSessionService } from '../OnlineSessionService';
 import type { OnlineSessionState } from '../onlineSessionStore';
-import { JOIN_SESSION_LABEL, START_SESSION_LABEL, STOP_SESSION_LABEL } from '../ui/onlineCopy';
+import { CHECK_SESSION_LABEL, JOIN_SESSION_LABEL, START_SESSION_LABEL, STOP_SESSION_LABEL } from '../ui/onlineCopy';
+import { sessionCheck } from '../ui/sessionCheckSlot';
 import { JoinQrCode } from './JoinQrCode';
 import { OnlinePlayerList } from './OnlinePlayerList';
 import { OnlinePresenting } from './OnlinePresenting';
@@ -51,6 +52,7 @@ function StartView({ session, env }: { session: OnlineSessionState; env: PanelEn
         <p className="atlas-connect-panel__error" role="alert">{session.error}</p>
       )}
       <div className="atlas-connect-panel__footer">
+        {sessionCheck.open && <Button disabled={starting} onClick={() => sessionCheck.open?.()}>{CHECK_SESSION_LABEL}</Button>}
         {env.joinSession && <Button disabled={starting || joined} onClick={env.joinSession}>{JOIN_SESSION_LABEL}</Button>}
         <Button variant="cta" disabled={starting} onClick={() => { void env.service.start(); }}>
           {starting ? 'Starting…' : START_SESSION_LABEL}

@@ -3,6 +3,7 @@
  * the player list, and reconnect after a drop. Shared with the web player page,
  * so it imports nothing from Obsidian.
  */
+import type { DiceLook } from './diceLook';
 import type { DiceSelection } from '@atlas-vtt/shared/rules';
 import { decodeControl, encodeControl, type DeviceProof, type PresencePlayer, type TableProof } from './protocol';
 import { PlayerSceneInbox } from './playerSessionScene';
@@ -105,6 +106,8 @@ export interface PlayerSessionOptions {
   onSpells?(sceneId: string, spells: readonly MapSpell[], asks: readonly SpellRequest[]): void;
   /** The player's own colour, sent on each admission (null: the one their place gives). */
   color?(): string | null;
+  /** The colours of the player's dice; the GM is told on every admission where they picked any. */
+  diceLook?(): DiceLook;
   /** The GM's answer to a pin this player opened: its note, or null when it cannot be read. */
   onPinNote?(answer: PinNoteAnswer): void;
   /** A font of the GM's map texts that was asked for (`requestFont`). */
@@ -242,6 +245,13 @@ export class PlayerSession {
   sendColor(color: string): boolean {
     if (this.finished || this.state.status !== 'admitted' || !this.link) return false;
     this.link.send('control', encodeControl({ v: 1, type: 'player-color', color }));
+    return true;
+  }
+
+  /** The player picked colours for their dice. */
+  sendDiceLook(look: DiceLook): boolean {
+    if (this.finished || this.state.status !== 'admitted' || !this.link) return false;
+    this.link.send('control', encodeControl({ v: 1, type: 'dice-look', look }));
     return true;
   }
 
@@ -442,6 +452,8 @@ export class PlayerSession {
         {
           const color = this.options.color?.() ?? null;
           if (color) link.send('control', encodeControl({ v: 1, type: 'player-color', color }));
+          const look = this.options.diceLook?.() ?? {};
+          if (Object.keys(look).length > 0) link.send('control', encodeControl({ v: 1, type: 'dice-look', look }));
         }
         if (this.assetLink !== link) {
           // A repeated admission on the same link must not start the handler over.

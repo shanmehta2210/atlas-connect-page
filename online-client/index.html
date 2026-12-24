@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Defence in depth (GitHub Pages sets no headers). connect-src stays broad: the join link names the signalling server, which may be a plain http/ws one on a LAN. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; frame-src 'none'; connect-src 'self' https: wss: http: ws: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="connect-build" content="2026-12-24">
   <title>Atlas VTT · Join</title>
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./atlas-initiative.css">
@@ -129,6 +130,7 @@
       </div>
       <ul id="players" aria-label="Players"></ul>
       <div id="dice-display" class="dice-display"></div>
+      <div id="dice-look" class="dice-display"></div>
       <div class="image-settings">
         <label class="keep-images">
           <input id="keep-images" type="checkbox" role="switch" checked>

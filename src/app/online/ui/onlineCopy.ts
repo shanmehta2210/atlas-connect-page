@@ -1,6 +1,8 @@
 /** The GM's online play copy, shared by the panel, the toolbar, the palette and the eye button. */
 export const ONLINE_SESSION_LABEL = 'Online session';
 export const START_SESSION_LABEL = 'Start online session';
+/** Looks at everything a session needs, without starting one. */
+export const CHECK_SESSION_LABEL = 'Check before a session';
 export const STOP_SESSION_LABEL = 'Stop online session';
 export const CURTAIN_DOWN_LABEL = 'Hide the map from players';
 export const SHOW_HANDOUT_LABEL = 'Show image to players…';

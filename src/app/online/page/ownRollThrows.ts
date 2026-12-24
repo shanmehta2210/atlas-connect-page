@@ -6,6 +6,7 @@
  * first throw (`load`); if it fails to arrive (offline, a page left open across an update) the
  * toast shows the roll and the next roll tries again. Shared with the web page; imports no three.js.
  */
+import type { DiceLook } from '../diceLook';
 import { diceSceneToShow, throwStyle, type DiceDisplay, type DiceScene, type ThrowStyle } from '@atlas-vtt/shared/diceDisplay';
 import type { DiceRollResult } from '@atlas-vtt/shared/rules';
 import { diceLogResult } from '../obsidian/onlineDice';
@@ -25,7 +26,7 @@ const SIDE_TINTS = { advantage: '#3c9a5f', disadvantage: '#b23a48', dropped: '#7
  * beside the others, and the line under the total says that it was taken off. A die rolled again is thrown as it lies
  * now. Null for a roll no stage can show.
  */
-function sceneOf(entry: DiceLogEntry, result: DiceRollResult, display: DiceDisplay): DiceScene | null {
+function sceneOf(entry: DiceLogEntry, result: DiceRollResult, display: DiceDisplay, look: DiceLook): DiceScene | null {
   const named = result.rolls.some((die) => die.colorName);
   const rolls = result.rolls.flatMap((die, at) => {
     const { dropped, rerolled } = entry.dice[at]!;
@@ -33,7 +34,8 @@ function sceneOf(entry: DiceLogEntry, result: DiceRollResult, display: DiceDispl
     if (rerolled || die.exploded) return rerolled ? [] : [die];
     const { negative, ...plain } = die;
     const side = dropped ? 'dropped' : negative ? 'disadvantage' : named && !die.colorName ? entry.advantage : undefined;
-    return [side && !die.color ? { ...plain, color: SIDE_TINTS[side] } : plain];
+    const color = die.color ?? (side ? SIDE_TINTS[side] : look.other);
+    return [color !== undefined && !die.color ? { ...plain, color } : plain];
   });
   return diceSceneToShow({ ...result, rolls }, display);
 }
@@ -42,6 +44,8 @@ export interface OwnRollThrowsOptions {
   container: HTMLElement;
   display(): DiceDisplay;
   reducedMotion(): boolean;
+  /** The colours of the player's dice. */
+  look?(): DiceLook;
   load(): Promise<DiceThrowModule>;
   /** The roll shows as a result card after all. */
   fallback(entry: DiceLogEntry): void;
@@ -60,7 +64,7 @@ export class OwnRollThrows {
     const display = this.options.display();
     if (display === 'card' || this.noWebGl || entry.unlisted) return false;
     const all = diceLogResult(entry);
-    const scene = sceneOf(entry, all, display);
+    const scene = sceneOf(entry, all, display, this.options.look?.() ?? {});
     if (!scene) return false;
     // The line under the total adds up what counts: neither a die left out nor what one showed before it was rolled again.
     const result = { ...all, rolls: all.rolls.filter((_, at) => !entry.dice[at]!.dropped && !entry.dice[at]!.rerolled) };

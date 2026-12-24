@@ -18,7 +18,9 @@ export type LandedRoll = Pick<DiceLogEntry, 'id' | 'dice' | 'total' | 'ability' 
 /** What a button of an offer does: takes and gives on the sheet's tracks, or uses an ability of it. */
 export type OfferDoes =
   | { kind: 'settle'; cost: AbilityPrice[]; gain: AbilityGain[] }
-  | { kind: 'use'; use: string; dice?: number[] };
+  | { kind: 'use'; use: string; dice?: number[] }
+  /** Does a move of the hero's rest (`restOffers.ts`). */
+  | { kind: 'rest'; at: number; ally?: true; together?: true };
 
 export interface RollOffer {
   id: string;

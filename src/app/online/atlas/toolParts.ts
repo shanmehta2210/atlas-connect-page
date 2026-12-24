@@ -105,8 +105,8 @@ export interface StatblockSource {
  * numbers heroes keep beside their abilities are.
  */
 export function sheetHostPart(atlas: Pick<AtlasExtension, 'rules'>, statblocks: StatblockSource | null, values: StockValues | null = null, kept: HeroNumbers | null = null): NonNullable<OptionalParts['sheets']> {
-  return ({ session, projection, control, rollFor, rolls, notify }) => new SheetHost({
-    session, projection, control, values, kept, notify, rolls: rolls ?? null,
+  return ({ session, projection, control, rollFor, rolls, notify, askRests }) => new SheetHost({
+    session, projection, control, values, kept, notify, rolls: rolls ?? null, askRests: askRests ?? null,
     resources: (mapPath) => atlas.rules.forMap(mapPath).resources,
     readStatblock: (token) => statblocks?.read(token) ?? null,
     ...(statblocks?.card ? { readCard: (token: Character) => statblocks.card?.(token) ?? null } : {}),

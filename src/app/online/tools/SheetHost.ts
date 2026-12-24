@@ -30,6 +30,7 @@ import type { StockValues } from '../../../connect/stockValues';
 import type { PlayerRollExtras, PlayerRolls } from './DiceHost';
 import type { GearChange, GearDone } from '../../../connect/heroGear';
 import { SheetPlays, type AskedGear, type PlayedToken } from './SheetPlays';
+import type { AskRests } from './SheetRests';
 import { combinedSide, writtenSide } from '../../../../packages/atlas-shared/src/index';
 import { buildPlayerSheet } from '../../../../packages/atlas-host/src/sheets/templateSheets';
 import { cardRollFormula, type SheetCard } from '../../../../packages/atlas-host/src/sheets/sheetCards';
@@ -69,6 +70,8 @@ export interface SheetHostOptions {
   changeGear?(token: Character, change: GearChange): Promise<GearDone | null>;
   /** Tells the GM what a player used that no roll shows. */
   notify?(message: string): void;
+  /** Asks the GM whether heroes may rest. */
+  askRests?: AskRests | null;
   now?: () => number;
 }
 
@@ -167,6 +170,12 @@ export class SheetHost implements SessionHandler {
       values: options.values ?? null, rolls: options.rolls ?? null, kept: options.kept ?? null,
       ...(options.rollFor ? { rollFor: (player, formula, extras) => options.rollFor!(player, formula, extras) } : {}),
       ...(options.notify ? { notify: (message) => options.notify!(message) } : {}),
+      askRests: options.askRests ?? null,
+      tokenNow: (playerId, tokenId) => {
+        const token = this.playedToken(playerId, tokenId);
+        return 'reason' in token ? null : token;
+      },
+      changed: (playerId) => this.sendIfChanged(playerId),
       now: () => this.now(),
     });
   }
@@ -365,6 +374,7 @@ export class SheetHost implements SessionHandler {
     const known = new Set(players.map((player) => player.playerId));
     this.limit.retain(known);
     this.playLimit.retain(known);
+    this.plays.retain(known);
   }
 
   private now(): number {

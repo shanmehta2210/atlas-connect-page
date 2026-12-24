@@ -12,6 +12,8 @@ import { parseJoinFragment, sessionKeyName } from '../src/app/online/joinLink';
 import { keptPlayerKey, pageKey, readKept } from '../src/app/online/page/pageStorage';
 import { createOnlineLog } from '../src/app/online/onlineLog';
 import { loadDiceDisplay, saveDiceDisplay } from '../src/app/online/page/diceDisplayStore';
+import { loadDiceLook, saveDiceLook } from '../src/app/online/page/diceLookStore';
+import { dropRejoin, keepRejoin, takeRejoin } from '../src/app/online/page/rejoinStore';
 import { loadLaserColor, loadLaserSize, saveLaserColor, saveLaserSize } from '../src/app/online/page/laserColorStore';
 import { OwnRollThrows } from '../src/app/online/page/ownRollThrows';
 import { browserDomHost } from './dice3d/browserDomHost.mts';
@@ -26,6 +28,7 @@ import { AssetsPanel, rememberedKeep } from './assetsPanel.mts';
 import { createCanvasSurface } from '../src/app/online/view/canvasSurface';
 import { CountersView } from './countersView.mts';
 import { DiceDisplayView } from './diceDisplayView.mts';
+import { DiceLookView } from './diceLookView.mts';
 import { DiceLogView } from './diceLogView.mts';
 import { SheetView } from './sheetView.mts';
 import { DiceTrayView } from './diceTrayView.mts';
@@ -59,8 +62,6 @@ const table = element<HTMLElement>('table');
 const sessionName = element<HTMLElement>('session-name');
 const connection = element<HTMLElement>('connection');
 const reconnectButton = element<HTMLButtonElement>('reconnect-button');
-/** The name to join under again after Reconnect reloaded the page (this tab only). */
-const REJOIN_KEY = 'atlas-vtt-connect:rejoin';
 const rejoinButton = element<HTMLButtonElement>('rejoin-button');
 const playerList = element<HTMLUListElement>('players');
 const canvas = element<HTMLCanvasElement>('map');
@@ -207,11 +208,16 @@ const diceTray = new DiceTrayView({
 const diceDisplay = new DiceDisplayView(element('dice-display'), loadDiceDisplay(() => localStorage), (display) => {
   saveDiceDisplay(display, () => localStorage);
 });
+const diceLook = new DiceLookView(element('dice-look'), loadDiceLook(() => localStorage), (look) => {
+  saveDiceLook(look, () => localStorage);
+  session?.sendDiceLook(look);
+});
 const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 // Each player sees their own rolls thrown; three.js and the dice load with the first throw.
 const ownRolls = new OwnRollThrows({
   container: element('dice-throws'),
   display: () => diceDisplay.value,
+  look: () => diceLook.value,
   reducedMotion: () => reducedMotion?.matches === true,
   // Atlas's dice draw through a DOM host (API 1.17.0): the page's is installed with them, in their own chunk.
   load: () => import('@atlas-vtt/shared/dice3d').then(({ installDomHost }) => {
@@ -388,7 +394,9 @@ function render(state: PlayerSessionState): void {
   // The session's order of players decides whose laser has which colour.
   map?.setPlayers(state.players.map((player) => player.playerId), state.playerId);
   let ended = false;
+  if (state.status === 'admitted' && target) keepRejoin(() => sessionStorage, target.hostId, nameInput.value);
   if (state.status === 'denied' || state.status === 'lost') {
+    dropRejoin(() => sessionStorage);
     // The session is over for good: free the decoded images and hide the loading bar.
     loader.dispose();
     panel.showProgress(loader.progress());
@@ -472,6 +480,7 @@ if (window.top !== window.self) {
       loader,
       // The colour the player picked last time goes to the GM on each admission.
       color: () => loadLaserColor(() => localStorage),
+      diceLook: () => diceLook.value,
       hostId: target.hostId,
       name,
       // One key per GM session, so different GMs cannot recognise or pose as the same player.
@@ -483,6 +492,7 @@ if (window.top !== window.self) {
         log.event('scene', { sceneId: next?.sceneId ?? null, tokens: next ? Object.keys(next.tokens).length : 0 });
         scene = next;
         renderScene();
+        sheets.receiveScene(next);
       },
       onCamera: (camera) => {
         log.event('camera', { sceneId: camera.sceneId, centerX: camera.centerX, centerY: camera.centerY });
@@ -552,14 +562,11 @@ if (window.top !== window.self) {
   reconnectButton.addEventListener('click', () => { session?.reconnect(); });
   // Lost for good: the page starts afresh and joins again under the same name (the GM knows the player by their key).
   rejoinButton.addEventListener('click', () => {
-    try { sessionStorage.setItem(REJOIN_KEY, normalizePlayerName(nameInput.value) ?? ''); } catch { /* private window */ }
+    keepRejoin(() => sessionStorage, target.hostId, nameInput.value);
     location.reload();
   });
-  let rejoin: string | null = null;
-  try {
-    rejoin = sessionStorage.getItem(REJOIN_KEY);
-    sessionStorage.removeItem(REJOIN_KEY);
-  } catch { /* private window */ }
+  // So does a page the browser dropped and loads again, as phones do with one in the background.
+  const rejoin = takeRejoin(() => sessionStorage, target.hostId);
   if (rejoin) {
     nameInput.value = rejoin;
     form.requestSubmit();

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CardPlayView, layTables, wireTabs, type CardNow } from '../../../online-client/cardPlay.mts';
+import { pickMove } from '../../../online-client/cardRest.mts';
 import type { CardPlay } from '../../../packages/atlas-host/src/sheets/cardPlay';
 
 const PLAY: CardPlay = {
@@ -22,7 +23,7 @@ const boxes = (key: string): string => `<span class="atlas-sb-track-value"><span
 function setup(html: string, live = true, play: CardPlay = PLAY) {
   const root = document.createElement('div');
   root.innerHTML = html;
-  const actions = { mark: vi.fn(), marks: vi.fn(), use: vi.fn(), again: vi.fn(), arm: vi.fn(), boost: vi.fn(), keep: vi.fn(), wear: vi.fn(), stow: vi.fn(), spend: vi.fn() };
+  const actions = { mark: vi.fn(), marks: vi.fn(), use: vi.fn(), again: vi.fn(), arm: vi.fn(), boost: vi.fn(), keep: vi.fn(), wear: vi.fn(), stow: vi.fn(), spend: vi.fn(), rest: { ask: vi.fn(), cancel: vi.fn() } };
   const view = new CardPlayView(root, play, live ? actions : null);
   const now: CardNow = { state: { marks: {} }, armed: new Set(), boost: false, critical: false, waiting: new Set(), changing: null };
   const show = (over: Partial<CardNow> = {}): void => view.show({ ...now, ...over });
@@ -274,5 +275,52 @@ describe('the tables of a card on a narrow sheet', () => {
     const list = block(`<tr>${cell('th', -1, 0, 'Items')}</tr><tr>${cell('td', 0, 0, 'Rope')}</tr>`);
     expect([list.querySelector('.connect-rows-heading')?.textContent, list.querySelector('.connect-list .connect-row')?.textContent]).toEqual(['Items', 'Rope']);
     expect(block(`<tr>${cell('th', -1, 0, 'STR')}${cell('th', -1, 1, 'DEX')}</tr><tr>${cell('td', 0, 0, '16 (+3)')}${cell('td', 0, 1, '12 (+1)')}</tr>`).querySelector('table')).not.toBeNull();
+  });
+});
+
+describe('a rest on the card', () => {
+  const RESTS: CardPlay = { ...PLAY, tier: 2, rests: true, tracks: [...PLAY.tracks, { key: 'short', label: 'Short rests left', max: 3, counts: 'down' }] };
+  const card = `<div class="connect-tracks">${boxes('stress')}</div>`;
+  const button = (t: ReturnType<typeof setup>, text: string): HTMLButtonElement => t.buttons().find((candidate) => candidate.textContent?.startsWith(text))!;
+  const moves = (t: ReturnType<typeof setup>): string[] => t.buttons().filter((one) => one.className === 'connect-move' && !one.hidden).map((one) => one.textContent ?? '');
+
+  it('is asked of the GM with two moves, each saying what it does to this hero', () => {
+    const t = setup(card, true, RESTS);
+    t.show({ state: { marks: { stress: 2, hp: 9, short: 2 } } });
+    button(t, 'Rest').click();
+    expect(moves(t)).toEqual(['Tend to WoundsClears 1d4+2 Hit Points (3 marked), yours or an ally\u2019s', 'Clear StressClears 1d4+2 Stress (2 marked)', 'Repair ArmorNot counted on this sheet', 'PrepareA Hope, or 2 together with others']);
+    expect(button(t, 'Short rest').textContent).toBe('Short rest (2 left)');
+    expect(button(t, 'Ask your GM').disabled).toBe(true);
+    button(t, 'Clear Stress').click();
+    button(t, 'Clear Stress').click();
+    expect(button(t, 'Clear Stress').textContent).toContain('\u00d72');
+    button(t, 'Ask your GM').click();
+    expect(t.actions.rest.ask).toHaveBeenCalledWith('short', ['stress', 'stress']);
+  });
+
+  it('is a long one where no short one is left, with a project, and can be taken back until the GM answers', () => {
+    const t = setup(card, true, RESTS);
+    t.show({ state: { marks: { short: 0 } } });
+    button(t, 'Rest').click();
+    expect(button(t, 'Short rest').disabled).toBe(true);
+    expect(moves(t).map((text) => text.split('Clears')[0])).toContain('Work on a ProjectTell your GM what you work on');
+    t.show({ state: { marks: {}, rest: { rest: 'long', moves: ['prepare', 'project'] } } });
+    expect(t.root.querySelector('.connect-rest [role="status"]')?.textContent).toBe('Asked your GM for a long rest: Prepare, Work on a Project.');
+    button(t, 'Take back').click();
+    expect(t.actions.rest.cancel).toHaveBeenCalled();
+    t.show({ state: { marks: {}, rest: { rest: 'long', moves: ['prepare', 'project'], granted: true } } });
+    expect(button(t, 'End the rest')).toBeDefined();
+  });
+
+  it('is not offered on a card only looked at, nor by a GM\u2019s Connect without rests', () => {
+    expect(setup(card, false, RESTS).root.querySelector('.connect-rest')).toBeNull();
+    expect(setup(card).root.querySelector('.connect-rest')).toBeNull();
+  });
+
+  it('takes a move once, twice and not at all, and a third in place of the first', () => {
+    expect(pickMove(['wounds'], 'wounds')).toEqual(['wounds', 'wounds']);
+    expect(pickMove(['wounds', 'wounds'], 'wounds')).toEqual([]);
+    expect(pickMove(['wounds', 'stress'], 'armor')).toEqual(['stress', 'armor']);
+    expect(pickMove(['wounds', 'stress'], 'stress')).toEqual(['wounds']);
   });
 });

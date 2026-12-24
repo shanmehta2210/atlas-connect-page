@@ -13,6 +13,7 @@
  * For their sheets (`SheetPlays`) it also makes rolls no formula says, and rolls dice of a player's last roll again
  * (`handRolls.ts`), published into the same log.
  */
+import { inLook, type DiceLook } from '../diceLook';
 import type { DiceRollRequest, DiceRollResult, Disposer } from '@atlas-vtt/api-types';
 import type { StockFear } from '../../../connect/stockFear';
 import type { SessionHandler, SessionPlayer } from '../GmSession';
@@ -37,7 +38,10 @@ export interface SheetRollExtras {
 }
 
 /** A player's roll as `DiceHostOptions.roll` gets it: Atlas's request and what a roll from a sheet adds. */
-export type PlayerRollRequest = DiceRollRequest & SheetRollExtras;
+export type PlayerRollRequest = DiceRollRequest & SheetRollExtras & {
+  /** The colours the player gave their dice. */
+  look?: DiceLook;
+};
 
 /** What a player's roll is besides, which Atlas's dice are not told: a reaction roll brings nobody Hope or Fear; what of their sheet it was for. */
 export interface PlayerRollExtras extends SheetRollExtras {
@@ -81,7 +85,7 @@ const MAX_API_ROLLED_BY = 40;
  * side as a d20 kept high or low, the dice of a d20 system's stat block (a bare bonus is added to `2d20kh1`).
  */
 export function foldedRequest(request: PlayerRollRequest): DiceRollRequest {
-  const { abilityName, advantage, plain: _plain, ...base } = request;
+  const { abilityName, advantage, plain: _plain, look: _look, ...base } = request;
   const rolledBy = base.rolledBy && abilityName ? `${base.rolledBy}: ${abilityName}`.slice(0, MAX_API_ROLLED_BY) : base.rolledBy;
   let { formula } = base;
   if (advantage) {
@@ -194,6 +198,9 @@ const numberOf = (rolls: readonly HandDie[], name: string): number | undefined =
 
 export class DiceHost implements SessionHandler, PlayerRolls {
   private readonly limit = new RateLimit(DICE_LIMITS.rollsPerSecond);
+  private readonly lookLimit = new RateLimit(4);
+  /** The colours players gave their dice. */
+  private readonly looks = new Map<string, DiceLook>();
   /** The latest rolls, newest first. */
   private readonly history: LoggedRoll[] = [];
   /** The player whose roll Atlas is rolling now: the feed hears it before `roll` returns, so before its id is known. */
@@ -241,6 +248,10 @@ export class DiceHost implements SessionHandler, PlayerRolls {
       this.takeThrown(player, message);
       return;
     }
+    if (message.type === 'dice-look') {
+      if (this.lookLimit.allow(player.playerId, Date.now())) this.looks.set(player.playerId, message.look);
+      return;
+    }
     if (message.type !== 'dice-roll') return;
     const formula = playerRollFormula(message.dice, message.modifier);
     if (formula === null) {
@@ -260,7 +271,8 @@ export class DiceHost implements SessionHandler, PlayerRolls {
     if (!this.limit.allow(player.playerId, Date.now())) return null;
     const { reaction: _reaction, from: _from, ...asked } = extras;
     // The map of the player's own scene: what they see, live or parked; none while they have no scene.
-    return this.making(player, { extras, dice, before: null }, (label) => this.options.roll({ formula, mapPath: this.mapOf(player), rolledBy: label, ...asked }).total);
+    const look = this.looks.get(player.playerId);
+    return this.making(player, { extras, dice, before: null }, (label) => this.options.roll({ formula, mapPath: this.mapOf(player), rolledBy: label, ...asked, ...(look ? { look } : {}) }).total);
   }
 
   rollDice(player: SessionPlayer, dice: RolledDice, extras: PlayerRollExtras): { shown: Array<{ value: number; max: number }> } | null {
@@ -374,6 +386,8 @@ export class DiceHost implements SessionHandler, PlayerRolls {
   playersChanged(players: readonly SessionPlayer[]): void {
     const known = new Set(players.map((player) => player.playerId));
     this.limit.retain(known);
+    this.lookLimit.retain(known);
+    for (const playerId of [...this.looks.keys()]) if (!known.has(playerId)) this.looks.delete(playerId);
     for (const playerId of this.own.keys()) if (!known.has(playerId)) this.own.delete(playerId);
   }
 
@@ -383,10 +397,12 @@ export class DiceHost implements SessionHandler, PlayerRolls {
     // A roll from a player's sheet reads "Anna: Dagger" in the players' log, as Atlas's toast names its ability.
     const ability = result.rolledBy ? result.source?.abilityName?.trim() : undefined;
     const roller = result.rolledBy ? playerName(result.rolledBy) : GM_ROLLER_NAME;
-    const base = diceLogEntry(result, ability ? `${roller}: ${ability}` : roller);
-    if (!base) return;
+    const logged = diceLogEntry(result, ability ? `${roller}: ${ability}` : roller);
+    if (!logged) return;
     const { rolling } = this;
     const rolledBy = rolling && isOf(result, rolling) ? rolling.playerId : null;
+    // A set that is not Connect's own, or dice rolled again, may come in other colours than the player's.
+    const base = rolledBy === null ? logged : { ...logged, dice: inLook(logged.dice, this.looks.get(rolledBy)) };
     const { projection } = this.options;
     // D7: a player's roll names the roller's scene while more than one is in use; a GM roll never does.
     const scene = rolledBy !== null && projection.scenesInUse() > 1 ? cleanSceneLabel(projection.slotOf(rolledBy)?.name) : undefined;

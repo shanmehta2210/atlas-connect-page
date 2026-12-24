@@ -2,7 +2,8 @@ import { App, Modal, Notice, setIcon } from 'obsidian';
 import { ATLAS_NATIVE_MODAL_CLASSES } from '../../ui/nativeModal';
 import { OnlineSessionService } from '../OnlineSessionService';
 import { onlineSessionStore, type OnlineSessionState } from '../onlineSessionStore';
-import { knownAsNote, otherClientWarning } from './onlineCopy';
+import { CHECK_SESSION_LABEL, knownAsNote, otherClientWarning } from './onlineCopy';
+import { sessionCheck } from './sessionCheckSlot';
 
 const STATUS_TEXT: Record<OnlineSessionState['status'], string> = {
   idle: 'Not hosting. Start a session to get a link your players can open in a browser.',
@@ -66,6 +67,8 @@ export class OnlineSessionModal extends Modal {
     }
 
     const footer = el.createDiv({ cls: 'atlas-connect-session-modal__footer' });
+    const check = sessionCheck.open;
+    if (check) footer.createEl('button', { text: CHECK_SESSION_LABEL }).addEventListener('click', () => check());
     if (state.status === 'hosting') {
       footer.createEl('button', { cls: 'mod-warning', text: 'Stop session' }).addEventListener('click', () => this.service.stop());
     } else {

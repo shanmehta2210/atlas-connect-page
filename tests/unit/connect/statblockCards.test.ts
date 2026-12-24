@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { cardKey, cardKeyParts, scopeSelector, StatblockCards } from '../../../src/connect/statblockCards';
+import { MarkdownRenderer, type App, type Component } from 'obsidian';
+import { captureCard, cardKey, cardKeyParts, scopeSelector, StatblockCards } from '../../../src/connect/statblockCards';
 import type { SheetCard } from '../../../packages/atlas-host/src/sheets/sheetCards';
 
 const card = (name: string): SheetCard => ({ html: name, css: '', variables: {}, rolls: [] });
@@ -65,5 +66,28 @@ describe("drawing Atlas's cards for players", () => {
     cards.get(cardKey('AB.md', null));
     await vi.waitFor(() => expect(draw).toHaveBeenCalledTimes(5));
     expect(draw.mock.calls.slice(3).map(([key]) => cardKeyParts(key).notePath)).toEqual(['A.md', 'A.md']);
+  });
+});
+
+describe('drawing a card', () => {
+  it("leaves Atlas's edit bar out of it, and gives it back before Atlas takes its drawing apart", async () => {
+    const gone = vi.fn();
+    const render = vi.spyOn(MarkdownRenderer, 'render').mockImplementation((_app: App, _markdown: string, element: HTMLElement, _path: string, component: Component) => {
+      element.innerHTML = '<div class="atlas-statblock-fence"><div class="atlas-statblock"><h1>Anna</h1></div><div class="atlas-statblock-fence__bar">Edit statblock</div></div>';
+      const fence = element.firstElementChild!;
+      const [card, bar] = Array.from(fence.children) as [Element, Element];
+      component.register(() => {
+        fence.removeChild(bar);
+        fence.removeChild(card);
+        gone();
+      });
+      return Promise.resolve();
+    });
+    const app = { metadataCache: { getCache: () => null }, vault: { getAbstractFileByPath: () => null } } as unknown as App;
+    const card = await captureCard(app, 'Anna.md', null);
+    render.mockRestore();
+    expect(card?.html).toContain('Anna');
+    expect(card?.html).not.toContain('Edit statblock');
+    expect(gone).toHaveBeenCalledOnce();
   });
 });
