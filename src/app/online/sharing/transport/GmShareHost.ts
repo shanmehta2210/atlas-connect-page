@@ -43,6 +43,8 @@ export class GmShareHost implements SessionHandler {
   readonly node: ShareNode;
   private readonly relay: ShareRelay;
   private readonly limit = new RateLimit(SHARE_LIMITS.requestsPerSecond);
+  /** A map's images come one after another: far more than any map asks for. */
+  private readonly imageLimit = new RateLimit(50);
   /** When each device was last admitted, for "the most recent". */
   private readonly admitted = new Map<string, number>();
   private admissions = 0;
@@ -99,7 +101,8 @@ export class GmShareHost implements SessionHandler {
     if (decoded.kind !== 'message') return;
     // Who sent it is the GM's to say: a player's own `from` is replaced.
     const message: ShareMessage = { ...decoded.message, from: person };
-    if (limited(message) && !this.limit.allow(person, Date.now())) {
+    const held = limited(message) ? this.limit : message.type === 'share-pull' ? this.imageLimit : null;
+    if (held && !held.allow(person, Date.now())) {
       this.turnDown(person, message);
       return;
     }

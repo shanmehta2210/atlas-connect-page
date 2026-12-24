@@ -202,12 +202,19 @@ export class DiceHost implements SessionHandler, PlayerRolls {
   private readonly own = new Map<string, { check?: OwnRoll; damage?: OwnRoll }>();
   private readonly stops: Array<() => void> = [];
   private sheets: SheetRollLabels | null = null;
+  /** Whether players are offered a board to throw dice on. */
+  private board: () => boolean = () => false;
 
   constructor(private readonly options: DiceHostOptions) {}
 
   /** The sheets players' physical sheet rolls are named from; without them such a roll is ignored. */
   useSheets(sheets: SheetRollLabels | null): void {
     this.sheets = sheets;
+  }
+
+  /** Where players throw dice themselves; without it no result a player states is taken. */
+  useBoard(offered: () => boolean): void {
+    this.board = offered;
   }
 
   start(): void {
@@ -343,7 +350,7 @@ export class DiceHost implements SessionHandler, PlayerRolls {
    */
   private takeThrown(player: SessionPlayer, message: PhysicalRoll): void {
     const { rules } = this.options;
-    if (!rules || !this.limit.allow(player.playerId, Date.now())) return;
+    if (!rules || !this.board() || !this.limit.allow(player.playerId, Date.now())) return;
     const { sheet } = message;
     const extras: PlayerRollExtras = {
       ...(sheet?.roll.reaction ? { reaction: true } : {}), ...(sheet ? { from: { tokenId: sheet.tokenId, ...(sheet.roll.reaction ? { reaction: true } : {}) } } : {}),

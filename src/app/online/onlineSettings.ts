@@ -52,7 +52,7 @@ export const DEFAULT_STUN = 'stun:stun.l.google.com:19302';
 export const DEFAULT_ONLINE_SETTINGS: OnlineSettings = {
   signaling: { mode: 'cloud', host: '', port: 443, path: '/', key: 'peerjs', secure: true },
   turnServers: [],
-  playerPageUrl: 'https://evoljoaobento.github.io/atlas-vtt-connect/',
+  playerPageUrl: 'https://shanmehta2210.github.io/atlas-connect-page/',
   logEvents: false,
   playerName: '',
   rememberPlayerName: true,
@@ -70,14 +70,27 @@ export function peerServerOptions(settings: OnlineSettings): PeerServerOptions {
   return { host, port, path, key, secure, iceServers };
 }
 
-/** One relay per line: `turn:host:port username credential`. */
+/** The most relays a join link carries: a page refuses one with more. */
+export const MAX_RELAYS = 8;
+
+/** The relays in an "ICE servers" array as a relay's own page shows it, in JSON or as a script has it. */
+function relaysInArray(text: string): TurnServer[] {
+  return (text.match(/\{[^{}]*\}/g) ?? []).flatMap((entry) => {
+    const named = (key: string): string => new RegExp(`\\b${key}["']?\\s*:\\s*["']([^"']*)["']`).exec(entry)?.[1] ?? '';
+    const urls = /\burls?["']?\s*:\s*(\[[^\]]*\]|["'][^"']*["'])/.exec(entry)?.[1] ?? '';
+    return [...urls.matchAll(/["']([^"']*)["']/g)].map(([, url = '']) => ({ urls: url.trim(), username: named('username'), credential: named('credential') }));
+  });
+}
+
+/** One relay per line, `turn:host:port username credential`, or the array a relay's own page gives to copy. */
 export function parseTurnServers(text: string): TurnServer[] {
-  return text.split('\n')
+  const found = /\burls?["']?\s*:/.test(text) ? relaysInArray(text) : text.split('\n')
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith('#'))
     .map((line) => line.split(/\s+/))
-    .filter(([urls]) => /^turns?:/i.test(urls ?? ''))
     .map(([urls = '', username = '', credential = '']) => ({ urls, username, credential }));
+  const relays = new Map(found.filter(({ urls }) => /^turns?:/i.test(urls)).map((relay) => [formatTurnServers([relay]), relay] as const));
+  return [...relays.values()].slice(0, MAX_RELAYS);
 }
 
 export function formatTurnServers(servers: TurnServer[]): string {

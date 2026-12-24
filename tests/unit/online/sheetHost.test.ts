@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { SessionHandler, SessionPlayer } from '../../../src/app/online/GmSession';
 import { TokenControl } from '../../../src/app/online/control/TokenControl';
 import type { ControlMessage } from '../../../src/app/online/protocol';
+import type { GearChange, GearDone } from '../../../src/connect/heroGear';
 import { SheetHost } from '../../../src/app/online/tools/SheetHost';
 import type { CardPlay } from '../../../packages/atlas-host/src/sheets/cardPlay';
 import type { SheetCard } from '../../../packages/atlas-host/src/sheets/sheetCards';
@@ -10,7 +11,7 @@ const ANA: SessionPlayer = { playerId: 'p1', name: 'Ana', status: 'admitted' };
 const BEN: SessionPlayer = { playerId: 'p2', name: 'Ben', status: 'admitted' };
 const HP = { key: 'hp', name: 'HP', field: 'hp', direction: 'drains' as const, color: '#22c55e', visibleToPlayers: false };
 
-function world(readCard?: (token: { name?: unknown }) => SheetCard | null | undefined, actionText = '+5 to hit. Hit: 1d8 + 3.', keeps = false) {
+function world(readCard?: (token: { name?: unknown }) => SheetCard | null | undefined, actionText = '+5 to hit. Hit: 1d8 + 3.', keeps = false, changeGear?: (token: { name?: unknown }, change: GearChange) => Promise<GearDone | null>) {
   const sent: Array<[string, ControlMessage]> = [];
   let handler: SessionHandler | null = null;
   const tokens: Record<string, unknown> = {
@@ -47,6 +48,7 @@ function world(readCard?: (token: { name?: unknown }) => SheetCard | null | unde
     ...(readCard ? { readCard } : {}),
     ...(keeps ? { values: { holds: () => true, write: (_view: string, _map: string, tokenId: string, values: Record<string, { current: number; max: number }>) => { set(tokenId, values); return true; } } } : {}),
     rollFor,
+    ...(changeGear ? { changeGear: changeGear as never } : {}),
   });
   host.start();
   const sheetsFor = (playerId: string) => sent.filter(([to, message]) => to === playerId && message.type === 'token-sheets')
@@ -191,7 +193,10 @@ describe('players\' own sheets', () => {
       w.play({ kind: 'mark', values: { hope: 0 } }, 1, BEN);
       expect(w.news()).toEqual([expect.objectContaining({ to: 'p2', type: 'sheet-refused', refusal: { reason: 'no' } })]);
       for (let seq = 3; seq < 40; seq += 1) w.play({ kind: 'mark', values: { hope: seq % 6 } }, seq);
-      expect(w.news().filter((message) => message.type === 'sheet-refused').at(-1)).toMatchObject({ refusal: { reason: 'busy' }, seq: 39 });
+      expect(w.news().filter((message) => message.type === 'sheet-refused').at(-1)).toMatchObject({ refusal: { reason: 'busy' } });
+      // Told a few times, not once for each: a page that floods the GM's window gets nothing worked out.
+      for (let seq = 40; seq < 400; seq += 1) w.play({ kind: 'mark', values: { hope: seq % 6 } }, seq);
+      expect(w.news().length).toBeLessThan(6);
     });
 
     it("tells the player of the GM's own changes, as values alone once their page takes them", async () => {
@@ -245,5 +250,71 @@ describe('players\' own sheets', () => {
     const entries = w.sheetsFor('p1').at(-1);
     expect(entries?.some((entry) => entry.card)).toBe(false);
     expect(entries?.map((entry) => entry.sheet?.name)).toEqual(['Anna', 'Ogre']);
+  });
+});
+
+describe('a change of a hero\u2019s gear', () => {
+  const geared: SheetCard = {
+    ...HERO, play: {
+      ...PLAY, gear: [
+        { id: 'in-hook', name: 'Boat Hook', kind: 'weapon' },
+        { id: 'in-tonic', name: 'Brine Tonic', kind: 'item', ways: [[{ id: 'tonic', name: 'Brine Tonic', cost: [], gain: [{ of: 'hope', amount: 0, dice: '1d4' }] }]] },
+      ],
+    },
+  };
+  const DONE = { thing: { item: { id: 'in-tonic', name: 'Brine Tonic', kind: 'item' as const }, field: 'inventory', row: 0, cells: ['Brine Tonic'] }, left: 0 };
+  const gearWorld = async (change: (token: { name?: unknown }, change: GearChange) => Promise<GearDone | null>) => {
+    const w = world(() => geared, undefined, true, change);
+    w.control.set('hero', 'p1', true);
+    await w.project();
+    const ask = (play: object, seq = 1, tokenId = 'hero'): void => { w.handler().onMessage?.(ANA, { type: 'sheet-play', tokenId, seq, play } as never); };
+    const refusals = () => w.sent.filter(([, message]) => message.type === 'sheet-refused').map(([, message]) => (message as Extract<ControlMessage, { type: 'sheet-refused' }>).refusal);
+    return { ...w, ask, refusals };
+  };
+  const settled = async (): Promise<void> => { for (let n = 0; n < 10; n += 1) await Promise.resolve(); };
+
+  it('goes to the note with no words of the player\u2019s, one at a time', async () => {
+    let finish: (done: GearDone | null) => void = () => undefined;
+    const change = vi.fn((_token: { name?: unknown }, _change: GearChange) => new Promise<GearDone | null>((resolve) => { finish = resolve; }));
+    const w = await gearWorld(change);
+    w.ask({ kind: 'gear', do: 'wear', item: 'in-hook', away: ['on-spear'] });
+    w.ask({ kind: 'gear', do: 'wear', item: 'in-hook' }, 2);
+    await settled();
+    expect(change.mock.calls.map(([token, asked]) => [token.name, asked])).toEqual([['Anna', { do: 'wear', item: 'in-hook', away: ['on-spear'] }]]);
+    expect(w.refusals()).toEqual([{ reason: 'busy' }]);
+    finish(DONE);
+    await settled();
+    w.ask({ kind: 'gear', do: 'wear', item: 'in-hook' }, 3);
+    await settled();
+    expect(change).toHaveBeenCalledTimes(2);
+  });
+
+  it('puts a thing back whose die could not be rolled', async () => {
+    const change = vi.fn((_token: { name?: unknown }, _change: GearChange) => Promise.resolve<GearDone | null>(DONE));
+    const w = await gearWorld(change);
+    w.rollFor.mockReturnValue(null);
+    w.ask({ kind: 'gear', do: 'spend', item: 'in-tonic' });
+    await settled();
+    expect(change.mock.calls.map(([, asked]) => asked)).toEqual([{ do: 'spend', item: 'in-tonic' }, { do: 'give', cells: ['Brine Tonic'] }]);
+    expect(w.refusals()).toEqual([{ reason: 'busy' }]);
+  });
+
+  it('is refused for another\u2019s token, for a thing that is not there, and where the note did not change', async () => {
+    const change = vi.fn((_token: { name?: unknown }, _change: GearChange) => Promise.resolve<GearDone | null>(null));
+    const w = await gearWorld(change);
+    w.ask({ kind: 'gear', do: 'wear', item: 'in-hook' }, 1, 'ogre');
+    w.ask({ kind: 'gear', do: 'wear', item: 'crown' }, 2);
+    await settled();
+    expect(change).not.toHaveBeenCalled();
+    w.ask({ kind: 'gear', do: 'wear', item: 'in-hook' }, 3);
+    await settled();
+    expect(w.refusals().at(-1)).toEqual({ reason: 'no' });
+    change.mockRejectedValueOnce(new Error('disk'));
+    vi.spyOn(console, 'warn').mockImplementationOnce(() => undefined);
+    w.ask({ kind: 'gear', do: 'wear', item: 'in-hook' }, 4);
+    await settled();
+    w.ask({ kind: 'gear', do: 'wear', item: 'in-hook' }, 5);
+    await settled();
+    expect(change).toHaveBeenCalledTimes(3);
   });
 });

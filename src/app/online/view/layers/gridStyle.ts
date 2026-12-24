@@ -32,9 +32,17 @@ export function lineDrawing(lineType: PlayerGrid['lineType'], width: number, arm
   return { width: wide, arm: longer, ink: (width * arm) / (wide * longer) };
 }
 
+/** Beyond this many crossings in view a line style costs more than anyone sees of it: the lines are drawn as they are. */
+const MOST_CROSSINGS = 100_000;
+
+function tooFine({ segments, hexes }: GridLines): boolean {
+  const upright = segments.filter(([a, b]) => a.x === b.x).length;
+  return upright * (segments.length - upright) > MOST_CROSSINGS || hexes.length > MOST_CROSSINGS;
+}
+
 /** The lines in the grid's style; `thickness` and `arm` size the dotted markers. */
 export function styleGrid(lines: GridLines, grid: PlayerGrid, thickness: number, arm: number): StyledGrid {
-  if (grid.lineType === 'solid') return { strokes: lines.segments.map(([a, b]) => [a, b]), outlines: lines.hexes, markers: [] };
+  if (grid.lineType === 'solid' || tooFine(lines)) return { strokes: lines.segments.map(([a, b]) => [a, b]), outlines: lines.hexes, markers: [] };
   if (grid.lineType === 'dotted' && lines.hexes.length === 0) return { strokes: [], outlines: [], markers: crossings(lines, thickness, arm) };
   const edges = lines.hexes.length > 0 ? hexEdges(lines.hexes) : squareEdges(lines, grid.size);
   if (grid.lineType === 'dashed') return { strokes: edges.flatMap(([a, b]) => dashes(a, b)), outlines: [], markers: [] };

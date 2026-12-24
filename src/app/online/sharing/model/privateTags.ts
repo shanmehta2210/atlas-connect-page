@@ -35,7 +35,8 @@ export interface NoteMarkup {
 }
 
 export const END_TAG = '%%[!end]%%';
-const TOKEN = /%%[ \t]*(\[[ \t]*![^\]\n]*\])[ \t]*%%/g;
+/** Never past the start of another tag: a text of nothing but starts is read through once, not once for each. */
+const TOKEN = /%%[ \t]{0,200}(\[[ \t]{0,200}!(?:[^\]\n%]|%(?!%\[[ \t]*!))*\])[ \t]{0,200}%%/g;
 const TAG = /^\[!\s*(private|public|only|except|end)\s*(?:\|([^\]]*))?\]$/i;
 /** Text that reads as an attempt at a tag: it starts like one, or names a keyword after `[!`. */
 const TAG_START = /^\[\s*!/;
@@ -82,7 +83,7 @@ export function scanMarkup(text: string, blocks: BlockContext): NoteMarkup {
   let gapStart = 0;
   for (const [index, gapEnd] of [...tags.map((tag) => tag.start), text.length].entries()) {
     const found = scanGap(gapStart, gapEnd);
-    comments.push(...found);
+    for (const comment of found) comments.push(comment);
     if (found.some((comment) => !comment.closed)) break;
     gapStart = tags[index]?.end ?? gapEnd;
   }

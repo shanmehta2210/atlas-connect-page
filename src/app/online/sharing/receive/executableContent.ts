@@ -18,19 +18,24 @@ export const CODE_KIND_LABELS: Readonly<Record<CodeKind, string>> = {
   'code-block': 'code blocks other plugins run (such as Dataview, Datacore or JS Engine)',
   'dataview-inline': 'inline Dataview JS (`$=`, anywhere in the note)',
   templater: 'Templater commands',
-  html: 'embedded HTML (script, iframe, object or embed)',
+  html: 'embedded HTML (script, iframe, object, embed or a code element)',
   remote: 'HTML that loads from the internet (style, img, link, audio, video or source), which can reveal your IP address',
 };
 const KIND_ORDER = Object.keys(CODE_KIND_LABELS) as CodeKind[];
 
-/** A fence language a plugin runs, or may: over-flagging plain `js` is accepted. */
-const RUN_LANGUAGE = /js|ts|jsx|tsx|dataview|datacore|engine|templater/i;
-/** A fence opener anywhere: after quote markers, list markers and any indent; group 2 is its language. */
-const OPENER = /^((?:[ \t>]|[-*+][ \t]|\d{1,9}[.)][ \t])*(?:`{3,}|~{3,})[ \t]*)([^\s`{]+)/;
+/** The languages of code blocks that nothing runs: shown as text, or drawn by Obsidian itself. Any other may be a plugin's. */
+const SHOWN_LANGUAGES: ReadonlySet<string> = new Set([
+  'text', 'txt', 'plain', 'plaintext', 'md', 'markdown', 'html', 'xml', 'svg', 'css', 'scss', 'json', 'yaml', 'yml', 'toml', 'ini', 'csv', 'diff',
+  'python', 'py', 'bash', 'sh', 'shell', 'zsh', 'powershell', 'c', 'cpp', 'csharp', 'cs', 'java', 'kotlin', 'swift', 'go', 'rust', 'rs', 'ruby', 'php',
+  'perl', 'erb', 'haskell', 'scala', 'dart', 'sql', 'lua', 'r', 'latex', 'tex', 'math', 'mermaid', 'query',
+]);
+/** A fence with a language, wherever it stands in its line (a footnote or a callout may open one too), by its last three marks; group 2 is the language. */
+const OPENER = /((?:`{3}|~{3})[^\S\r\n]*)([^\s`~]+)/g;
 const TEMPLATER = /<%/g;
-const HTML_TAG = /<(\/?)(script|iframe|object|embed|webview|frameset|frame)(?=[\s/>]|$)/gi;
-/** `<style>` can `@import` or `url()` anything; the other tags only when they name a URL off this device. */
-const REMOTE_TAG = /<(style)(?=[\s/>]|$)|<(img|link|audio|video|source)(?=[\s/>])[^>]*?(?:https?:)?\/\//gi;
+/** `code` and `pre` as HTML too: plugins read a code element whoever wrote it, and a tag inside splits what they look for. */
+const HTML_TAG = /<(\/?)(script|iframe|object|embed|webview|frameset|frame|code|pre)(?=[\s/>]|$)/gi;
+/** `<style>` can `@import` or `url()` anything; the other tags only when they name a URL off this device, or are too long to tell. */
+const REMOTE_TAG = /<(style)(?=[\s/>]|$)|<(img|link|audio|video|source)(?=[\s/>])(?:[^>]{0,500}?(?:https?:)?\/\/|[^>]{500})/gi;
 /**
  * Dataview's inline JS prefix, `$=`, anywhere: Dataview reads it at the start of any rendered code element (an inline
  * span, a whole code block in any language, a raw-HTML `<code>`, where entities are decoded first), so its place in
@@ -51,16 +56,15 @@ function test(pattern: RegExp, text: string): boolean {
   return found;
 }
 
-/** Whether a line opens a fence whose language a plugin runs (`RUN_LANGUAGE`). */
-function runsCode(line: string): boolean {
-  const language = OPENER.exec(line)?.[2];
-  return language !== undefined && RUN_LANGUAGE.test(language);
-}
+const shown = (language: string): boolean => SHOWN_LANGUAGES.has(language.toLowerCase());
+
+/** Whether the text opens a fence in a language that is not only shown (`SHOWN_LANGUAGES`). */
+const runsCode = (text: string): boolean => [...text.matchAll(OPENER)].some((match) => !shown(match[2]!));
 
 /** The kinds of known code in `text`, in `CODE_KIND_LABELS` order; empty for a note with none. */
 export function findExecutable(text: string): CodeKind[] {
   const found = new Set<CodeKind>();
-  if (text.split('\n').some(runsCode)) found.add('code-block');
+  if (runsCode(text)) found.add('code-block');
   if (test(INLINE_JS, text)) found.add('dataview-inline');
   if (test(TEMPLATER, text)) found.add('templater');
   if (test(HTML_TAG, text)) found.add('html');
@@ -153,7 +157,7 @@ function regionsOf(text: string): Region[] {
 function inert(region: Region): string {
   const lt = region.code ? `<${BREAK}` : '&lt;';
   return region.text
-    .split(/(?<=\n)/).map((line) => (runsCode(line) ? line.replace(OPENER, '$1text') : line)).join('')
+    .replace(OPENER, (whole, fence: string, language: string) => (shown(language) ? whole : `${fence}text`))
     .replace(TEMPLATER, region.code ? `<${BREAK}%` : '<\\%')
     .replace(HTML_TAG, (_tag, slash: string, name: string) => `${lt}${slash}${name}`)
     .replace(REMOTE_TAG, (tag: string) => `${lt}${tag.slice(1)}`)
@@ -162,7 +166,7 @@ function inert(region: Region): string {
 
 /**
  * `text` with every known kind made inert and everything else byte for byte, line endings included: a fence
- * language a plugin runs becomes `text`, Templater's `<%` becomes `<\%` (in code `<`, a zero-width space, `%`), a
+ * language that is not only shown becomes `text`, Templater's `<%` becomes `<\%` (in code `<`, a zero-width space, `%`), a
  * listed tag's `<` becomes `&lt;` (in code `<` and a zero-width space), and `$=` after a backtick becomes `$`,
  * a zero-width space, `=`.
  */

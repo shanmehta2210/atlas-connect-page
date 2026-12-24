@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CatalogueItem } from '../../../../src/app/online/sharing/model/SenderCatalogue';
+import { scanMarkup } from '../../../../src/app/online/sharing/model/privateTags';
 import { codeKindsText, findExecutable, withoutCode, type CodeKind } from '../../../../src/app/online/sharing/receive/executableContent';
 import { keepBothPolicy, type NoteUpdatePolicy, type UpdateContext } from '../../../../src/app/online/sharing/receive/notePull';
 import { PulledItems } from '../../../../src/app/online/sharing/receive/PulledItems';
@@ -88,14 +89,51 @@ describe('inline Dataview JS anywhere (re-review 2, R3)', () => {
       '<div><code>&#36=dv.el("p", 1)</code></div>', '<code>&#x24= dv.x</code>', '<code>$&#61 dv.x</code>', '<code>&#36&#61 dv.x</code>',
     ];
     for (const probe of probes) {
-      expect(findExecutable(probe), probe).toEqual(['dataview-inline']);
+      // A code element written as HTML is told of by itself, whatever it holds.
+      expect(findExecutable(probe), probe).toEqual(probe.includes('<code>') ? ['dataview-inline', 'html'] : ['dataview-inline']);
       const once = withoutCode(probe);
       expect(findExecutable(once), once).toEqual([]);
       expect(withoutCode(once)).toBe(once);
     }
-    expect(withoutCode('<code>&#36;= dv.x</code>')).toBe('<code>&amp;#36;= dv.x</code>');
+    expect(withoutCode('<code>&#36;= dv.x</code>')).toBe('&lt;code>&amp;#36;= dv.x&lt;/code>');
     expect(withoutCode('```text\n$= dv.x\n```')).toBe(`\`\`\`text\n$${ZW}= dv.x\n\`\`\``);
   });
+});
+
+describe('code that hides from a list of names', () => {
+  it('takes every code block for code but those in a language that is only shown', () => {
+    for (const language of ['tasks', 'dataviewjs', 'meta-bind-button', 'button', 'js', 'statblock', 'anything-new', '{dataviewjs}']) {
+      const note = `text\n\`\`\`${language}\nx\n\`\`\`\n`;
+      expect(findExecutable(note), language).toEqual(['code-block']);
+      expect(withoutCode(note)).toBe('text\n```text\nx\n```\n');
+    }
+    for (const language of ['', 'text', 'python', 'Bash', 'mermaid']) expect(findExecutable(`\`\`\`${language}\nx\n\`\`\``), language).toEqual([]);
+  });
+
+  it('finds one wherever a line may open it', () => {
+    for (const before of ['', '> ', '> [!note] ', '[^1]: ', '- ', '\u00a0', 'text ']) {
+      expect(findExecutable(`${before}\`\`\`dataviewjs\nx\n\`\`\``), before).toEqual(['code-block']);
+      expect(findExecutable(`${before}~~~~\u00a0dataviewjs\nx\n~~~~`), before).toEqual(['code-block']);
+    }
+  });
+
+  it('flags code elements written as HTML, however they spell what they hold', () => {
+    for (const html of ['<code>$<b></b>=x</code>', '<code>$<!-- -->=x</code>', '<pre><code class="language-dataviewjs">x</code></pre>', '<code class="language&#45;tasks">x</code>']) {
+      expect(findExecutable(html), html).toEqual(['html']);
+      expect(withoutCode(html)).not.toMatch(/<(?:code|pre)/);
+    }
+  });
+
+  it('reads through the longest note it may get in no time', () => {
+    const size = 2 * 1024 * 1024;
+    for (const part of ['<img ', '`', '``` ', '%%[!', '$', '<', '`a']) {
+      const note = part.repeat(size / part.length);
+      const start = performance.now();
+      findExecutable(note);
+      scanMarkup(note, 'inline-only');
+      expect(performance.now() - start, part).toBeLessThan(6000);
+    }
+  }, 60_000);
 });
 
 describe('frames and webviews (re-review 2, M-R5)', () => {

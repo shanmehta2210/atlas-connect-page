@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { windowFonts } from '../../../src/app/online/atlas/windowFonts';
 import type { SessionHandler, SessionPlayer } from '../../../src/app/online/GmSession';
 import { decodeControl, encodeControl, type ControlMessage } from '../../../src/app/online/protocol';
@@ -37,6 +37,19 @@ describe('the fonts of the GM\'s map texts', () => {
     expect(asked).toEqual(['Tale Hand', 'Far Away']);
     for (let i = 0; i < 10; i++) { now += 20_000; fonts.want(written('Tale Hand')); }
     expect(asked).toEqual(['Tale Hand', 'Far Away', 'Tale Hand', 'Tale Hand']);
+  });
+
+  it('takes only what was asked for, and no more of it than a family has', async () => {
+    const made: string[] = [];
+    vi.stubGlobal('FontFace', class { constructor(readonly family: string) { made.push(family); } load(): Promise<unknown> { return Promise.resolve(this); } });
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { add: () => undefined } });
+    const fonts = new TextFonts({ ask: () => true, changed: () => undefined });
+    await fonts.take({ family: 'system-ui', data: 'AAEC' });
+    expect(made).toEqual([]);
+    fonts.want(written('Tale Hand'));
+    for (let i = 0; i < 100; i++) await fonts.take({ family: 'Tale Hand', data: 'AAEC' });
+    expect(made.length).toBeLessThanOrEqual(12);
+    vi.unstubAllGlobals();
   });
 
   it('reads which fonts a scene needs, and asks for none every browser has', () => {

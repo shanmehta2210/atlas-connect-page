@@ -374,7 +374,8 @@ export function normalizePlayerName(name: unknown): string | null {
   if (typeof name !== 'string') return null;
   const cleaned = name
     .replace(/[^\P{Cc}\t\n\r]/gu, '') // delete non-whitespace control chars
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '') // delete zero-width and bidi controls, so "G\u200BM" is "GM"
+    .replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '') // delete what nobody sees (zero-width, bidi controls, fillers), so "G\u200BM" is "GM"
+    .replace(/[<>`]/g, '') // a name is only ever text, wherever Atlas or a plugin writes it
     .replace(/[\t\n\r]/g, ' ') // replace whitespace control chars with space
     .replace(/\s+/g, ' ') // collapse whitespace
     .trim();

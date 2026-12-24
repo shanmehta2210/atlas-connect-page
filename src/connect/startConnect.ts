@@ -72,7 +72,7 @@ async function startHosting(plugin: Plugin, api: AtlasApi, atlas: AtlasExtension
   const board = tabletopBoard(plugin.app);
   // Players see black while the curtain is down: Atlas 0.12's own (its player window bar) or Connect's command.
   const curtain = new Curtain(plugin.app);
-  const asAtlas = sessionDeps(atlas, { dice: need(api, atlas, 'dice'), lasers: need(api, atlas, 'lasers'), lighting: need(api, atlas, 'lighting'), tokens: need(api, atlas, 'tokens'), sceneTabs: api.has('scene-tabs'), statblocks: obsidianStatblocks(plugin.app), ...(options.heroes ? { heroes: options.heroes } : {}) });
+  const asAtlas = sessionDeps(atlas, { dice: need(api, atlas, 'dice'), lasers: need(api, atlas, 'lasers'), lighting: need(api, atlas, 'lighting'), tokens: need(api, atlas, 'tokens'), sceneTabs: api.has('scene-tabs'), statblocks: obsidianStatblocks(plugin.app, plugin.manifest.dir ? `${plugin.manifest.dir}/items.json` : null), ...(options.heroes ? { heroes: options.heroes } : {}) });
   const deps: Deps = {
     ...asAtlas,
     playerViewSettings: {

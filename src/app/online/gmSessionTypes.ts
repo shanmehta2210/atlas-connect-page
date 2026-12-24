@@ -9,6 +9,8 @@ export const SESSION_LIMITS = {
   maxPlayers: 12,
   maxPendingRequests: 12,
   maxInvalidMessages: 3,
+  /** A page sends a handful of messages while it waits to be let in. */
+  maxEarlyMessages: 200,
   /** How long a returning person's identity check may take before the join is denied. */
   reissueTimeoutMs: 10_000,
 } as const;
@@ -56,8 +58,6 @@ export interface GmSessionOptions {
    * the admission to give them (the device checked, the table proof signed for the new nonce), or null to deny.
    */
   reissue?(player: SessionPlayer, device: DeviceProof): Promise<Admission | null>;
-  /** A player came back from the same browser under another name, which is theirs from now on. */
-  onRenamed?(before: string, name: string): void;
   /** A request is no longer open: answered, expired, withdrawn or the session stopped. */
   onRequestClosed(playerId: string): void;
   onPlayersChanged(players: SessionPlayer[]): void;

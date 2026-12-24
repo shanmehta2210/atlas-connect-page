@@ -51,7 +51,8 @@ export default defineConfig([
   {
     // The join page's DOM code (`online-client/`) also runs inside Obsidian (the Canvas scene tab): it is linted in
     // place. It is written for a plain web page, which has no `createEl`, so only Obsidian's DOM rules are off.
-    files: ["online-client/**"],
+    // So is what cleans a card's markup, on both sides.
+    files: ["online-client/**", "packages/atlas-host/src/sheets/cardMarkup.ts"],
     rules: { "obsidianmd/prefer-create-el": "off" },
   },
   {

@@ -4,6 +4,7 @@ import {
 import { DEFAULT_ONLINE_SETTINGS, formatTurnServers, parseTurnServers, type OnlineSettings } from '../app/online/onlineSettings';
 import { NEW_TABLE_KEY_LABEL, newTableKey } from './newTableKey';
 import type { ConnectSettingsStore } from './settingsStore';
+import { checkRelay, relayAnswerText, relaysText } from './relayCheck';
 import { campaignsIn, LAST_CAMPAIGN, NO_CAMPAIGN } from './stockCampaign';
 
 function isHttpUrl(text: string): boolean {
@@ -164,13 +165,30 @@ export class ConnectSettingTab extends PluginSettingTab {
   private relayRow(): SettingRow {
     return {
       name: 'Relay (TURN) servers',
-      desc: 'For players whose network blocks direct connections. One per line: turn:host:port username password. Players receive these in the join link.',
+      desc: 'For players whose network blocks direct connections. Paste the "ICE servers" your relay\'s page shows, or write one per line: turn:host:port username password. Players receive these in the join link, so use a login made for this. Kept on this device only, not in the vault.',
       aliases: ['turn', 'relay', 'nat', 'firewall'],
       render: (setting) => {
-        setting.setClass(WRAP_CLASS).setClass(BELOW_CLASS).addTextArea((area) => area
-          .setPlaceholder(formatTurnServers([{ urls: 'turn:relay.example.org:3478', username: 'user', credential: 'password' }]))
-          .setValue(formatTurnServers(this.settings.get().turnServers))
-          .onChange((text) => this.settings.set({ turnServers: parseTurnServers(text) })));
+        setting.setClass(WRAP_CLASS).setClass(BELOW_CLASS).addTextArea((area) => {
+          area
+            .setPlaceholder(formatTurnServers([{ urls: 'turn:relay.example.org:3478', username: 'user', credential: 'password' }]))
+            .setValue(formatTurnServers(this.settings.get().turnServers))
+            .onChange((text) => this.settings.set({ turnServers: parseTurnServers(text) }));
+          // Left with what was pasted into it, the field shows what was understood of it.
+          area.inputEl.addEventListener('change', () => {
+            const { turnServers } = this.settings.get();
+            if (turnServers.length > 0) area.setValue(formatTurnServers(turnServers));
+          });
+        }).addButton((button) => button.setButtonText('Check').onClick(async () => {
+          const { turnServers } = this.settings.get();
+          if (turnServers.length === 0) {
+            new Notice('There is no relay in this field yet.');
+            return;
+          }
+          button.setDisabled(true).setButtonText('Checking…');
+          const answers = await Promise.all(turnServers.map((server) => checkRelay(server)));
+          button.setDisabled(false).setButtonText('Check');
+          new Notice([...turnServers.map((server, index) => relayAnswerText(server, answers[index]!)), '', relaysText(answers)].join('\n'), 20_000);
+        }));
       },
     };
   }

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { cardRollFormula, isSheetCard, safeCss, type SheetCard } from '../../../packages/atlas-host/src/sheets/sheetCards';
-import { renderCard, sanitizeCardHtml } from '../../../online-client/cardView.mts';
+import { renderCard } from '../../../online-client/cardView.mts';
+import { sanitizeCardHtml, sentCardHtml } from '../../../packages/atlas-host/src/sheets/cardMarkup';
 import { isSheetRollRef, isTokenSheets } from '../../../packages/atlas-host/src/sheets/sheets';
 
 const PIXEL = 'data:image/png;base64,iVBORw0KGgo=';
@@ -93,5 +94,26 @@ describe("Atlas's card for a player", () => {
     expect(cardRollFormula(CARD, 0, 'Claws')).toBe('1d6+2');
     expect(cardRollFormula(CARD, 0, 'Bite')).toBeNull();
     expect(cardRollFormula(CARD, 3, 'Claws')).toBeNull();
+  });
+});
+
+describe('a card on its way to a player', () => {
+  it("holds nothing of the vault: no link's note, no address, no mark the page does not go by", () => {
+    const sent = sentCardHtml('<div class="atlas-statblock" data-block-id="b1" data-connect-tab="t" data-path="Heroes/Secret.md">'
+      + '<a class="internal-link" data-href="Lore/The lich.md" href="Lore/The lich.md">the vicar</a>'
+      + '<video src="app://1234/home/someone/vault/x.mp4"></video><img src="app://1234/home/someone/vault/x.png"><span style="background: url(app://1234/home/someone/x.png); color: red">x</span></div>', document);
+    expect(sent).toContain('the vicar');
+    expect(sent).toContain('data-block-id="b1"');
+    expect(sent).toContain('data-connect-tab="t"');
+    expect(sent).toContain('color: red');
+    for (const word of ['lich', 'app:', 'home', 'Secret', 'data-path']) expect(sent).not.toContain(word);
+  });
+
+  it('names no address, however it is spelled', () => {
+    for (const css of ['a{background:image-set("https://x.example/a.png" 1x)}', 'a{background:u\\72l(https://x.example/a.png)}', 'a{background:url("htt\\\nps://x.example/a.png")}', 'a{background:url(https://x.example/a.png']) {
+      expect(safeCss(css)).not.toMatch(/url\(\s*["']?h|image-set\s*\(/);
+    }
+    expect(safeCss('a::before{content:"\\201C"}')).toBe('a::before{content:"\\201C"}');
+    expect(safeCss('a{background:url("data:image/webp;base64,AAAA")}')).toContain('data:image/webp;base64,AAAA');
   });
 });

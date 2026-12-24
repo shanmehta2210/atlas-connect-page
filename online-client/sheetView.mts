@@ -23,6 +23,7 @@ import { damageText, nothingText, rollOffers, withLanded, type LandedRoll, type 
 import { toolIconUrl, type ToolIconName } from '../src/app/online/page/toolIcons';
 import type { DiceLogEntry } from '../src/app/online/tools/toolMessages';
 import { CardPlayView, layTables, wireTabs, type CardNow } from './cardPlay.mts';
+import { dressCard, lookIcon, vitalsOf } from './cardLook.mts';
 import { iconElement } from './icons.mts';
 import { renderCard } from './cardView.mts';
 import { SheetBar } from './sheetBar.mts';
@@ -94,6 +95,8 @@ interface Going {
   picked: Map<string, Set<number>>;
   /** Whether the next damage is a critical hit's; null while no roll was one. */
   critical: boolean | null;
+  /** The change of the hero's gear that is on its way: the request, and the thing. */
+  changing: { seq: number; item: string; timer: number } | null;
   /** The open tab of each row of tabs. */
   tabs: Map<string, string>;
 }
@@ -119,6 +122,10 @@ export class SheetView {
   private readonly bar: SheetBar;
   private message = '';
   private messageTimer = 0;
+  /** The head of the drawer: its title, and the hero's values once they are out of sight. */
+  private readonly title: HTMLElement | null;
+  private readonly titleText: string;
+  private readonly vitals: HTMLElement;
 
   constructor(private readonly options: SheetViewOptions) {
     const { signal } = this.listeners;
@@ -129,6 +136,8 @@ export class SheetView {
     options.closeButton.addEventListener('click', () => this.close(), { signal });
     (options.doc ?? document).addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || !this.open || this.options.active?.() === false) return;
+      // The damage field closes itself, and the sheet stays.
+      if ((event.composedPath()[0] as Element | undefined)?.classList?.contains('connect-hit-field')) return;
       event.stopImmediatePropagation();
       // Escape closes the roll menu first, as any menu.
       if (this.menu) this.closeMenu(true);
@@ -142,6 +151,10 @@ export class SheetView {
       side: (side) => this.change((going) => { going.side = side; }),
       reaction: () => this.change((going) => { going.reacts = !going.reacts; }),
       clear: () => this.change((going) => { going.armed.clear(); }),
+      drop: (boon) => {
+        const entry = this.current();
+        if (entry) this.ask(entry.tokenId, { kind: 'drop', boon: boon.id });
+      },
       take: (offer, button) => this.take(offer, button),
       dismiss: (offer) => this.change((going) => { going.gone.add(offer.id); }),
       pick: (offer, at) => this.change((going) => {
@@ -152,6 +165,12 @@ export class SheetView {
       critical: () => this.change((going) => { going.critical = !going.critical; }),
     });
     options.panel.append(this.bar.element);
+    this.title = options.closeButton.parentElement?.querySelector('h2') ?? null;
+    this.titleText = this.title?.textContent ?? '';
+    this.vitals = this.el('div', 'sheet-vitals');
+    this.vitals.hidden = true;
+    this.title?.after(this.vitals);
+    options.panel.addEventListener('scroll', () => this.showHead(), { passive: true, signal });
   }
 
   /** The player's sheets now (`token-sheets`); none hides the button and closes the drawer. */
@@ -163,8 +182,16 @@ export class SheetView {
     if (entries.length === 0 && this.open) this.setOpen(false);
     // Where only values changed, the card stays as it stands: scrolled, its tab open, a finger on its way to a button.
     const same = this.controls !== null && before.length === entries.length && entries.every((entry, index) => sameCard(entry, before[index]!));
+    // The sheet with the changed gear is there; one drawn before it may come first.
+    const gearIn = (list: readonly TokenSheet[], tokenId: string): string => JSON.stringify(list.find((entry) => entry.tokenId === tokenId)?.card?.play?.gear);
+    if (!same) for (const { tokenId } of entries) if (gearIn(before, tokenId) !== gearIn(entries, tokenId)) this.changed(this.goingOf(tokenId));
     if (same) this.showValues();
     else this.render();
+  }
+
+  private changed(going: Going): void {
+    window.clearTimeout(going.changing?.timer);
+    going.changing = null;
   }
 
   /** The values of one of the sheets, alone; those of a request of this player answer it. */
@@ -178,6 +205,8 @@ export class SheetView {
 
   /** The GM did not do what the player asked: what they saw at once goes back, and they read why. */
   receiveRefusal({ tokenId, refusal, seq }: SheetRefused): void {
+    const going = this.goingOf(tokenId);
+    if (seq !== undefined && going.changing?.seq === seq) this.changed(going);
     if (seq !== undefined) this.settled(tokenId, (sent) => sent === seq);
     this.say(refusalText(refusal));
   }
@@ -227,6 +256,7 @@ export class SheetView {
 
   dispose(): void {
     this.listeners.abort();
+    this.vitals.remove();
     window.clearTimeout(this.messageTimer);
     this.bar.element.remove();
   }
@@ -240,7 +270,7 @@ export class SheetView {
   private goingOf(tokenId: string): Going {
     let going = this.going.get(tokenId);
     if (!going) {
-      going = { marks: [], waiting: new Map(), armed: new Set(), boost: false, side: null, reacts: false, landed: [], gone: new Set(), taking: new Map(), picked: new Map(), critical: null, tabs: new Map() };
+      going = { marks: [], waiting: new Map(), armed: new Set(), boost: false, side: null, reacts: false, landed: [], gone: new Set(), taking: new Map(), picked: new Map(), critical: null, changing: null, tabs: new Map() };
       this.going.set(tokenId, going);
     }
     return going;
@@ -303,6 +333,20 @@ export class SheetView {
     const seq = this.ask(entry.tokenId, { kind: 'keep', keep, value });
     if (seq === null) return;
     this.goingOf(entry.tokenId).marks.push({ seq, values: {}, kept: { [keep]: value } });
+    this.say('');
+  }
+
+  /** Asks for a change of the hero's gear; its buttons rest until the sheet with it is there. */
+  private gear(tokenId: string, item: string, play: Extract<SheetPlay, { kind: 'gear' }>): void {
+    const seq = this.ask(tokenId, play);
+    if (seq === null) return;
+    const going = this.goingOf(tokenId);
+    const over = (): void => {
+      if (going.changing?.seq !== seq) return;
+      going.changing = null;
+      this.showValues();
+    };
+    going.changing = { seq, item, timer: window.setTimeout(over, 5000) };
     this.say('');
   }
 
@@ -427,15 +471,37 @@ export class SheetView {
     const going = this.goingOf(entry.tokenId);
     // A bonus the card no longer has cannot be added.
     for (const name of going.armed) if (!play.bonuses.some((bonus) => bonus.name === name)) going.armed.delete(name);
-    const now: CardNow = { state: this.stateOf(entry), armed: going.armed, boost: going.boost, critical: going.critical === true, waiting: new Set(going.waiting.keys()) };
+    const now: CardNow = { state: this.stateOf(entry), armed: going.armed, boost: going.boost, critical: going.critical === true, waiting: new Set(going.waiting.keys()), changing: going.changing?.item ?? null };
     this.controls?.show(now);
+    this.vitals.replaceChildren(...(play.duality ? vitalsOf(play, now.state) : []).map(({ icon, of, label, text }) => {
+      const vital = this.el('span', 'sheet-vital');
+      vital.dataset.of = of;
+      vital.setAttribute('role', 'img');
+      vital.setAttribute('aria-label', label);
+      vital.append(lookIcon(this.options.body.ownerDocument, icon), text);
+      return vital;
+    }));
+    this.showHead();
     const offers = this.offersOf(entry, play);
     this.bar.show({
-      side: going.side, reaction: play.duality ? going.reacts : null, added: bonusesText(play, [...going.armed], going.boost), critical: going.critical, message: this.message,
+      side: going.side, reaction: play.duality ? going.reacts : null, added: bonusesText(play, [...going.armed], going.boost), critical: going.critical, message: this.message, boons: now.state?.boons ?? [],
       offers, picked: going.picked, damage: damageText(play, going.landed),
     });
     // With the sheet closed, its button says that a roll brought something.
     this.offering(!this.open && offers.some(({ buttons, quiet }) => buttons.length > 0 && !quiet));
+  }
+
+  /** Scrolled past the hero's tracks, the drawer's head says whose sheet it is and what they have left. */
+  private showHead(): void {
+    const { title } = this;
+    if (!title) return;
+    const tracks = this.open ? this.options.body.querySelector('.sheet-card')?.shadowRoot?.querySelector('.connect-tracks') : null;
+    const head = title.parentElement!;
+    const past = tracks !== null && tracks !== undefined && this.vitals.childElementCount > 0 && tracks.getBoundingClientRect().bottom < head.getBoundingClientRect().bottom;
+    if (past === !this.vitals.hidden) return;
+    this.vitals.hidden = !past;
+    head.classList.toggle('is-past', past);
+    title.textContent = past ? this.current()?.name ?? this.titleText : this.titleText;
   }
 
   /** Marks the button of the closed sheet: the player's roll brought something to take there. */
@@ -565,8 +631,14 @@ export class SheetView {
     const now = (): TokenSheet => this.entries.find((candidate) => candidate.tokenId === entry.tokenId) ?? entry;
     this.controls = new CardPlayView(root, play, this.options.onPlay ? {
       mark: (track, value) => { this.mark(now(), { [track.key]: value }); },
+      marks: (values, says) => {
+        if (this.mark(now(), values) !== null && says) this.say(says);
+      },
       use: (use, amount) => this.use(now(), play, use, amount),
       keep: ({ id }, value) => this.keep(now(), id, value),
+      wear: (item, away, danger) => this.gear(entry.tokenId, item.id, { kind: 'gear', do: 'wear', item: item.id, ...(away.length > 0 ? { away } : {}), ...(danger ? { danger: true } : {}) }),
+      stow: (item) => this.gear(entry.tokenId, item.id, { kind: 'gear', do: 'stow', item: item.id }),
+      spend: (item, way, amount) => this.gear(entry.tokenId, item.id, { kind: 'gear', do: 'spend', item: item.id, ...(way > 0 ? { way } : {}), ...(amount > 1 ? { amount } : {}) }),
       again: (use) => {
         const seq = this.ask(entry.tokenId, { kind: 'again', use: use.id });
         if (seq !== null) this.change((going) => { going.waiting.set(use.id, seq); });
@@ -613,8 +685,9 @@ export function sheetContent(entry: TokenSheet, doc: Document, roll: RollMaker, 
       bindRoll(link, { kind: 'card', index, text: cardRoll.text }, `${cardRoll.label}: ${cardRoll.formula}`, mayHaveAdvantage(cardRoll.formula));
     });
     layTables(root);
+    dressCard(root, entry.card.play);
     if (bindCard) bindCard(root);
-    else if (entry.card.play) new CardPlayView(root, entry.card.play, null).show({ state: entry.state, armed: new Set(), boost: false, critical: false, waiting: new Set() });
+    else if (entry.card.play) new CardPlayView(root, entry.card.play, null).show({ state: entry.state, armed: new Set(), boost: false, critical: false, waiting: new Set(), changing: null });
     parts.push(card);
   } else parts.push(el('h3', 'sheet-name', entry.name ?? sheet?.name ?? 'Token'));
   if (sheet?.subtitle && !card) parts.push(el('p', 'sheet-subtitle', sheet.subtitle));

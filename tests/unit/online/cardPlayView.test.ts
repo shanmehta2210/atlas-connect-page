@@ -22,9 +22,9 @@ const boxes = (key: string): string => `<span class="atlas-sb-track-value"><span
 function setup(html: string, live = true, play: CardPlay = PLAY) {
   const root = document.createElement('div');
   root.innerHTML = html;
-  const actions = { mark: vi.fn(), use: vi.fn(), again: vi.fn(), arm: vi.fn(), boost: vi.fn(), keep: vi.fn() };
+  const actions = { mark: vi.fn(), marks: vi.fn(), use: vi.fn(), again: vi.fn(), arm: vi.fn(), boost: vi.fn(), keep: vi.fn(), wear: vi.fn(), stow: vi.fn(), spend: vi.fn() };
   const view = new CardPlayView(root, play, live ? actions : null);
-  const now: CardNow = { state: { marks: {} }, armed: new Set(), boost: false, critical: false, waiting: new Set() };
+  const now: CardNow = { state: { marks: {} }, armed: new Set(), boost: false, critical: false, waiting: new Set(), changing: null };
   const show = (over: Partial<CardNow> = {}): void => view.show({ ...now, ...over });
   show();
   const named = (label: string): HTMLButtonElement => root.querySelector<HTMLButtonElement>(`[aria-label^="${label}"]`)!;
@@ -45,10 +45,11 @@ describe('the boxes and numbers of a card', () => {
     expect(t.root.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('Hope: 2 of 6');
   });
 
-  it('stand between a minus and a plus that move them by one, and stop at both ends', () => {
+  it('stand before a minus and a plus that move them by one, and stop at both ends', () => {
     const t = setup(boxes('stress'));
     const [less, more] = [t.named('Stress: one less'), t.named('Stress: one more')];
-    expect([less.nextElementSibling, more.previousElementSibling]).toEqual([t.root.querySelector('[role="group"]'), t.root.querySelector('[role="group"]')]);
+    expect(less.nextElementSibling).toBe(more);
+    expect(less.parentElement?.previousElementSibling).toBe(t.root.querySelector('[role="group"]'));
     expect([less.disabled, more.disabled]).toEqual([true, false]);
     more.click();
     expect(t.actions.mark).toHaveBeenLastCalledWith(PLAY.tracks[1], 1);

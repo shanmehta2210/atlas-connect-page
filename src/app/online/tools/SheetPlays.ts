@@ -7,13 +7,15 @@
  * a hero keeps beside their abilities outlast it (`heroNumbers.ts`).
  */
 import {
-  dealsDamage, diceFormulaOf, fitsKeep, gained, keptNumber, keptOf, rolledDice, settleBonuses, settleUse, useText, withBonuses,
-  type CardBonus, type CardPlay, type CardState, type CardUse, type PaidDamage, type PlayRefusal, type RollFrom, type RollWith, type SheetPlay,
+  boonsFor, boonText, dealsDamage, diceFormulaOf, fitsKeep, gained, keptNumber, keptOf, mostOf, rolledDice, settle, settleBonuses, settleUse, useText, withBonuses,
+  type CardBonus, type CardBoon, type CardItem, type CardPlay, type CardState, type CardUse, type PaidDamage, type PlayRefusal, type RollFrom, type RollWith, type SheetPlay,
 } from '../../../../packages/atlas-host/src/sheets/cardPlay';
-import type { UsePeriod } from '../../../../packages/atlas-host/src/sheets/abilityText';
+import type { TraitName, UsePeriod } from '../../../../packages/atlas-host/src/sheets/abilityText';
+import type { GearDone } from '../../../connect/heroGear';
 import { heroNumbers, type HeroNumbers } from '../../../connect/heroNumbers';
 import type { StockValues } from '../../../connect/stockValues';
 import type { SessionPlayer } from '../GmSession';
+import { RateLimit } from '../rateLimit';
 import type { PlayerRollExtras, PlayerRolls } from './DiceHost';
 
 /** A token a player acts for: what its card offers, and where its values are kept. */
@@ -66,7 +68,14 @@ interface Using {
   bonuses: readonly CardBonus[];
   /** What the use makes of the tracks; a gain that is rolled is added. */
   marks: Record<string, number>;
+  /** Of a thing used up: it is not on the sheet any more, so what its dice bring is settled at once. */
+  item?: true;
 }
+
+/** What is asked of a hero's gear. */
+export type AskedGear = Extract<SheetPlay, { kind: 'gear' }>;
+/** Most bonuses for a while a hero may have. */
+const MOST_BOONS = 12;
 
 export class SheetPlays {
   /** How often each limit was used, by hero and the limit's id. */
@@ -74,9 +83,13 @@ export class SheetPlays {
   /** Short rests left as last seen, by hero, and on which token: the hero's token on another map says nothing of a rest. */
   private readonly rests = new Map<string, { on: string; left: number }>();
   /** The last rests, by hero: the short rests left before each, and what was used up then. */
-  private readonly beforeRest = new Map<string, Array<{ left: number; used: Map<string, number>; at: number }>>();
+  private readonly beforeRest = new Map<string, Array<{ left: number; used: Map<string, number>; boons: CardBoon[]; at: number }>>();
+  /** Bonuses from things used up, by hero. */
+  private readonly boons = new Map<string, CardBoon[]>();
+  private boonsMade = 0;
   /** Damage paid for ahead, by hero. */
   private readonly paid = new Map<string, Paid[]>();
+  private readonly saying = new RateLimit(3);
   private readonly numbers: HeroNumbers;
 
   constructor(private readonly options: SheetPlaysOptions) {
@@ -88,6 +101,7 @@ export class SheetPlays {
     this.rests.clear();
     this.beforeRest.clear();
     this.paid.clear();
+    this.boons.clear();
   }
 
   /** What the token keeps of its card's tracks now, and how often its limits were used. */
@@ -103,7 +117,8 @@ export class SheetPlays {
     const numbers = play.keeps?.length ? this.numbers.of(hero) : {};
     const kept = (play.keeps ?? []).flatMap((keep) => (Object.hasOwn(numbers, keep.id) && fitsKeep(keep, numbers[keep.id]!) ? [[keep.id, numbers[keep.id]!] as const] : []));
     const next = this.nextOf(hero);
-    return { marks, ...(used.length > 0 ? { used: Object.fromEntries(used) } : {}), ...(kept.length > 0 ? { kept: Object.fromEntries(kept) } : {}), ...(next ? { next } : {}) };
+    const boons = this.boons.get(hero) ?? [];
+    return { marks, ...(used.length > 0 ? { used: Object.fromEntries(used) } : {}), ...(kept.length > 0 ? { kept: Object.fromEntries(kept) } : {}), ...(next ? { next } : {}), ...(boons.length > 0 ? { boons: [...boons] } : {}) };
   }
 
   /** What the hero's next damage gets. A Fear Die's result is that of one roll, and dice paid for before an attack are for that attack. */
@@ -138,10 +153,13 @@ export class SheetPlays {
     if (last?.left === left) {
       recent.pop();
       this.used.set(hero, last.used);
+      this.boons.set(hero, last.boons);
       return;
     }
     const used = this.used.get(hero);
-    recent.push({ left: before, used: new Map(used), at: now });
+    const boons = this.boons.get(hero) ?? [];
+    recent.push({ left: before, used: new Map(used), boons, at: now });
+    this.boons.set(hero, boons.filter(({ until }) => until !== 'rest'));
     const over: ReadonlySet<UsePeriod> = new Set<UsePeriod>(left < before ? ['rest'] : left === track.max ? ['rest', 'long-rest'] : []);
     for (const { limit } of play.uses) if (limit && over.has(limit.per)) used?.delete(limit.id);
   }
@@ -159,16 +177,125 @@ export class SheetPlays {
         used.set(id, used.get(id)! - 1);
         return null;
       }
+      case 'drop': {
+        const boons = this.boons.get(token.hero) ?? [];
+        if (!boons.some(({ id }) => id === asked.boon)) return { reason: 'no' };
+        this.boons.set(token.hero, boons.filter(({ id }) => id !== asked.boon));
+        return null;
+      }
+      // The hero's note is changed first (`mayGear`, `geared`).
+      case 'gear': return { reason: 'no' };
     }
   }
 
-  /** Rolls `formula` for the player with what the sheet adds to it, paid for once it was rolled. */
-  roll(player: SessionPlayer, token: PlayedToken, formula: string, extras: PlayerRollExtras, added: RollWith): PlayRefusal | null {
+  // ── Gear ───────────────────────────────────────────────────────────────
+
+  /** Why this cannot be done with the hero's gear now; null where it can, once their note is changed. */
+  mayGear(token: PlayedToken, asked: AskedGear): PlayRefusal | null {
+    const item = token.play.gear?.find(({ id }) => id === asked.item);
+    if (!item || (asked.do === 'stow') !== (item.worn === true) || (asked.do === 'spend') !== (item.kind === 'item')) return { reason: 'no' };
+    if (!this.options.values?.holds(token.viewId, token.mapPath, token.tokenId)) return { reason: 'not-held' };
+    if (asked.do === 'wear' && asked.danger) {
+      const settled = settle(token.play, this.stateOf(token), [{ of: 'stress', amount: 1 }], []);
+      return 'refused' in settled ? settled.refused : null;
+    }
+    if (asked.do !== 'spend') return null;
+    const way = this.wayOf(item, asked);
+    if (!way) return { reason: 'no' };
+    let state = this.stateOf(token);
+    for (const use of way) {
+      const settled = settleUse(token.play, use, state, this.amountOf(token, use, asked, state));
+      if ('refused' in settled) return settled.refused;
+      state = { ...state, marks: { ...state.marks, ...settled.marks } };
+    }
+    return null;
+  }
+
+  /** The uses of the way picked; none for a thing whose words say it all, null where there is no such way or it is not used up. */
+  private wayOf(item: CardItem, asked: Extract<AskedGear, { do: 'spend' }>): readonly CardUse[] | null {
+    if (!item.ways) return null;
+    return item.ways.length === 0 ? [] : item.ways[asked.way ?? 0] ?? null;
+  }
+
+  private amountOf({ play }: PlayedToken, use: CardUse, asked: { amount?: number }, state: CardState): number {
+    return Math.max(1, Math.min(asked.amount ?? 1, mostOf(play, use, state) ?? 1));
+  }
+
+  /** What follows from a change of the hero's gear, once their note has it (`token` as it was asked for); a refusal only where nothing was done yet. */
+  geared(player: SessionPlayer, token: PlayedToken, asked: AskedGear, done: GearDone): PlayRefusal | null {
+    const item = token.play.gear?.find(({ id }) => id === asked.item);
+    if (!item) return { reason: 'no' };
+    if (asked.do === 'spend') return this.spend(player, token, item, asked, done.left ?? 0);
+    this.keepArmor(token, done);
+    if (asked.do === 'wear' && asked.danger) {
+      const settled = settle(token.play, this.stateOf(token), [{ of: 'stress', amount: 1 }], []);
+      if (!('refused' in settled)) this.keep(token, settled.marks);
+    }
+    this.say(player, `${player.name}: ${asked.do === 'wear' ? 'equipped' : 'put away'} ${item.name}`);
+    return null;
+  }
+
+  /** The Armor Slots marked stay with their armor: put on again, it has them still. */
+  private keepArmor({ hero, values, viewId, mapPath, tokenId }: PlayedToken, { armor }: GearDone): void {
+    if (!armor) return;
+    const { key, counts, before, after, off, on } = armor;
+    const value = isObject(values) ? values[key] : undefined;
+    const kept = isObject(value) ? value.current : undefined;
+    const current = typeof kept === 'number' && Number.isFinite(kept) ? Math.max(0, Math.min(before, Math.round(kept))) : counts === 'down' ? before : 0;
+    let marked = counts === 'down' ? before - current : current;
+    if (off !== undefined || on !== undefined) {
+      if (off !== undefined) this.numbers.set(hero, `armor-slots:${off}`, marked);
+      marked = on === undefined ? 0 : this.numbers.of(hero)[`armor-slots:${on}`] ?? 0;
+    }
+    marked = Math.min(marked, after);
+    this.options.values?.write(viewId, mapPath, tokenId, { [key]: { current: counts === 'down' ? after - marked : marked, max: after } });
+  }
+
+  private spend(player: SessionPlayer, token: PlayedToken, item: CardItem, asked: Extract<AskedGear, { do: 'spend' }>, left: number): PlayRefusal | null {
+    const { play, hero } = token;
+    let state = this.stateOf(token);
+    const marks: Record<string, number> = {};
+    for (const [index, use] of (this.wayOf(item, asked) ?? []).entries()) {
+      const amount = this.amountOf(token, use, asked, state);
+      const settled = settleUse(play, use, state, amount);
+      const mine: Record<string, number> = 'refused' in settled ? {} : settled.marks;
+      const made = this.make(player, token, use, { asked: { kind: 'use', use: use.id }, state, amount, bonuses: [], marks: mine, item: true });
+      // Nothing was rolled nor paid yet: it goes back.
+      if (typeof made === 'object' && index === 0) return made;
+      Object.assign(marks, mine);
+      state = { ...state, marks: { ...state.marks, ...mine } };
+    }
+    this.keep(token, marks);
+    if (item.boons?.length) {
+      const boons = item.boons.map((boon): CardBoon => ({ ...boon, id: `boon-${this.boonsMade += 1}`, name: item.name }));
+      this.boons.set(hero, [...(this.boons.get(hero) ?? []), ...boons].slice(-MOST_BOONS));
+    }
+    const does = [...(item.boons ?? []).map(boonText)].join(', ') || item.says || '';
+    this.say(player, `${player.name}: used up ${item.name}${left > 0 ? ` (${left} left)` : ''}${does ? `. ${does}` : ''}`);
+    return null;
+  }
+
+  /** The bonuses for a while that went into a roll are over, where they were for one. */
+  private takeBoons({ hero, play }: PlayedToken, to: TraitName | 'spellcast' | 'damage' | undefined): void {
+    const what = to === 'spellcast' ? play.casts : to;
+    const boons = this.boons.get(hero);
+    if (what && boons) this.boons.set(hero, boons.filter((boon) => boon.until !== 'roll' || boon.to !== what));
+  }
+
+  /** Whether the hero has a bonus for a while on rolls with `trait`. */
+  hasBoon(token: PlayedToken, trait: TraitName | undefined): boolean {
+    return boonsFor(token.play, this.stateOf(token), trait).length > 0;
+  }
+
+  /** Rolls `formula` for the player with what the sheet adds to it, paid for once it was rolled; `trait`: the one it is with. */
+  roll(player: SessionPlayer, token: PlayedToken, formula: string, extras: PlayerRollExtras, added: RollWith, trait?: TraitName): PlayRefusal | null {
     const settled = settleBonuses(token.play, added.bonuses, added.boost === true, this.stateOf(token));
     if ('refused' in settled) return settled.refused;
     if (!this.canKeep(token, settled.marks)) return { reason: 'not-held' };
     const from: RollFrom = { tokenId: token.tokenId, ...extras.from, ...(settled.bonuses.some((bonus) => bonus.experience) ? { experience: true } : {}) };
-    if (this.rolls(player, withBonuses(formula, settled.bonuses), { ...extras, from }) === null) return { reason: 'busy' };
+    const bonuses = [...settled.bonuses, ...boonsFor(token.play, this.stateOf(token), trait)];
+    if (this.rolls(player, withBonuses(formula, bonuses), { ...extras, from }) === null) return { reason: 'busy' };
+    this.takeBoons(token, trait);
     return this.keep(token, settled.marks);
   }
 
@@ -178,7 +305,7 @@ export class SheetPlays {
     const before = keptNumber(token.play, this.stateOf(token), id);
     this.numbers.set(token.hero, id, value);
     // What a hero changes at a rest or a new level the GM hears of; a token more or less on a card they do not.
-    if (before !== value && (keep.as === 'number' || keep.as === 'die')) this.options.notify?.(`${player.name}: ${keep.name}, ${keep.label} ${keep.as === 'die' ? 'd' : ''}${value}`);
+    if (before !== value && (keep.as === 'number' || keep.as === 'die')) this.say(player, `${player.name}: ${keep.name}, ${keep.label} ${keep.as === 'die' ? 'd' : ''}${value}`);
     return null;
   }
 
@@ -198,7 +325,8 @@ export class SheetPlays {
     // One that pays for an Experience goes with the roll that adds it.
     if (!use || use.experience !== undefined) return { reason: 'no' };
     const state = this.stateOf(token);
-    const amount = asked.amount ?? 1;
+    // What a player says they pay is never more than the text and their hero allow: its dice follow it.
+    const amount = Math.max(1, Math.min(asked.amount ?? 1, mostOf(play, use, state) ?? 1));
     // What it costs, and whether the GM's map can take it, is known before anything is rolled.
     const paid = settleUse(play, use, state, amount);
     if ('refused' in paid) return paid.refused;
@@ -221,12 +349,14 @@ export class SheetPlays {
     const { asked, bonuses } = using;
     const reaction = use.roll?.reaction === true || asked.reaction === true;
     const from: RollFrom = {
-      tokenId: token.tokenId, use: use.id, ...(bonuses.some((bonus) => bonus.experience) ? { experience: true } : {}),
+      tokenId: token.tokenId, ...(using.item ? {} : { use: use.id }), ...(bonuses.some((bonus) => bonus.experience) ? { experience: true } : {}),
       ...(use.roll && reaction ? { reaction: true } : {}), ...(asked.critical ? { critical: true } : {}),
     };
     if (use.roll) {
       const extras: PlayerRollExtras = { abilityName: use.name, from, ...(asked.side ? { advantage: asked.side } : {}), ...(reaction ? { reaction: true } : {}) };
-      return this.rolls(player, withBonuses(signed(use.roll.bonus), bonuses), extras) === null ? { reason: 'busy' } : 'rolled';
+      if (this.rolls(player, withBonuses(signed(use.roll.bonus), [...bonuses, ...boonsFor(token.play, using.state, use.roll.trait)]), extras) === null) return { reason: 'busy' };
+      this.takeBoons(token, use.roll.trait);
+      return 'rolled';
     }
     if (use.gain.some((gain) => gain.dice)) return this.rollGains(player, token, use, using, { abilityName: use.name, plain: true, from });
     const { rolls } = this.options;
@@ -240,7 +370,7 @@ export class SheetPlays {
       const check = rolls?.lastCheck(player) ?? null;
       if (use.next.fear && !check) return { reason: 'no-roll' };
       const damage: PaidDamage = { ...(use.next.fear ? { fear: check!.fear } : {}), ...(use.next.die ? { die: use.next.die, ...(use.weapon ? { weapon: use.weapon } : {}) } : {}) };
-      this.paid.set(token.hero, [...(this.paid.get(token.hero) ?? []), { by: player, damage, checks: [check?.root ?? null], most: use.next.fear ? 1 : 2 }]);
+      this.paid.set(token.hero, [...(this.paid.get(token.hero) ?? []).slice(-7), { by: player, damage, checks: [check?.root ?? null], most: use.next.fear ? 1 : 2 }]);
     }
     return 'untold';
   }
@@ -256,7 +386,7 @@ export class SheetPlays {
     return 'rolled';
   }
 
-  private rollDamage(player: SessionPlayer, token: PlayedToken, use: CardUse, { asked, state, amount }: Using, extras: PlayerRollExtras): 'rolled' | 'untold' | PlayRefusal {
+  private rollDamage(player: SessionPlayer, token: PlayedToken, use: CardUse, { asked, state, amount, marks, item }: Using, extras: PlayerRollExtras): 'rolled' | 'untold' | PlayRefusal {
     const { rolls } = this.options;
     const dice = rolledDice(token.play, use, state, { amount, critical: asked.critical === true });
     if (!dice) return 'untold';
@@ -264,8 +394,16 @@ export class SheetPlays {
     const rolled = rolls ? rolls.rollDice(player, dice, extras) : this.rolls(player, diceFormulaOf(dice), extras) === null ? null : { shown: [] };
     if (!rolled) return { reason: 'busy' };
     if (dealsDamage(use) && state.next) this.paid.set(token.hero, (this.paid.get(token.hero) ?? []).filter(({ damage }) => damage.die !== undefined && damage.weapon !== use.weapon));
+    if (dealsDamage(use) && use.weapon !== undefined) this.takeBoons(token, 'damage');
+    if (item && use.results) {
+      const total = rolled.shown.reduce((sum, { value }) => sum + value, 0);
+      const brought = use.results.find(({ least, most }) => total >= least && total <= most);
+      const [only, ...others] = brought?.options ?? [];
+      const settled = only && others.length === 0 && only.cost.length === 0 ? settle(token.play, { ...state, marks: { ...state.marks, ...marks } }, [], only.gain) : null;
+      if (settled && !('refused' in settled)) Object.assign(marks, settled.marks);
+    }
     const { tells } = dice.rules;
-    if (tells && rolled.shown.some(({ value, max }) => value === (tells.shows === 'most' ? max : tells.shows))) this.options.notify?.(`${player.name}: ${use.name}. ${tells.text}`);
+    if (tells && rolled.shown.some(({ value, max }) => value === (tells.shows === 'most' ? max : tells.shows))) this.say(player, `${player.name}: ${use.name}. ${tells.text}`);
     return 'rolled';
   }
 
@@ -279,10 +417,15 @@ export class SheetPlays {
     this.used.set(hero, used);
   }
 
+  /** A notice for the GM; what comes faster than anyone reads is left out. */
+  private say(player: SessionPlayer, text: string): void {
+    if (this.saying.allow(player.playerId, this.options.now?.() ?? Date.now())) this.options.notify?.(text);
+  }
+
   /** The GM hears of what no roll shows: "Anna: Second Wind (Spend a Hope)". */
   private tell(player: SessionPlayer, play: CardPlay, use: CardUse, amount: number): void {
     const does = use.cost.length + use.gain.length > 0 || use.advantage ? ` (${useText(play, use, undefined, amount)})` : '';
-    this.options.notify?.(`${player.name}: ${use.name}${does}`);
+    this.say(player, `${player.name}: ${use.name}${does}`);
   }
 
   /** Whether these values can be written now; nothing to write always can. */

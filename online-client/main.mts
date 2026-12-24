@@ -8,14 +8,14 @@ import { AssetCache } from '../src/app/online/assets/AssetCache';
 import { AssetLoader } from '../src/app/online/assets/AssetLoader';
 import { openIndexedDbImageStore } from '../src/app/online/assets/indexedDbImageStore';
 import { randomId } from '../src/app/online/ids';
-import { parseJoinFragment } from '../src/app/online/joinLink';
+import { parseJoinFragment, sessionKeyName } from '../src/app/online/joinLink';
 import { keptPlayerKey, pageKey, readKept } from '../src/app/online/page/pageStorage';
 import { createOnlineLog } from '../src/app/online/onlineLog';
 import { loadDiceDisplay, saveDiceDisplay } from '../src/app/online/page/diceDisplayStore';
 import { loadLaserColor, loadLaserSize, saveLaserColor, saveLaserSize } from '../src/app/online/page/laserColorStore';
 import { OwnRollThrows } from '../src/app/online/page/ownRollThrows';
 import { browserDomHost } from './dice3d/browserDomHost.mts';
-import { INCOMPLETE_LINK_TEXT, NAME_PROBLEM_TEXT, NO_CANVAS_TEXT, pageScreen, type PageScreen } from '../src/app/online/page/pageScreen';
+import { FRAMED_TEXT, INCOMPLETE_LINK_TEXT, linkServerText, NAME_PROBLEM_TEXT, NO_CANVAS_TEXT, pageScreen, type PageScreen } from '../src/app/online/page/pageScreen';
 import type { BoardDiceOffer, PlayerSession, PlayerSessionState } from '../src/app/online/PlayerSession';
 import { createJoinSession } from '../src/app/online/preview/joinSession';
 import { playerLines } from '../src/app/online/preview/sceneSummary';
@@ -440,12 +440,16 @@ window.addEventListener('focus', () => { map?.measure(); });
 window.addEventListener('pageshow', () => { map?.measure(); });
 
 const target = parseJoinFragment(location.hash);
-if (!target) {
+if (window.top !== window.self) {
+  // Inside another site's page, that page could lay itself over the button.
+  status.textContent = FRAMED_TEXT;
+} else if (!target) {
   status.textContent = INCOMPLETE_LINK_TEXT;
 } else if (!map) {
   status.textContent = NO_CANVAS_TEXT;
 } else {
   form.hidden = false;
+  if (target.server.host !== undefined) element('link-server').textContent = linkServerText(target.server.host);
   // "Remember this name" is on unless it was turned off; off, no name is kept or offered.
   rememberName.checked = stored('remember-name', () => 'on') !== 'off';
   nameInput.value = rememberName.checked ? stored('name', () => '') : '';
@@ -471,7 +475,7 @@ if (!target) {
       hostId: target.hostId,
       name,
       // One key per GM session, so different GMs cannot recognise or pose as the same player.
-      playerKey: playerKeyFor(target.hostId),
+      playerKey: playerKeyFor(sessionKeyName(target)),
       clientVersion: VERSION,
       transport: createPeerClient(target.server),
       onChange: render,

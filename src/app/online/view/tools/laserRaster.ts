@@ -11,6 +11,12 @@ import type { RasterImage } from '../ViewSurface';
 
 /** The most pixels a beam may cover; a larger one is drawn without its glow. */
 export const MAX_BEAM_PIXELS = 4_000_000;
+/**
+ * The most pixels looked at for all its segments together: some 30 ms. A longer beam is worked out at fewer pixels, its
+ * glow a little softer, and one that would need too few is drawn without its glow.
+ */
+export const MAX_BEAM_WORK = 250_000;
+const COARSEST = 0.4;
 
 /** The beam's pixels and where they go, in world units. */
 export interface BeamRaster {
@@ -41,9 +47,9 @@ interface Capsule {
  * The beam along `trail` (already smoothed) with a dot at `dot`, at `scale` device pixels per world unit; null when
  * nothing would show or it would cover more than `MAX_BEAM_PIXELS`.
  */
-export function rasterBeam(trail: readonly BeamPoint[], dot: BeamPoint | null, look: BeamLook, scale: number): BeamRaster | null {
+export function rasterBeam(trail: readonly BeamPoint[], dot: BeamPoint | null, look: BeamLook, wanted: number): BeamRaster | null {
   const { halfWidth, bodyShare } = look;
-  if (!(scale > 0) || !(halfWidth > 0) || !(bodyShare > 0)) return null;
+  if (!(wanted > 0) || !(halfWidth > 0) || !(bodyShare > 0)) return null;
   const capsules: Capsule[] = [];
   const add = (a: BeamPoint, b: BeamPoint, radiusA: number, radiusB: number): void => {
     if (Math.max(radiusA, radiusB) > 0) capsules.push({ a, b, radiusA, radiusB });
@@ -53,6 +59,14 @@ export function rasterBeam(trail: readonly BeamPoint[], dot: BeamPoint | null, l
   for (let i = 1; i < trail.length; i++) add(trail[i - 1]!, trail[i]!, radius(trail[i - 1]!), radius(trail[i]!));
   if (dot) add(dot, dot, halfWidth * DOT_SCALE, halfWidth * DOT_SCALE);
   if (capsules.length === 0) return null;
+  let work = 0;
+  for (const { a, b, radiusA, radiusB } of capsules) {
+    const reach = 2 * Math.max(radiusA, radiusB);
+    work += ((Math.abs(a.x - b.x) + reach) * wanted + 1) * ((Math.abs(a.y - b.y) + reach) * wanted + 1);
+  }
+  const share = Math.min(1, Math.sqrt(MAX_BEAM_WORK / work));
+  if (!(share >= COARSEST)) return null;
+  const scale = wanted * share;
 
   let minX = Infinity;
   let minY = Infinity;

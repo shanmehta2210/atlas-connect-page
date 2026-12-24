@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { buildJoinUrl, parseJoinLink } from '../../../src/app/online/joinLink';
 import { DEFAULT_ONLINE_SETTINGS, DEFAULT_STUN, formatTurnServers, parseTurnServers, peerServerOptions, resolveOnlineSettings } from '../../../src/app/online/onlineSettings';
 
 describe('online settings', () => {
@@ -26,6 +27,29 @@ describe('online settings', () => {
       { urls: 'turns:b.example:5349', username: 'bob', credential: 'pw' },
     ]);
     expect(parseTurnServers(formatTurnServers(servers))).toEqual(servers);
+  });
+
+  it('reads the array a relay shows on its own page, without what is no relay, each address once', () => {
+    const relays = [
+      { urls: 'turn:a.example:80', username: 'alice', credential: 'se/cr=et' },
+      { urls: 'turns:a.example:443?transport=tcp', username: 'alice', credential: 'se/cr=et' },
+    ];
+    const script = `iceServers: [
+      { urls: "stun:stun.a.example:80", },
+      { urls: "turn:a.example:80", username: "alice", credential: "se/cr=et", },
+      { urls: "turn:a.example:80", username: "alice", credential: "se/cr=et", },
+      { urls: "turns:a.example:443?transport=tcp", username: "alice", credential: "se/cr=et", },
+    ],`;
+    expect(parseTurnServers(script)).toEqual(relays);
+    expect(parseTurnServers(JSON.stringify([{ urls: ['stun:a.example', relays[0]!.urls, relays[1]!.urls], username: 'alice', credential: 'se/cr=et' }]))).toEqual(relays);
+    expect(parseTurnServers("[{'url':'turn:b.example','username':'u','credential':'c'}]")).toEqual([{ urls: 'turn:b.example', username: 'u', credential: 'c' }]);
+    expect(parseTurnServers('{ urls: }')).toEqual([]);
+  });
+
+  it('keeps no more relays than a join link carries', () => {
+    const servers = parseTurnServers(Array.from({ length: 12 }, (_, index) => `turn:r${index}.example u c`).join('\n'));
+    expect(servers).toHaveLength(8);
+    expect(parseJoinLink(buildJoinUrl('https://page.example/', 'gm-id', { ...DEFAULT_ONLINE_SETTINGS, turnServers: [...servers, ...servers] }))?.server.iceServers).toHaveLength(9);
   });
 
   it('reads relay prefixes case-insensitively', () => {

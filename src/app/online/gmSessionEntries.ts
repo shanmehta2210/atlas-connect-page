@@ -15,11 +15,15 @@ export interface Entry {
   table: TableProof | null;
   /** A waiting entry's earlier player of the same name, joined from another client: the one allowing takes over. */
   earlier: string | null;
+  /** A waiting entry's own earlier player: the same browser under another name. Theirs is the place it gets where no player has that name. */
+  own: string | null;
 }
 
-/** Player names match regardless of case: "anna" coming back is Anna. */
+const plainName = (name: string): string => name.normalize('NFKC').toLocaleLowerCase();
+
+/** Player names match regardless of case and of letters written another way: "anna" coming back is Anna. */
 export function sameName(a: string, b: string): boolean {
-  return a.toLocaleLowerCase() === b.toLocaleLowerCase();
+  return plainName(a) === plainName(b);
 }
 
 /** The player in the session (not waiting) who already uses `name`, a disconnected one first; null when none. */
@@ -32,7 +36,7 @@ export function earlierOf(entries: Iterable<Entry>, name: string): Entry | null 
 export function playerView(entries: ReadonlyMap<string, Entry>, entry: Entry): SessionPlayer {
   const player: SessionPlayer = { ...entry.player };
   if (entry.player.status !== 'pending') return player;
-  const before = [...entries.values()].find((other) => other !== entry && other.playerKey === entry.playerKey);
+  const before = lastOwn(entries.values(), entry.playerKey);
   if (before) player.knownAs = before.player.name;
   const earlier = entry.player.status === 'pending' && entry.earlier ? entries.get(entry.earlier) : undefined;
   if (earlier && earlier.player.status !== 'pending') player.sameNameAs = earlier.player.status === 'gone' ? 'disconnected' : 'connected';
@@ -45,25 +49,31 @@ export function sameDevice(entries: Iterable<Entry>, device: DeviceProof | undef
   return [...entries].find((entry) => entry.player.status === 'gone' && entry.player.personId && entry.device?.key === device.key && entry.device.table === device.table) ?? null;
 }
 
+/** The player a browser was last by its session key, not counting one still waiting; undefined for a new browser. */
+export function lastOwn(entries: Iterable<Entry>, playerKey: string): Entry | undefined {
+  return [...entries].filter((entry) => entry.playerKey === playerKey && entry.player.status !== 'pending').sort((a, b) => b.lastPong - a.lastPong)[0];
+}
+
 /**
- * The entry a browser comes back to by its session key: the one of the name it gives now, else the one it was last. Null
- * when that name is another player's in the session: it asks for their place then, which the GM decides as for any other
- * browser.
+ * The entry a browser comes back to by its session key: the one of the name it gives now, and a person's whatever they
+ * are called (their device is checked). Null when it gives another name than it had: a name brings the heroes remembered
+ * for it along, so the GM is asked, as for any other browser.
  */
 export function returningEntry(entries: Iterable<Entry>, playerKey: string, name: string): Entry | null | undefined {
-  const all = [...entries];
-  const own = all.filter((entry) => entry.playerKey === playerKey);
+  const own = [...entries].filter((entry) => entry.playerKey === playerKey);
   const named = own.find((entry) => sameName(entry.player.name, name));
+  const last = lastOwn(own, playerKey);
   // A request still waiting stays the one the GM is asked about, under the name they were told.
-  const settled = own.filter((entry) => entry.player.status !== 'pending').sort((a, b) => b.lastPong - a.lastPong)[0];
-  if (named || !settled) return named ?? own[0];
-  return earlierOf(all, name) ? null : settled;
+  if (named || !last) return named ?? own[0];
+  return last.player.personId ? last : null;
 }
 
 /** Per connection, before and after it joins. */
 export interface LinkState {
   entry: Entry | null;
   invalid: number;
+  /** Messages from before the player was let in. */
+  early?: number;
   /** A rejected message was logged for this connection already. */
   warned: boolean;
   joinTimer: number | null;

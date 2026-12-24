@@ -93,10 +93,17 @@ export const IMAGE_DATA_URL = /^data:image\/(?:png|jpe?g|webp|gif|avif);base64,[
 
 /** CSS text without what could fetch or run anything: a URL that is no embedded image, an import, an old IE expression. */
 export function safeCss(css: string): string {
-  return css
+  // Escapes outside a text spell a word another way ("u\\72l("): without them it is no word CSS knows. A text ends with
+  // its line, as CSS ends it, and a comment is none: neither hides an escape behind a quote.
+  return css.replace(/\/\*[\s\S]*?(?:\*\/|$)|"[^"\\\n\r\f]*(?:\\[\s\S][^"\\\n\r\f]*)*"?|'[^'\\\n\r\f]*(?:\\[\s\S][^'\\\n\r\f]*)*'?|\\(?=[0-9a-f])/gi, (part) => (part === '\\' ? '' : part.startsWith('/*') ? ' ' : part))
     .replace(/@import[^;]*;?/gi, '')
     .replace(/expression\s*\(/gi, 'invalid(')
     .replace(/-moz-binding\s*:/gi, 'invalid:')
-    .replace(/url\(\s*(['"]?)(.*?)\1\s*\)/gi, (whole, _quote: string, url: string) => (IMAGE_DATA_URL.test(url.trim()) ? whole : 'none'));
+    .replace(/\b(?:image-set|image|src)\s*\(/gi, 'invalid(')
+    // One that never ends is an address too.
+    .replace(/url\([^)]*\)?/gi, (whole) => {
+      const url = whole.slice(4, -1).trim().replace(/^(['"])([\s\S]*)\1$/, '$2');
+      return whole.endsWith(')') && IMAGE_DATA_URL.test(url) ? whole : 'none';
+    });
 }
 

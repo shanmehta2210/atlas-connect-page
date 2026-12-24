@@ -51,8 +51,17 @@ function shown(measure: Rec, seen: (tokenId: string) => boolean): boolean {
   return origin.tokenIds.every((id) => typeof id === 'string' && seen(id));
 }
 
-/** A spell's or a template's extra field as players get it. */
+const isShort = (extra: TabletopExtra): boolean => JSON.stringify(extra).length <= SCENE_LIMITS.measureExtraBytes;
+
+/** A spell's or a template's extra field as players get it, without its words where they are too long: their page would refuse the whole scene. */
 function extraFor(measure: Rec, seen: (tokenId: string) => boolean): TabletopExtra | null {
+  const extra = wholeExtra(measure, seen);
+  if (!extra || isShort(extra)) return extra;
+  const { about: _about, name: _name, ...bare } = extra;
+  return isShort(bare) ? bare : null;
+}
+
+function wholeExtra(measure: Rec, seen: (tokenId: string) => boolean): TabletopExtra | null {
   const extra = readExtra(measure);
   if (!extra) return null;
   const { caster, rules, about, name, effect, ...rest } = extra;
@@ -78,6 +87,7 @@ function project(measure: Rec, audience: MeasureAudience): PlayerMeasure | null 
     ? { token: measure.follows, reach: measure.aura } : null;
   if (aura && !audience.seen(aura.token)) return null;
   const extra = extraFor(measure, audience.seen);
+  if (!extra && readExtra(measure)) return null;
   return {
     shape: shape as PlayerMeasure['shape'],
     points,

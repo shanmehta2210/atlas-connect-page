@@ -27,6 +27,9 @@ export interface PlayerRanges {
   color?: string;
 }
 
+/** As wide as a token may be (`SCENE_RANGES.tokenSize`): every cell it stands on is counted. */
+const MOST_CELLS_WIDE = 100;
+
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -35,7 +38,7 @@ const isText = (value: unknown): value is string => typeof value === 'string' &&
 function readPlace(value: unknown): RangePlace | null {
   if (!isRecord(value) || !finite(value.x) || !finite(value.y)) return null;
   if (value.size === undefined) return { x: value.x, y: value.y };
-  return finite(value.size) && value.size > 0 && value.size <= MAX_RANGE_REACH ? { x: value.x, y: value.y, size: value.size } : null;
+  return finite(value.size) && value.size > 0 && value.size <= MOST_CELLS_WIDE ? { x: value.x, y: value.y, size: value.size } : null;
 }
 
 function readRing(value: unknown): RangeRingState | null {

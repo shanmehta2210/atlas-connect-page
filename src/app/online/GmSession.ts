@@ -61,7 +61,8 @@ export class GmSession {
       this.changed();
       return;
     }
-    const earlier = waiting.earlier ? this.entries.get(waiting.earlier) : undefined;
+    // The place of the disconnected player of that name; without one, the browser's own from before it was called so.
+    const earlier = (waiting.earlier ? this.entries.get(waiting.earlier) : undefined) ?? (waiting.own ? this.entries.get(waiting.own) : undefined);
     const entry = earlier?.player.status === 'gone' ? this.takeOverEarlier(waiting, earlier) : waiting;
     if (admission) {
       entry.player.personId = admission.personId;
@@ -144,6 +145,13 @@ export class GmSession {
   }
 
   private receive(link: PeerLink, state: LinkState, data: unknown): void {
+    if (state.entry?.player.status !== 'admitted') {
+      state.early = (state.early ?? 0) + 1;
+      if (state.early > SESSION_LIMITS.maxEarlyMessages) {
+        link.close();
+        return;
+      }
+    }
     const decoded = decodeControl(data);
     if (decoded.kind === 'ignored') return;
     if (decoded.kind === 'version') {
@@ -216,8 +224,8 @@ export class GmSession {
   }
 
   /**
-   * The GM let a new client in under the name of a disconnected player: it takes that player's place (their id, so
-   * their tokens and scene) instead of being listed beside them, and other disconnected players of that name go.
+   * The GM let a client in under the name of a disconnected player, or a browser that was one under another name: it
+   * takes that player's place (their id, so their tokens and scene) instead of being listed beside them, and other disconnected players of that name go.
    * Nothing of the old client's identity carries over: the admission, if any, gives the new one.
    */
   private takeOverEarlier(waiting: Entry, earlier: Entry): Entry {

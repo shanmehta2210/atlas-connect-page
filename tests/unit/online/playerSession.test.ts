@@ -3,6 +3,7 @@ import { GmSession, type SessionPlayer } from '../../../src/app/online/GmSession
 import { PlayerSession, RECONNECT_GIVE_UP_MS, type PlayerSessionOptions, type PlayerSessionState } from '../../../src/app/online/PlayerSession';
 import { decodeControl, encodeControl, type ControlMessage } from '../../../src/app/online/protocol';
 import { MemoryNetwork } from '../../fake/MemoryTransport';
+import { TransportFailure } from '../../../src/app/online/transport/peerOptions';
 import type { ClientTransport, PeerLink } from '../../../src/app/online/transport/types';
 
 function setup() {
@@ -95,6 +96,16 @@ describe('PlayerSession', () => {
     player.start();
     await flush();
     expect(player.state).toMatchObject({ status: 'lost', reason: 'unreachable' });
+  });
+
+  it('tells a link nobody hosts under from a GM who cannot be reached', async () => {
+    const player = new PlayerSession({
+      hostId: 'old', name: 'Anna', playerKey: 'k', clientVersion: '1', onChange: () => {},
+      transport: { connect: () => Promise.reject(new TransportFailure('peer-unavailable', 'Could not connect to peer old')) },
+    });
+    player.start();
+    await flush();
+    expect(player.state).toMatchObject({ status: 'lost', reason: 'not-open' });
   });
 
   it('keeps retrying a dropped link until the give-up time', async () => {

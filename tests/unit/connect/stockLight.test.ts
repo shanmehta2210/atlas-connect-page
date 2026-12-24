@@ -51,7 +51,7 @@ describe('the light of a lit scene, on a stock Atlas', () => {
     const { api } = withEngine({
       lights: [lamp('light:dark', LIT.x, LIT.y, { darkness: true }), lamp('light:none', LIT.x, LIT.y, { dim: 0 }), lamp('light:colour', LIT.x, LIT.y, { color: 'red' }), lamp('light:far', NaN, 0), null, 7,
         lamp('light:ok', LIT.x, LIT.y, { surface: square(LIT.x, LIT.y, 10) })], ambient: 0.2, ambientColor: '#8899ff',
-      zones: [{ ambient: 0.8, ambientColor: '#ffeedd', polygon: square(50, 50, 40), soft: 4 }, { ambient: 0.5, polygon: square(90, 90, 5) }, { ambient: 'x', polygon: [] }],
+      zones: [{ ambient: 0.8, ambientColor: '#ffeedd', polygon: square(LIT.x, LIT.y, 40), soft: 4 }, { ambient: 0.5, polygon: square(LIT.x, LIT.y, 20) }, { ambient: 0.9, polygon: square(-9000, -9000, 20) }, { ambient: 'x', polygon: [] }],
     });
     const { light } = ask(api);
     expect(light!.lamps.map(({ key }) => key)).toEqual(['light:ok']);

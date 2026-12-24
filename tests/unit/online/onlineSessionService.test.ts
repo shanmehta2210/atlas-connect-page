@@ -103,7 +103,7 @@ describe('OnlineSessionService', () => {
   });
 
   it('keeps hosting but warns when the relay settings are too long for a link', async () => {
-    const turnServers = Array.from({ length: 9 }, (_, i) => ({ urls: `turn:t${i}.example.com:3478`, username: 'u', credential: 'c' }));
+    const turnServers = [{ urls: 'turn:t.example.com:3478', username: 'u', credential: 'c'.repeat(9000) }];
     const svc = new OnlineSessionService(app, memorySettings({ playerPageUrl: FORK_PAGE, turnServers }), {
       table: async () => null, createHost: async () => new MemoryNetwork().host('gm-id'),
       showRequest: () => ({ hide: () => {} }), ...atlasDeps(),

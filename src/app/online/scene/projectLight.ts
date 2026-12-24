@@ -40,7 +40,7 @@ export function projectLight(answer: unknown, uncovered: (x: number, y: number) 
   const zones: NonNullable<PlayerLight['zones']> = [];
   // Of more zones than players get, the last: they lie over the others.
   for (const zone of Array.isArray(answer.zones) ? (answer.zones as unknown[]).slice(-SCENE_LIMITS.lightZones) : []) {
-    if (!isObj(zone) || !finite(zone.ambient)) continue;
+    if (!isObj(zone) || !finite(zone.ambient) || !Array.isArray(zone.on) || !shinesInTheOpen(zone.on as unknown[], uncovered)) continue;
     const area = outlineOf(zone.polygon);
     if (area) zones.push({ ambient: ambientOf(zone.ambient, zone.color ?? answer.color), area });
   }
@@ -120,9 +120,12 @@ function ambientOf(strength: number, color: unknown): LightColor {
   return [channel(16), channel(8), channel(0)];
 }
 
+/** Another start for the lamps' ids each time Obsidian runs: nobody finds the GM's own id by trying some. */
+const LAMP_SEED = crypto.getRandomValues(new Uint32Array(1))[0]! | 0;
+
 /** An id that stays the lamp's own and says nothing of the GM's (a hidden token may carry it). */
 function lampId(key: string): string {
-  let hash = 2166136261;
+  let hash = 2166136261 ^ LAMP_SEED;
   for (let at = 0; at < key.length; at++) hash = Math.imul(hash ^ key.charCodeAt(at), 16777619);
   return `lamp-${(hash >>> 0).toString(36)}`;
 }

@@ -11,6 +11,11 @@ export interface TransportError {
   message: string;
 }
 
+/** Told a host: a player knocked, and no connection between the two opened. */
+export const PLAYER_BLOCKED = 'player-blocked';
+/** Told a client: nobody hosts under this id. */
+export const NOBODY_HOSTS = 'peer-unavailable';
+
 /** One player's connection, both channels. */
 export interface PeerLink {
   readonly remoteId: string;

@@ -3,7 +3,7 @@
  * fragment, which browsers never send to the page's host. Shared with the web
  * player page, so it imports no Obsidian code.
  */
-import { DEFAULT_STUN, peerServerOptions, validTurnServer, type OnlineSettings } from './onlineSettings';
+import { DEFAULT_STUN, MAX_RELAYS, peerServerOptions, validTurnServer, type OnlineSettings } from './onlineSettings';
 import { PEER_ID_PATTERN, type PeerServerOptions } from './transport/peerOptions';
 
 export interface JoinTarget {
@@ -15,14 +15,21 @@ export interface JoinTarget {
 
 const TABLE_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
-const MAX_RELAYS = 8;
-
 /** A host id PeerJS accepts, short enough and free of spaces, so it is safe in a fragment. */
 function validHostId(id: string): boolean {
   return id.length <= 64 && !id.includes(' ') && PEER_ID_PATTERN.test(id);
 }
 
 type SignalOptions = Omit<PeerServerOptions, 'iceServers'>;
+
+/**
+ * What a session's player key is kept under: the GM's id, and the signalling server where the link names one of its own.
+ * A link to the same id through another server never gets the key that opens the player's place at the real table.
+ */
+export function sessionKeyName({ hostId, server }: Pick<JoinTarget, 'hostId' | 'server'>): string {
+  const own = [server.host, server.port, server.path, server.key, server.secure];
+  return own.every((part) => part === undefined) ? hostId : `${hostId}@${JSON.stringify(own.map((part) => part ?? null))}`;
+}
 
 function isString(value: unknown, max: number, min = 0): value is string {
   return typeof value === 'string' && value.length >= min && value.length <= max;
@@ -75,7 +82,7 @@ export function buildJoinUrl(pageUrl: string, hostId: string, settings: OnlineSe
   const params = [`id=${hostId}`];
   if (tableId && TABLE_ID_PATTERN.test(tableId)) params.push(`table=${tableId}`);
   if (Object.keys(server).length) params.push(`signal=${toBase64Url(server)}`);
-  const relays = iceServers.filter((ice) => ice.urls !== DEFAULT_STUN);
+  const relays = iceServers.filter((ice) => ice.urls !== DEFAULT_STUN).slice(0, MAX_RELAYS);
   if (relays.length) params.push(`ice=${toBase64Url(relays)}`);
   return `${base}#${params.join('&')}`;
 }

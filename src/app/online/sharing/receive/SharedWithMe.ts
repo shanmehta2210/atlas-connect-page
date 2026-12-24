@@ -16,6 +16,7 @@ import { findExecutable, withoutCode, type CodeKind } from './executableContent'
 import { pullMap, type MapPullDeps } from './mapPull';
 import { pullNote, type NoteUpdatePolicy, type PullOutcome } from './notePull';
 import type { PulledItems, PulledRecord } from './PulledItems';
+import { receivedText } from './receivedText';
 
 export type ItemState = 'new' | 'updated' | 'current';
 
@@ -111,7 +112,7 @@ export class SharedWithMe {
   }
 
   private async writeNote(personId: string, personName: string, item: CatalogueItem, received: string): Promise<PullOutcome> {
-    const localized = localizeForwardedTags(received, this.deps.tableId, (person) => this.deps.nameAt(person));
+    const localized = localizeForwardedTags(receivedText(received), this.deps.tableId, (person) => this.deps.nameAt(person));
     const kinds = findExecutable(localized);
     // Asked before any merge question, so a merge works on the text that would be written.
     const choice = kinds.length > 0 ? await this.deps.confirmCode(item.title, personName, kinds) : 'as-is';

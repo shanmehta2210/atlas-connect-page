@@ -6,6 +6,7 @@
  */
 import { PRICE_NAMES, TRAIT_NAMES, type AbilityGain, type AbilityPrice, type AbilityUse, type DiceTimes, type PriceName, type TraitName, type UsePeriod } from './abilityText';
 import { DIE_SIZES, type AbilityKeep, type DamageRules, type DiceAgain } from './diceText';
+import type { Boon } from './itemText';
 import type { AdvantageSide } from './sheets';
 
 export const PLAY_LIMITS = {
@@ -22,6 +23,13 @@ export const PLAY_LIMITS = {
   number: 1000,
   /** Experiences one roll may add. */
   armed: 10,
+  /** Things a hero owns, what each may do, and the bonuses that hold for a while. */
+  items: 120,
+  ways: 6,
+  boons: 24,
+  /** A thing's numbers in a line, and its own words. */
+  about: 200,
+  says: 600,
 } as const;
 
 /** A row of boxes, or a gauge: a field Atlas keeps a value of on the token. */
@@ -69,6 +77,33 @@ export interface CardKeep extends AbilityKeep {
   name: string;
 }
 
+/** A bonus the hero has for a while, with the thing it came from. */
+export interface CardBoon extends Boon {
+  id: string;
+  name: string;
+}
+
+/** A thing the hero owns, as their note has it (`heroGear.ts`). */
+export interface CardItem {
+  id: string;
+  name: string;
+  kind: 'weapon' | 'armor' | 'item';
+  /** On, or in hand: its numbers count. */
+  worn?: true;
+  /** What a weapon takes, where that is known. */
+  hand?: 'primary' | 'secondary' | 'both';
+  /** How many there are, from two on. */
+  count?: number;
+  /** Its numbers in a line: "Knowledge / Far \u00b7 d6+3 mag". */
+  about?: string;
+  /** Its own words: a feature, or what using it up does. */
+  says?: string;
+  /** One that is used up: what that does, each way a choice, with all of its uses done together. None: its words say it all. */
+  ways?: CardUse[][];
+  /** The bonuses it leaves behind. */
+  boons?: Boon[];
+}
+
 export interface CardPlay {
   tracks: CardTrack[];
   bonuses: CardBonus[];
@@ -80,7 +115,11 @@ export interface CardPlay {
   proficiency?: { base: number; key?: string };
   /** The bonus of the hero's spellcasting trait. */
   spellcast?: number;
+  /** The trait that is. */
+  casts?: TraitName;
   tier?: number;
+  /** What the hero owns, where it can be put on, away or used up. */
+  gear?: CardItem[];
 }
 
 /** What changes as the hero plays: the token's kept value of each track, and how often each limit was used. */
@@ -90,6 +129,8 @@ export interface CardState {
   /** The numbers the hero keeps, by their ids, where one was set. */
   kept?: Record<string, number>;
   next?: PaidDamage;
+  /** Bonuses from things used up. */
+  boons?: CardBoon[];
 }
 
 /** What was paid for and waits for the hero's next damage roll: a Fear Die's result added to it, dice of another size for a weapon. */
@@ -119,7 +160,14 @@ export type SheetPlay =
   /** Sets a number the hero keeps. */
   | { kind: 'keep'; keep: string; value: number }
   /** Takes back a use of an ability with a limit: a rest gave it again, or it was a slip. */
-  | { kind: 'again'; use: string };
+  | { kind: 'again'; use: string }
+  /** Puts something on: a weapon in place of those `away`, which costs a Stress in `danger`. */
+  | { kind: 'gear'; do: 'wear'; item: string; away?: string[]; danger?: true }
+  | { kind: 'gear'; do: 'stow'; item: string }
+  /** Uses one up, in the way picked; `amount` as for an ability. */
+  | { kind: 'gear'; do: 'spend'; item: string; way?: number; amount?: number }
+  /** A bonus from something used up is over. */
+  | { kind: 'drop'; boon: string };
 
 export type PlayRefusal =
   /** Used as often as its limit allows. */
@@ -197,12 +245,19 @@ export const fitsKeep = (keep: AbilityKeep, value: number): boolean =>
 const paidOf = (price: AbilityUse['cost'][number], amount: number): number =>
   (price.any ? Math.max(1, Math.min(price.amount || PLAY_LIMITS.number, amount)) : price.amount);
 
+/** How many were paid where the player picks: what a gain of \u201cthat many\u201d is.  */
+const sameOf = (use: CardUse, amount: number): number => use.cost.filter((price) => price.any).reduce((sum, price) => sum + paidOf(price, amount), 0);
+
 /** The most a player can pick for a use that leaves the amount to them; null for one that does not. */
 export function mostOf(play: CardPlay, use: CardUse, state: CardState | undefined): number | null {
   const price = use.cost.find((candidate) => candidate.any);
   if (!price) return null;
   const track = trackFor(play, price.of);
-  const left = track ? payable(track, state) : 12;
+  let left = track ? payable(track, state) : 12;
+  // What clears that many of something is not paid for more than there is to clear.
+  const [same] = use.gain;
+  const gains = same?.same && use.gain.length === 1 && !use.roll && !use.damage ? trackFor(play, same.of) : undefined;
+  if (gains) left = Math.min(left, Math.abs(gained(gains, state, gains.max) - keptOf(gains, state)));
   return price.amount > 0 ? Math.min(price.amount, left) : left;
 }
 
@@ -238,7 +293,7 @@ export function settleUse(play: CardPlay, use: CardUse, state: CardState | undef
   return settle(
     play, state,
     use.cost.map((price) => ({ of: price.of, amount: paidOf(price, amount) })),
-    use.gain.map((gain) => ({ of: gain.of, amount: gain.dice ? rolled[at++] ?? 0 : gain.amount })),
+    use.gain.map((gain) => ({ of: gain.of, amount: gain.dice ? rolled[at++] ?? 0 : gain.all ? PLAY_LIMITS.number : gain.same ? sameOf(use, amount) : gain.amount })),
   );
 }
 
@@ -324,6 +379,13 @@ export function rolledDice(play: CardPlay, use: CardUse, state: CardState | unde
   if (!first || first.count < 1) return null;
   const { fear, die } = paidFor(use, state?.next);
   first.sides = (use.chain ? keptNumber(play, state, use.keep) : die) ?? first.sides;
+  // A die something used up adds to a weapon's next damage is one of its dice.
+  if (dealsDamage(use) && use.weapon !== undefined) {
+    for (const { die: extra, to } of state?.boons ?? []) {
+      const pool = to === 'damage' ? /^(\d+)d(\d+)$/.exec(extra ?? '') : null;
+      if (pool) more.push({ count: Number(pool[1]), sides: Number(pool[2]) });
+    }
+  }
   const added: RolledDice['added'] = [];
   if (match[2]) added.push({ value: Number(match[2]) });
   if (critical && !use.damage?.other && !use.chain) added.push({ value: [first, ...more].reduce((sum, { count, sides }) => sum + count * sides, 0), name: 'Critical' });
@@ -363,6 +425,7 @@ const amountText = (of: PriceName, amount: number | string): string => {
   const [one, many] = WORDS[of];
   return amount === 1 ? `${/^[aeiou]/i.test(one) ? 'an' : 'a'} ${one}` : `${amount} ${many}`;
 };
+const gainWords = (gain: AbilityGain, paid: number): string => (gain.all ? `${HAD.has(gain.of) ? 'gain' : 'clear'} all ${WORDS[gain.of][1]}` : gainText(gain.of, gain.dice ?? (gain.same ? paid : gain.amount)));
 const payText = (of: PriceName, amount: number): string => `${HAD.has(of) ? 'spend' : 'mark'} ${amountText(of, amount)}`;
 const gainText = (of: PriceName, amount: number | string): string => `${HAD.has(of) ? 'gain' : 'clear'} ${amountText(of, amount)}`;
 const listed = (parts: readonly string[]): string => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)!}`);
@@ -414,11 +477,11 @@ export const limitText = ({ times, per }: { times: number; per: UsePeriod }): st
 export function useText(play: CardPlay, use: CardUse, state: CardState | undefined, amount = 1): string {
   const parts: string[] = [];
   const paid = listed(use.cost.map((price) => payText(price.of, paidOf(price, amount))));
-  const back = listed(use.gain.map((gain) => gainText(gain.of, gain.dice ?? gain.amount)));
+  const back = listed(use.gain.map((gain) => gainWords(gain, sameOf(use, amount))));
   if (paid || back) parts.push([paid, back].filter(Boolean).join(', '));
   if (use.experience !== undefined) parts.push(`next Experience ×${use.experience}`);
   if (use.advantage) parts.push('advantage');
-  if (use.roll) parts.push(`${use.roll.reaction ? 'Reaction: ' : ''}${use.roll.name} ${signed(use.roll.bonus)}${use.roll.difficulty ? ` vs ${use.roll.difficulty}` : ''}`);
+  if (use.roll) parts.push(`${use.roll.reaction ? 'Reaction: ' : ''}${use.roll.name} ${signed(boonsFor(play, state, use.roll.trait).reduce((sum, { value }) => sum + value, use.roll.bonus))}${use.roll.difficulty ? ` vs ${use.roll.difficulty}` : ''}`);
   const dice = diceOf(play, use, state, { amount });
   if (use.chain && dice) parts.push(`roll ${dice.slice(1)}s until one is lower`);
   else if (dice) parts.push(use.damage?.other ? `roll ${dice}` : `${dice} ${use.damage?.type ? `${use.damage.type} ` : ''}damage`);
@@ -439,6 +502,20 @@ export function bonusesText(play: CardPlay, names: readonly string[], boost: boo
   const added = armed.map((bonus) => `${signed(bonus.value * (bonus.experience ? other?.experience ?? 1 : 1))} ${bonus.name}`).join(', ');
   return [added, paid].filter(Boolean).join(' · ');
 }
+
+/** What a hero's bonuses for a while add to a roll with `trait`, each under the name of what gave it. */
+export const boonsFor = (play: CardPlay, state: CardState | undefined, trait: TraitName | 'spellcast' | undefined): CardBonus[] => {
+  const to = trait === 'spellcast' ? play.casts : trait;
+  return to === undefined ? [] : (state?.boons ?? []).flatMap((boon) => (boon.to === to && boon.value ? [{ name: boon.name, value: boon.value }] : []));
+};
+
+/** A bonus for a while in a few words: "+1 Instinct, next roll". */
+export const boonText = ({ to, value, die, until }: Boon): string =>
+  `+${die ?? ''}${value === undefined ? '' : signed(value)}`.replace(/^\+(?=[+-])/, '') + ` ${to === 'damage' ? 'weapon damage' : capital(to)}, ${until === 'rest' ? 'until a rest' : to === 'damage' ? 'next time' : 'next roll'}`;
+
+/** What using one of a thing up does, by the way picked. */
+export const wayText = (play: CardPlay, way: readonly CardUse[], state: CardState | undefined, amount = 1): string =>
+  capital(listed(way.map((use) => useText(play, use, state, amount)).map((text, index) => (index === 0 ? text : text.charAt(0).toLowerCase() + text.slice(1)))));
 
 /** Why a use was refused, for the player. */
 export function refusalText(refusal: PlayRefusal): string {
@@ -471,7 +548,7 @@ const isSmallText = (value: unknown): boolean => typeof value === 'string' && va
 const isCosts = (value: unknown): boolean => Array.isArray(value) && value.length <= PRICE_NAMES.length
   && value.every((price) => isObject(price) && isPrice(price.of) && isCount(price.amount) && price.amount >= 0 && isFlag(price.any));
 const isGains = (value: unknown): boolean => Array.isArray(value) && value.length <= PRICE_NAMES.length
-  && value.every((gain) => isObject(gain) && isPrice(gain.of) && isCount(gain.amount) && gain.amount >= 0 && maybe(gain.dice, (dice) => typeof dice === 'string' && DICE.test(dice)));
+  && value.every((gain) => isObject(gain) && isPrice(gain.of) && isCount(gain.amount) && gain.amount >= 0 && isFlag(gain.all) && isFlag(gain.same) && maybe(gain.dice, (dice) => typeof dice === 'string' && DICE.test(dice)));
 const isResult = (value: unknown): boolean => isObject(value) && isCount(value.least) && isCount(value.most) && isFlag(value.each) && isFlag(value.every) && isSmallText(value.text)
   && Array.isArray(value.options) && value.options.length <= PLAY_LIMITS.results && value.options.every((option) => isObject(option) && isCosts(option.cost) && isGains(option.gain));
 
@@ -508,6 +585,15 @@ function isUse(value: unknown): boolean {
     && isFlag(value.chain) && maybe(value.again, isAgain) && maybe(value.next, isNext) && isFlag(value.calms);
 }
 
+const isBoon = (value: unknown): value is Boon => isObject(value) && among(...TRAIT_NAMES, 'damage')(value.to) && maybe(value.value, isCount)
+  && maybe(value.die, (die) => typeof die === 'string' && /^\d{1,2}d\d{1,3}$/.test(die)) && (value.until === 'roll' || value.until === 'rest');
+const listOf = (value: unknown, most: number, check: (entry: unknown) => boolean): boolean => Array.isArray(value) && value.length <= most && value.every(check);
+
+const isItem = (value: unknown): boolean => isObject(value) && isName(value.id) && isName(value.name) && among('weapon', 'armor', 'item')(value.kind) && isFlag(value.worn)
+  && maybe(value.hand, among('primary', 'secondary', 'both')) && maybe(value.count, isPositive)
+  && maybe(value.about, (about) => typeof about === 'string' && about.length <= PLAY_LIMITS.about) && maybe(value.says, (says) => typeof says === 'string' && says.length <= PLAY_LIMITS.says)
+  && maybe(value.ways, (ways) => listOf(ways, PLAY_LIMITS.ways, (way) => listOf(way, PLAY_LIMITS.ways, isUse))) && maybe(value.boons, (boons) => listOf(boons, PLAY_LIMITS.ways, isBoon));
+
 export function isCardPlay(value: unknown): value is CardPlay {
   return isObject(value)
     && Array.isArray(value.tracks) && value.tracks.length <= PLAY_LIMITS.tracks && value.tracks.every(isTrack)
@@ -516,6 +602,7 @@ export function isCardPlay(value: unknown): value is CardPlay {
     && maybe(value.keeps, (keeps) => Array.isArray(keeps) && keeps.length <= PLAY_LIMITS.keeps && keeps.every(isKeep))
     && isFlag(value.duality)
     && (value.proficiency === undefined || (isObject(value.proficiency) && isCount(value.proficiency.base) && (value.proficiency.key === undefined || isName(value.proficiency.key))))
+    && maybe(value.gear, (gear) => listOf(gear, PLAY_LIMITS.items, isItem)) && maybe(value.casts, among(...TRAIT_NAMES))
     && (value.spellcast === undefined || isCount(value.spellcast)) && (value.tier === undefined || isCount(value.tier));
 }
 
@@ -536,6 +623,10 @@ export function isSheetPlay(value: unknown): value is SheetPlay {
       && maybe(value.dice, (dice) => Array.isArray(dice) && dice.length <= PLAY_LIMITS.dice && dice.every((index) => isCount(index) && index >= 0));
     case 'keep': return isName(value.keep) && isCount(value.value) && value.value >= 0;
     case 'again': return isName(value.use);
+    case 'gear': return isName(value.item) && (value.do === 'stow'
+      || (value.do === 'wear' && maybe(value.away, (away) => listOf(away, PLAY_LIMITS.ways, isName)) && isFlag(value.danger))
+      || (value.do === 'spend' && maybe(value.way, (way) => isCount(way) && way >= 0) && maybe(value.amount, isPositive)));
+    case 'drop': return isName(value.boon);
     default: return false;
   }
 }
@@ -548,7 +639,8 @@ export function isPlayRefusal(value: unknown): value is PlayRefusal {
 
 export function isCardState(value: unknown): value is CardState {
   return isObject(value) && isCounts(value.marks, PLAY_LIMITS.tracks) && maybe(value.used, (used) => isCounts(used, PLAY_LIMITS.uses)) && maybe(value.kept, (kept) => isCounts(kept, PLAY_LIMITS.keeps))
-    && maybe(value.next, (next) => isObject(next) && maybe(next.fear, isPositive) && maybe(next.die, isPositive) && maybe(next.weapon, isName));
+    && maybe(value.next, (next) => isObject(next) && maybe(next.fear, isPositive) && maybe(next.die, isPositive) && maybe(next.weapon, isName))
+    && maybe(value.boons, (boons) => listOf(boons, PLAY_LIMITS.boons, (boon) => isBoon(boon) && isName((boon as Rec & Boon).id) && isName((boon as Rec & Boon).name)));
 }
 
 export const isRollFrom = (value: unknown): value is RollFrom => isObject(value) && isName(value.tokenId) && maybe(value.use, isName) && maybe(value.again, isName)

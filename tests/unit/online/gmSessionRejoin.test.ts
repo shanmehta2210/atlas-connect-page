@@ -7,11 +7,9 @@ import { MemoryNetwork } from '../../fake/MemoryTransport';
 function gm() {
   const network = new MemoryNetwork();
   const requests: SessionPlayer[] = [];
-  const renamed: string[][] = [];
   let players: SessionPlayer[] = [];
   const session = new GmSession(network.host('gm'), {
     title: 'Table', onJoinRequest: (player) => requests.push(player), onRequestClosed: () => {}, onPlayersChanged: (list) => { players = list; },
-    onRenamed: (before, name) => { renamed.push([before, name]); },
   });
   session.start();
   const join = async (name: string, playerKey: string): Promise<{ link: PeerLink; received: ControlMessage[] }> => {
@@ -24,7 +22,7 @@ function gm() {
     link.send('control', encodeControl({ v: 1, type: 'join', fusion: 4, name, playerKey, client: { kind: 'web', version: '1' } }));
     return { link, received };
   };
-  return { session, requests, renamed, players: () => players, join };
+  return { session, requests, players: () => players, join };
 }
 
 describe('a player who comes back from another client', () => {
@@ -81,15 +79,18 @@ describe('a player who comes back from another client', () => {
     expect(t.players()[1]).not.toHaveProperty('sameNameAs');
   });
 
-  it('calls a player who comes back under a new name by that name, without asking', async () => {
+  it('asks the GM about a player who comes back under a new name, and gives them their own place under it', async () => {
     const t = gm();
     const first = await t.join('Anna', 'k1');
     const annaId = t.requests[0]!.playerId;
     t.session.allow(annaId);
     first.link.close();
     const again = await t.join('Mirelle', 'k1');
-    expect(t.requests).toHaveLength(1);
-    expect(t.renamed).toEqual([['Anna', 'Mirelle']]);
+    // A name brings the heroes remembered for it along: nobody takes one by calling themselves so.
+    expect(t.requests[1]).toMatchObject({ name: 'Mirelle', status: 'pending', knownAs: 'Anna' });
+    expect(t.requests[1]).not.toHaveProperty('sameNameAs');
+    expect(again.received).toEqual([]);
+    t.session.allow(t.requests[1]!.playerId);
     expect(t.players()).toEqual([{ playerId: annaId, name: 'Mirelle', status: 'admitted' }]);
     expect(again.received).toContainEqual(expect.objectContaining({ type: 'admitted', playerId: annaId }));
   });
@@ -133,9 +134,18 @@ describe('a player who comes back from another client', () => {
     moved.link.close();
 
     await t.join('Mirelle', 'k2');
-    expect(t.requests).toHaveLength(3);
-    expect(t.renamed).toEqual([['Laptop', 'Mirelle']]);
+    expect(t.requests[3]).toMatchObject({ name: 'Mirelle', knownAs: 'Laptop' });
+    t.session.allow(t.requests[3]!.playerId);
     expect(t.players().find((player) => player.status === 'admitted')).toEqual({ playerId: laptopId, name: 'Mirelle', status: 'admitted' });
+  });
+
+  it('leaves a player who is still connected where they are when their browser joins under another name too', async () => {
+    const t = gm();
+    await t.join('Anna', 'k1');
+    t.session.allow(t.requests[0]!.playerId);
+    await t.join('Mirelle', 'k1');
+    t.session.allow(t.requests[1]!.playerId);
+    expect(t.players().map(({ name, status }) => [name, status])).toEqual([['Anna', 'admitted'], ['Mirelle', 'admitted']]);
   });
 
   it('says nothing for a new name or for the same client', async () => {

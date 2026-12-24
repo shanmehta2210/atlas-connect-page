@@ -8,7 +8,8 @@
  */
 import { Component, MarkdownRenderer, type App } from 'obsidian';
 import { CARD_LIMITS, type CardRoll, type SheetCard } from '../../packages/atlas-host/src/sheets/sheetCards';
-import { dropHidden, findPlays, readyTabs } from './cardPlays';
+import { sentCardHtml } from '../../packages/atlas-host/src/sheets/cardMarkup';
+import { dropHidden, findPlays, readyTabs, stillShows, type GearIn } from './cardPlays';
 
 /** About the width of a player's drawer, so Atlas picks the columns the player will see. */
 const CARD_WIDTH = 330;
@@ -37,11 +38,12 @@ function splitSelectors(text: string): string[] {
   return parts.map((part) => part.trim()).filter(Boolean);
 }
 
-function matchesAny(selector: string, elements: readonly Element[]): boolean {
+/** Whether `selector` styles `card` or anything in it; asked of the browser once, not of each element: Obsidian has thousands of rules. */
+function matchesAny(selector: string, card: Element): boolean {
   // What is left of a `:not(:hover)` says nothing either way.
   const plain = selector.replace(DYNAMIC, '').replace(/:(?:not|is|where)\(\s*\)/g, '').trim() || '*';
   try {
-    return elements.some((element) => element.matches(plain));
+    return card.matches(plain) || card.querySelector(plain) !== null;
   } catch {
     return false;
   }
@@ -55,14 +57,14 @@ export function scopeSelector(selector: string): string {
     .replace(/(^|[\s>+~(,])body(?=$|[\s.:#[>+~),])/g, '$1:where([data-connect-body])');
 }
 
-/** The rules of the window's style sheets that style an element of `elements`, in their order, scoped. */
-function rulesFor(elements: readonly Element[], doc: Document): string[] {
+/** The rules of the window's style sheets that style `card` or an element in it, in their order, scoped. */
+function rulesFor(card: Element, doc: Document): string[] {
   const kept: string[] = [];
   const walk = (rules: CSSRuleList): string[] => {
     const out: string[] = [];
     for (const rule of Array.from(rules)) {
       if (rule instanceof CSSStyleRule) {
-        const selectors = splitSelectors(rule.selectorText).filter((selector) => matchesAny(selector, elements));
+        const selectors = splitSelectors(rule.selectorText).filter((selector) => matchesAny(selector, card));
         if (selectors.length > 0) {
           const body = rule.cssText.slice(rule.cssText.indexOf('{'));
           out.push(`${selectors.map(scopeSelector).join(', ')} ${body}`);
@@ -221,7 +223,7 @@ function putTokenArt(app: App, root: Element, art: TokenArt): void {
  * its file holds it, null where the note names none that was found) hides from players, and with what they can mark, add
  * to a roll and use on it (`cardPlays.ts`). Null when this Atlas draws none.
  */
-export async function captureCard(app: App, notePath: string, art: TokenArt | null = null, template: unknown = null): Promise<SheetCard | null> {
+export async function captureCard(app: App, notePath: string, art: TokenArt | null = null, template: unknown = null, gearIn: GearIn | null = null): Promise<SheetCard | null> {
   const doc = document;
   // Outside a note, as Atlas draws its own sheets: a note's table rules would widen the ability tables past the card.
   const container = createDiv();
@@ -239,9 +241,14 @@ export async function captureCard(app: App, notePath: string, art: TokenArt | nu
     const root = container.firstElementChild ?? container;
     if (art) putTokenArt(app, root, art);
     dropHidden(root, template);
+    // Atlas may have drawn it another way than is known here: then nobody gets the card, but the text sheet, which leaves those fields out itself.
+    if (stillShows(root, template, app.metadataCache.getCache(notePath)?.frontmatter)) {
+      console.warn(`[Atlas VTT Connect] The stat block of ${notePath} shows a field its template hides from players; it is not sent as a card.`);
+      return null;
+    }
     readyTabs(root);
     // Before the rolls are numbered: a dice link a button stands for is that button, no roll of its own.
-    const play = findPlays(root, template);
+    const play = findPlays(root, template, gearIn);
 
     const rolls: CardRoll[] = [];
     for (const link of Array.from(root.querySelectorAll<HTMLElement>('[data-formula]'))) {
@@ -254,8 +261,7 @@ export async function captureCard(app: App, notePath: string, art: TokenArt | nu
       rolls.push({ formula, text: (link.textContent ?? '').trim().slice(0, CARD_LIMITS.rollText), label: rollLabel(link, formula).slice(0, CARD_LIMITS.label) });
     }
 
-    const elements = [container, ...Array.from(container.querySelectorAll('*'))];
-    const rules = rulesFor(elements, doc).join('\n');
+    const rules = rulesFor(container, doc).join('\n');
     const frames = keyframesFor(rules, doc).join('\n');
     // The variables read inline too: Atlas sets some on its elements (`--atlas-sb-max-columns`).
     const inline = Array.from(container.querySelectorAll('[style]')).map((element) => element.getAttribute('style') ?? '').join(';');
@@ -270,7 +276,7 @@ export async function captureCard(app: App, notePath: string, art: TokenArt | nu
       image.removeAttribute('srcset');
     }
 
-    const outer = container.outerHTML.replace(/ style="position: fixed;[^"]*"/, '').replace(/ aria-hidden="true"/, '');
+    const outer = sentCardHtml(container.outerHTML.replace(/ style="position: fixed;[^"]*"/, '').replace(/ aria-hidden="true"/, ''), doc);
     if (outer.length > CARD_LIMITS.html || css.length > CARD_LIMITS.css) {
       console.warn(`[Atlas VTT Connect] The stat block of ${notePath} is too large to send as a card (${outer.length} + ${css.length} characters).`);
       return null;

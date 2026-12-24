@@ -6,6 +6,7 @@
  * Obsidian tab share its one style.
  */
 import type { AdvantageSide } from '../packages/atlas-host/src/sheets/sheets';
+import { boonText, type CardBoon } from '../packages/atlas-host/src/sheets/cardPlay';
 import type { RollOffer } from '../src/app/online/page/rollOffers';
 import { styleRoot } from './cardView.mts';
 
@@ -15,6 +16,8 @@ export interface SheetBarNow {
   reaction: boolean | null;
   /** What the next roll adds and costs; empty for nothing. */
   added: string;
+  /** What the hero has for a while from things used up. */
+  boons: readonly CardBoon[];
   /** What the last rolls bring. */
   offers: readonly RollOffer[];
   /** The dice picked for an offer that rolls some again, by its id: their places in the roll. */
@@ -31,6 +34,8 @@ export interface SheetBarActions {
   reaction(): void;
   /** Switches off what the next roll adds. */
   clear(): void;
+  /** A bonus for a while is over. */
+  drop(boon: CardBoon): void;
   /** Takes an offer, by the button tapped. */
   take(offer: RollOffer, button: number): void;
   /** Waves an offer away. */
@@ -73,6 +78,9 @@ const CSS = `
 .offer.is-quiet .take { border-color: var(--accent, var(--interactive-accent)); background: transparent; color: var(--accent, var(--text-accent)); font-weight: 600; }
 .offer .die { min-width: 38px; padding: 0 6px; text-align: center; font-variant-numeric: tabular-nums; }
 button:disabled { opacity: 0.45; cursor: default; }
+.boons { display: flex; flex-wrap: wrap; gap: 6px; }
+.boon { display: inline-flex; align-items: center; min-height: 30px; padding-inline-start: 11px; border: 1px solid var(--accent, var(--interactive-accent)); border-radius: 99px; font-size: 12px; font-weight: 600; }
+.boon > button { min-height: 30px; padding: 0 10px 1px; border: 0; font-size: 16px; line-height: 1; }
 .message { color: var(--text, var(--text-normal)); font-weight: 600; }
 button {
   appearance: none; -webkit-appearance: none; box-sizing: border-box; min-height: 34px; margin: 0; padding: 0 12px; border: 1px solid var(--border, var(--background-modifier-border));
@@ -96,6 +104,8 @@ export class SheetBar {
   private drawn = '';
   /** The rows the player opened, by their offer. */
   private readonly unfolded = new Set<string>();
+  private readonly boons: HTMLElement;
+  private boonsDrawn = '';
   private readonly criticalRow: HTMLElement;
   private readonly critical: HTMLButtonElement;
   private readonly damage: HTMLElement;
@@ -126,6 +136,8 @@ export class SheetBar {
     this.offers.setAttribute('aria-live', 'polite');
     this.offers.setAttribute('aria-label', 'What your roll brings');
     this.offers.setAttribute('role', 'group');
+    this.boons = el('boons');
+    this.boons.hidden = true;
     this.criticalRow = el('row');
     const hit = el('words');
     hit.textContent = 'Next damage roll';
@@ -147,7 +159,7 @@ export class SheetBar {
     this.reaction = button('Reaction', () => actions.reaction());
     this.reaction.setAttribute('aria-description', 'For a reaction roll');
     next.append(sides, this.reaction);
-    styleRoot(this.element.attachShadow({ mode: 'open' }), CSS, this.message, this.offers, this.criticalRow, this.damage, this.addedRow, next);
+    styleRoot(this.element.attachShadow({ mode: 'open' }), CSS, this.message, this.boons, this.offers, this.criticalRow, this.damage, this.addedRow, next);
   }
 
   private offer(offer: RollOffer, picked: ReadonlySet<number>): HTMLElement {
@@ -205,6 +217,22 @@ export class SheetBar {
     if (drawn !== this.drawn) {
       this.drawn = drawn;
       this.offers.replaceChildren(...now.offers.map((offer) => this.offer(offer, picked(offer))));
+    }
+    const boons = JSON.stringify(now.boons);
+    if (boons !== this.boonsDrawn) {
+      this.boonsDrawn = boons;
+      this.boons.hidden = now.boons.length === 0;
+      this.boons.replaceChildren(...now.boons.map((boon) => {
+        const chip = this.doc.createElement('span');
+        chip.className = 'boon';
+        const over = this.doc.createElement('button');
+        over.type = 'button';
+        over.textContent = '\u00d7';
+        over.setAttribute('aria-label', `${boon.name}: over`);
+        over.addEventListener('click', () => this.actions.drop(boon));
+        chip.append(`${boon.name}: ${boonText(boon)}`, over);
+        return chip;
+      }));
     }
     this.criticalRow.hidden = now.critical === null;
     this.critical.setAttribute('aria-pressed', String(now.critical === true));

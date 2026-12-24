@@ -17,6 +17,9 @@ export type PageScreen =
   /** `reconnect`: the connection dropped and is being tried again; a Reconnect button tries at once. */
   | { kind: 'table'; title: string; connection: string; reconnect?: true };
 
+export const FRAMED_TEXT = 'This page is shown inside another one. Open the link in a tab of its own to join.';
+/** A link may name a connection server of its own; whoever runs that server could stand between a player and the GM. */
+export const linkServerText = (host: string): string => `This link connects through ${host}. Join only if your GM told you to expect that.`;
 export const INCOMPLETE_LINK_TEXT = 'This link is incomplete. Ask your GM for the join link again.';
 export const NAME_PROBLEM_TEXT = 'Enter a name of up to 40 characters.';
 export const NO_CANVAS_TEXT = "This browser can't draw the map. Try another browser.";
@@ -38,7 +41,8 @@ const DOOR_TEXTS: Readonly<Record<DoorRefusal, string>> = {
 export const doorRefusedText = (reason?: DoorRefusal): string => (reason ? DOOR_TEXTS[reason] : 'That door stays as it is.');
 
 const DENIED_TEXT = 'The GM did not let you in.';
-const UNREACHABLE_TEXT = "Couldn't connect. Check the link, or your GM may need to add a relay server in Atlas settings.";
+const UNREACHABLE_TEXT = "Your network and your GM's could not connect. Try another network (mobile data in place of Wi-Fi, or the other way round) and turn off a VPN. If it stays like this, ask your GM to add a relay in Connect's settings.";
+const NOT_OPEN_TEXT = 'This link is not open just now. Your GM may have started again: ask for the newest link.';
 const REASONS: Record<string, string> = {
   denied: DENIED_TEXT,
   kicked: 'The GM removed you from the session.',
@@ -47,6 +51,7 @@ const REASONS: Record<string, string> = {
   ended: 'The session ended.',
   replaced: 'You joined from another tab.',
   unreachable: UNREACHABLE_TEXT,
+  'not-open': NOT_OPEN_TEXT,
   'connection-lost': 'Lost the connection to your GM.',
 };
 /** Why a session ended, as the join page says it. Own keys only: a reason from the network such as `constructor` must not reach the prototype. */

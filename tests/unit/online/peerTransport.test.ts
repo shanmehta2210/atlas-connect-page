@@ -72,6 +72,7 @@ vi.mock('peerjs', () => ({ Peer: FakePeer }));
 
 const { createPeerHost, createPeerClient, LINK_OPEN_TIMEOUT_MS, FLUSH_CAP_MS, FLUSH_GRACE_MS, FLUSH_POLL_MS } = await import('../../../src/app/online/transport/PeerTransport');
 const { peerHostId, peerOptions, PEER_ID_PATTERN } = await import('../../../src/app/online/transport/peerOptions');
+const { PLAYER_BLOCKED } = await import('../../../src/app/online/transport/types');
 
 afterEach(() => { peers.length = 0; vi.useRealTimers(); });
 
@@ -180,6 +181,26 @@ describe('PeerTransport', () => {
     expect(assets.closed).toBe(true); // asked to close although it never opened
     assets.emit('open');
     expect(links).toHaveLength(0);
+  });
+
+  it('tells the host of a player no channel of whom opened, and of no other', async () => {
+    vi.useFakeTimers();
+    const { peer, host } = await openedHost();
+    const errors: string[] = [];
+    host.onError((error) => errors.push(error.code));
+    const knock = (id: string): FakeConnection[] => ['control', 'assets'].map((label) => new FakeConnection(`p${id}`, label, { linkId: id }));
+    const [blocked, half, closed] = [knock('L1'), knock('L2'), knock('L3')];
+    for (const connection of [...blocked, ...half, ...closed]) peer.emit('connection', connection);
+    half[0]!.emit('open');
+    // Gone before the time was up: they changed their mind.
+    closed[0]!.emit('close');
+    await vi.advanceTimersByTimeAsync(LINK_OPEN_TIMEOUT_MS);
+    expect(errors).toEqual([PLAYER_BLOCKED]);
+    expect(blocked.every((connection) => connection.closed)).toBe(true);
+    peer.emit('connection', knock('L4')[0]!);
+    host.close();
+    await vi.advanceTimersByTimeAsync(LINK_OPEN_TIMEOUT_MS);
+    expect(errors).toHaveLength(1);
   });
 
   it('reconnects signaling with backoff while hosting, and never after close', async () => {

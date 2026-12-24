@@ -12,7 +12,7 @@ describe('ConnectSettingsStore', () => {
     const store = await ConnectSettingsStore.load(plugin, memoryKeyValueStore());
     expect(store.get().playerPageUrl).toBe('https://my.example/page/');
     const fresh = await ConnectSettingsStore.load(fakeDataPlugin(null), memoryKeyValueStore());
-    expect(fresh.get().playerPageUrl).toBe('https://evoljoaobento.github.io/atlas-vtt-connect/');
+    expect(fresh.get().playerPageUrl).toBe('https://shanmehta2210.github.io/atlas-connect-page/');
     store.set({ playerName: 'GM' });
     expect(plugin.saved).toHaveLength(0);
     vi.advanceTimersByTime(500);
@@ -21,7 +21,34 @@ describe('ConnectSettingsStore', () => {
 
   it("moves the fork's old default player page to Connect's", async () => {
     const store = await ConnectSettingsStore.load(fakeDataPlugin({ online: { playerPageUrl: 'https://evoljoaobento.github.io/atlas-vtt/' } }), memoryKeyValueStore());
-    expect(store.get().playerPageUrl).toBe('https://evoljoaobento.github.io/atlas-vtt-connect/');
+    expect(store.get().playerPageUrl).toBe('https://shanmehta2210.github.io/atlas-connect-page/');
+  });
+
+  it("moves the original author's page too, which knows nothing of what this version sends", async () => {
+    const store = await ConnectSettingsStore.load(fakeDataPlugin({ online: { playerPageUrl: 'https://evoljoaobento.github.io/atlas-vtt-connect' } }), memoryKeyValueStore());
+    expect(store.get().playerPageUrl).toBe('https://shanmehta2210.github.io/atlas-connect-page/');
+  });
+
+  it("keeps the relays' logins on this device, never in the vault's file", async () => {
+    vi.useFakeTimers();
+    const relay = { urls: 'turn:relay.example.org:3478', username: 'u', credential: 'secret-word' };
+    const local = memoryKeyValueStore();
+    // Out of a file that still holds them (an older version's, or one put there by hand), once.
+    const plugin = fakeDataPlugin({ online: { playerName: 'GM', turnServers: [relay] } });
+    const store = await ConnectSettingsStore.load(plugin, local);
+    expect(store.get().turnServers).toEqual([relay]);
+    expect(plugin.saved.at(-1)).toMatchObject({ online: { playerName: 'GM' } });
+    expect(JSON.stringify(plugin.saved.at(-1))).not.toContain('secret-word');
+    const again = await ConnectSettingsStore.load(fakeDataPlugin(plugin.saved.at(-1)), local);
+    expect(again.get().turnServers).toEqual([relay]);
+    again.set({ turnServers: [] });
+    await again.flush();
+    expect((await ConnectSettingsStore.load(fakeDataPlugin(null), local)).get().turnServers).toEqual([]);
+    // Where the device refuses them they stay in the file: a relay lost at every start would be worse.
+    const refusing = { get: () => null, set: () => undefined } as unknown as typeof local;
+    const kept = fakeDataPlugin({ online: { turnServers: [relay] } });
+    await ConnectSettingsStore.load(kept, refusing);
+    expect(kept.saved.at(-1)).toMatchObject({ online: { turnServers: [relay] } });
   });
 
   it('knows which settings changed while the settings step is not done, and moves the old default page with or without its slash', async () => {
@@ -30,7 +57,7 @@ describe('ConnectSettingsStore', () => {
     store.set({ playerName: 'GM', keepImages: false });
     expect([...store.changedSinceLoad]).toEqual(['playerName', 'keepImages']);
     const slashless = await ConnectSettingsStore.load(fakeDataPlugin({ online: { playerPageUrl: 'https://evoljoaobento.github.io/atlas-vtt' } }), memoryKeyValueStore());
-    expect(slashless.get().playerPageUrl).toBe('https://evoljoaobento.github.io/atlas-vtt-connect/');
+    expect(slashless.get().playerPageUrl).toBe('https://shanmehta2210.github.io/atlas-connect-page/');
     const lookalike = await ConnectSettingsStore.load(fakeDataPlugin({ online: { playerPageUrl: 'https://evoljoaobento.github.io/atlas-vtt-x/' } }), memoryKeyValueStore());
     expect(lookalike.get().playerPageUrl).toBe('https://evoljoaobento.github.io/atlas-vtt-x/');
     expect(FORK_PLAYER_PAGE_URL).toBe('https://evoljoaobento.github.io/atlas-vtt/');

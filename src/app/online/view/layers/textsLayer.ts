@@ -26,6 +26,8 @@ export function textFont(text: PlayerText): string {
 /** `fonts`: how many fonts have arrived so far; widths measured in the browser's stand-in for one are measured again. */
 export function createTextsLayer(options: { fonts?: () => number } = {}): PlayerLayer {
   const widths = new Map<string, number>();
+  /** Each text's lines, worked out once. */
+  let split = new WeakMap<object, string[]>();
   let arrived = 0;
   const measure = (surface: ViewSurface, line: string, font: string): number => {
     const key = `${font}\n${line}`;
@@ -40,10 +42,11 @@ export function createTextsLayer(options: { fonts?: () => number } = {}): Player
   return {
     draw(surface, frame): void {
       const now = options.fonts?.() ?? 0;
-      if (now !== arrived) { arrived = now; widths.clear(); }
+      if (now !== arrived) { arrived = now; widths.clear(); split = new WeakMap(); }
       for (const text of Object.values(frame.scene.texts)) {
         const font = textFont(text);
-        const lines = textLines(text, (part) => measure(surface, part, font));
+        const lines = split.get(text) ?? textLines(text, (part) => measure(surface, part, font));
+        split.set(text, lines);
         const width = text.width ?? lines.reduce((widest, line) => Math.max(widest, measure(surface, line, font)), 0);
         const lineHeight = text.fontSize * TEXT_LINE_SPACING;
         const height = lines.length * lineHeight;

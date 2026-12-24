@@ -10,6 +10,8 @@ import {
   choicesOfKeep, dealsDamage, keptNumber, keptOf, limitText, mostOf, rulesText, settleUse, usedUp, useText, whenText,
   type CardBonus, type CardKeep, type CardPlay, type CardState, type CardTrack, type CardUse,
 } from '../packages/atlas-host/src/sheets/cardPlay';
+import { GEAR_CSS, gearList, type GearActions } from './cardGear.mts';
+import { damageHelper, LOOK_CSS, lookIcon, marksOf, shapeOf, thresholdsOf } from './cardLook.mts';
 
 /** What the card shows now. */
 export interface CardNow {
@@ -22,11 +24,15 @@ export interface CardNow {
   critical: boolean;
   /** The uses asked for and not answered yet, by id. */
   waiting: ReadonlySet<string>;
+  /** The thing of the hero's gear that is being changed. */
+  changing: string | null;
 }
 
 /** What a tap on the card asks for. */
-export interface CardActions {
+export interface CardActions extends GearActions {
   mark(track: CardTrack, value: number): void;
+  /** Several values at once, by the tracks' keys, and what there is to say of it (empty for nothing). */
+  marks(values: Record<string, number>, says: string): void;
   use(use: CardUse, amount: number): void;
   /** Sets a number the hero keeps beside an ability. */
   keep(keep: CardKeep, value: number): void;
@@ -36,7 +42,7 @@ export interface CardActions {
   boost(): void;
 }
 
-const NOTHING: CardNow = { armed: new Set(), boost: false, critical: false, waiting: new Set() };
+const NOTHING: CardNow = { armed: new Set(), boost: false, critical: false, waiting: new Set(), changing: null };
 
 /** Runs `run` on a click, and on Enter and Space where the element is no button; a dice link inside does its own. */
 function onTap(element: HTMLElement, run: () => void): void {
@@ -52,6 +58,20 @@ function onTap(element: HTMLElement, run: () => void): void {
   });
 }
 
+/** How often one name may stand on a card: a track in two of its tabs, say. */
+const TIMES_ON_CARD = 4;
+
+/** The places of a card that carry `mark`, each name a few times at most: every one gets buttons of its own. */
+function partsOf(root: HTMLElement, mark: string): HTMLElement[] {
+  const times = new Map<string, number>();
+  return [...root.querySelectorAll<HTMLElement>(`[${mark}]`)].filter((element) => {
+    const name = element.getAttribute(mark) ?? '';
+    const seen = (times.get(name) ?? 0) + 1;
+    times.set(name, seen);
+    return seen <= TIMES_ON_CARD;
+  });
+}
+
 export class CardPlayView {
   private readonly doc: Document;
   private readonly parts: Array<(now: CardNow) => void> = [];
@@ -60,11 +80,14 @@ export class CardPlayView {
   constructor(root: HTMLElement, private readonly play: CardPlay, private readonly actions: CardActions | null) {
     this.doc = root.ownerDocument;
     if (play.duality) root.setAttribute('data-connect-duality', '');
-    for (const element of root.querySelectorAll<HTMLElement>('[data-connect-track]')) this.track(element);
-    for (const element of root.querySelectorAll<HTMLElement>('[data-connect-bonus]')) this.bonus(element);
-    for (const element of root.querySelectorAll<HTMLElement>('[data-connect-uses]')) this.uses(element);
-    for (const element of root.querySelectorAll<HTMLElement>('[data-connect-keep]')) this.keep(element);
-    for (const element of root.querySelectorAll<HTMLElement>('[data-connect-use]')) this.useLink(element);
+    for (const element of partsOf(root, 'data-connect-track')) this.track(element);
+    for (const element of partsOf(root, 'data-connect-bonus')) this.bonus(element);
+    for (const element of partsOf(root, 'data-connect-uses')) this.uses(element);
+    for (const element of partsOf(root, 'data-connect-keep')) this.keep(element);
+    for (const element of partsOf(root, 'data-connect-use')) this.useLink(element);
+    if (play.duality) this.damage(root);
+    const gear = gearList(root, play, actions);
+    if (gear) this.parts.push(gear);
     this.show(NOTHING);
   }
 
@@ -118,16 +141,19 @@ export class CardPlayView {
   }
 
   /**
-   * A row of boxes, between a minus and a plus where it has more than one. As on Atlas's own sheet, a box marks up to
-   * itself, and the last one marked takes itself back.
+   * A row of boxes, with a minus and a plus beside it where it has more than one. As on Atlas's own sheet, a box marks up
+   * to itself, and the last one marked takes itself back.
    */
   private boxes(element: HTMLElement, track: CardTrack, mark: ((value: number) => void) | null): void {
+    const shape = this.play.duality ? shapeOf(track) : null;
     const boxes = Array.from({ length: track.max }, (_, index) => {
       const box = mark ? this.button('atlas-sb-track-box', `${track.label} ${index + 1}`) : this.span('atlas-sb-track-box');
       if (mark) box.addEventListener('click', () => mark(keptOf(track, this.now.state) === index + 1 ? index : index + 1));
+      if (shape) box.append(lookIcon(this.doc, shape));
       return box;
     });
     element.replaceChildren(...boxes);
+    if (shape) element.setAttribute('data-connect-of', track.of!);
     if (mark) {
       element.classList.add('connect-live');
       element.setAttribute('role', 'group');
@@ -135,8 +161,9 @@ export class CardPlayView {
     }
     const steps = mark && track.max > 1 ? this.steps(track, mark) : null;
     if (steps) {
-      element.before(steps.less);
-      element.after(steps.more);
+      const pair = this.span('connect-steps');
+      pair.append(steps.less, steps.more);
+      element.after(pair);
     }
     this.parts.push(({ state }) => {
       const value = keptOf(track, state);
@@ -148,6 +175,20 @@ export class CardPlayView {
       if (mark) element.setAttribute('aria-label', `${track.label}: ${value} of ${track.max}`);
       else element.setAttribute('aria-valuenow', String(value));
     });
+  }
+
+  /** Under the hero's thresholds how many Hit Points each marks, and a button that works it out for so much damage. */
+  private damage(root: HTMLElement): void {
+    const thresholds = thresholdsOf(root);
+    if (!thresholds || !this.play.tracks.some((track) => track.of === 'hp')) return;
+    for (const prop of ['major', 'severe'] as const) {
+      root.querySelector(`.atlas-sb-metric__number[data-prop="${prop}"]`)?.append(this.span('connect-marks', `marks ${marksOf(thresholds[prop], thresholds)} HP`));
+    }
+    const { actions } = this;
+    const helper = actions && damageHelper(this.doc, this.play, thresholds, (values, says) => actions.marks(values, says));
+    if (!helper) return;
+    root.querySelector('.atlas-sb-metric__number[data-prop="major"]')?.closest('.atlas-sb-metric')?.append(helper.element);
+    this.parts.push(({ state }) => helper.show(state));
   }
 
   /** A bar with its numbers, or the numbers alone ("5 / 6"), between a minus and a plus. */
@@ -366,15 +407,23 @@ export function wireTabs(root: HTMLElement, open: Map<string, string>): void {
         tab.tabIndex = tab === picked ? 0 : -1;
       }
       for (const panel of panels) panel.hidden = panel.dataset.connectPanel !== picked.dataset.connectTab;
+      // In a row with more tabs than fit, the open one is in sight.
+      if (list.scrollWidth > list.clientWidth) list.scrollLeft = picked.offsetLeft - (list.clientWidth - picked.offsetWidth) / 2;
+    };
+    // Read far down one tab, the next one opens at its start.
+    const turnTo = (picked: HTMLElement): void => {
+      pick(picked);
+      const home = list.parentElement;
+      if (home && home.getBoundingClientRect().top < list.getBoundingClientRect().top - 1) home.scrollIntoView?.({ block: 'start' });
     };
     tabs.forEach((tab, index) => {
-      tab.addEventListener('click', () => pick(tab));
+      tab.addEventListener('click', () => turnTo(tab));
       tab.addEventListener('keydown', (event) => {
         const by = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
         if (by === 0) return;
         event.preventDefault();
         const next = tabs[(index + by + tabs.length) % tabs.length]!;
-        pick(next);
+        turnTo(next);
         next.focus({ preventScroll: true });
       });
     });
@@ -475,19 +524,12 @@ export const PLAY_CSS = `
 }
 .connect-step::after { content: ''; position: absolute; inset: -4px; }
 .connect-step:disabled { opacity: 0.35; cursor: default; }
-/* Around a row of boxes: the boxes go to a second line between them where there are too many for one. */
-.atlas-sb-track-value > .connect-step { align-self: center; }
-.atlas-sb-track-value > .connect-step:first-child { margin-inline-end: 9px; }
-.atlas-sb-track-value > .connect-step:last-child { margin-inline-start: 9px; }
+/* Beside a row of boxes, which goes on in a second line where there are too many for one. */
+.atlas-sb-track-value > .connect-steps { align-self: center; margin-inline-start: 9px; }
 .atlas-sb-track-value > .connect-live { min-width: 0; align-self: center; }
 .connect-count { display: inline-flex; align-items: center; gap: 9px; vertical-align: middle; }
-/* A hero's tracks one under the other: close together, their boxes in one column. */
-[data-connect-duality] .atlas-sb-track > .atlas-sb-label { display: inline-block; min-width: min(5.8em, 20%); }
-[data-connect-duality] [data-block="track"] + [data-block="track"] { margin-top: 8px !important; }
 [data-connect-duality] .atlas-sb-stack > [data-block="pairs"]:first-child { margin-top: 8px !important; }
-/* On a phone the sheet covers the lower part of the screen: a group of numbers that say what they are needs no name of its own. */
-@media (max-width: 600px), (max-height: 500px) { [data-connect-duality] .atlas-sb-metric__heading { display: none !important; } }
-[data-connect-tab] { cursor: pointer; padding-block: 8px !important; touch-action: manipulation; }
+[data-connect-tab] { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 [data-connect-bonus][role="switch"] {
   display: flex !important; box-sizing: border-box; width: 100%; align-items: center; justify-content: space-between; gap: 8px !important; min-height: 40px; padding: 6px 10px;
   border: 1px solid var(--background-modifier-border, #8886); border-radius: 8px; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none;
@@ -541,4 +583,4 @@ export const PLAY_CSS = `
 [data-connect-duality] .atlas-sb-entries > .atlas-sb-trait > .atlas-sb-trait-name { display: block; margin: 0 0 2px !important; font-size: var(--font-ui-medium, 15px); font-style: normal !important; font-weight: 600; }
 /* A card's first line ("Codex, level 1") stands on its own. */
 [data-connect-duality] .atlas-sb-trait > .atlas-sb-markdown > em:first-child { display: block; color: var(--text-muted, inherit); font-size: 12px; }
-`;
+${LOOK_CSS}${GEAR_CSS}`;

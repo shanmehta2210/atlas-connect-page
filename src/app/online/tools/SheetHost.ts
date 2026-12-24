@@ -28,12 +28,13 @@ import { SHEET_LIMITS, sheetColor, signed, type AdvantageSide, sheetRollFormula,
 import type { HeroNumbers } from '../../../connect/heroNumbers';
 import type { StockValues } from '../../../connect/stockValues';
 import type { PlayerRollExtras, PlayerRolls } from './DiceHost';
-import { SheetPlays, type PlayedToken } from './SheetPlays';
+import type { GearChange, GearDone } from '../../../connect/heroGear';
+import { SheetPlays, type AskedGear, type PlayedToken } from './SheetPlays';
 import { combinedSide, writtenSide } from '../../../../packages/atlas-shared/src/index';
 import { buildPlayerSheet } from '../../../../packages/atlas-host/src/sheets/templateSheets';
 import { cardRollFormula, type SheetCard } from '../../../../packages/atlas-host/src/sheets/sheetCards';
 import { isCheck, type CardPlay, type PlayRefusal } from '../../../../packages/atlas-host/src/sheets/cardPlay';
-import { wholeTrait } from '../../../../packages/atlas-host/src/sheets/abilityText';
+import { TRAIT_NAMES, wholeTrait } from '../../../../packages/atlas-host/src/sheets/abilityText';
 
 /** A sheets message stays under this, well inside a control message, with room for the envelope. */
 const SHEETS_BUDGET_BYTES = Math.floor(MAX_CONTROL_MESSAGE_BYTES * 0.75);
@@ -64,6 +65,8 @@ export interface SheetHostOptions {
   values?: StockValues | null;
   /** The numbers heroes keep beside their abilities; without it they hold for the session. */
   kept?: HeroNumbers | null;
+  /** Changes what the hero of a token owns in their note; null where that did not happen. Without it nothing is put on, away or used up. */
+  changeGear?(token: Character, change: GearChange): Promise<GearDone | null>;
   /** Tells the GM what a player used that no roll shows. */
   notify?(message: string): void;
   now?: () => number;
@@ -151,9 +154,13 @@ export class SheetHost implements SessionHandler {
   /** The player whose request is being settled: they are told once, with the answer. */
   private answering: string | null = null;
   private readonly plays: SheetPlays;
+  /** Heroes whose note is being changed: one thing at a time. */
+  private readonly changing = new Set<string>();
   private readonly cache = new Map<string, { at: number; sheet: PlayerSheet | null }>();
   private readonly limit = new RateLimit(SHEET_LIMITS.rollsPerSecond);
   private readonly playLimit = new RateLimit(PLAYS_PER_SECOND);
+  /** Requests too many a player is still told about. */
+  private readonly busyLimit = new RateLimit(5);
 
   constructor(private readonly options: SheetHostOptions) {
     this.plays = new SheetPlays({
@@ -187,6 +194,7 @@ export class SheetHost implements SessionHandler {
     this.takesValues.clear();
     this.seen.clear();
     this.cache.clear();
+    this.changing.clear();
     this.plays.forget();
   }
 
@@ -208,7 +216,7 @@ export class SheetHost implements SessionHandler {
     const added = message.roll.with;
     if (added) this.takesValues.add(player.playerId);
     if (!this.limit.allow(player.playerId, this.now())) {
-      if (added) this.refuse(player.playerId, message.tokenId, { reason: 'busy' });
+      if (added && this.busyLimit.allow(player.playerId, this.now())) this.refuse(player.playerId, message.tokenId, { reason: 'busy' });
       return;
     }
     const found = this.sheetRoll(player, message.tokenId, message.roll);
@@ -225,9 +233,11 @@ export class SheetHost implements SessionHandler {
       // On a sheet that is played from, what the roll may bring is read off it.
       ...('reason' in token ? {} : { from: { tokenId: message.tokenId, ...reaction } }),
     };
-    if (!added || !isCheck(found.formula)) this.options.rollFor(player, found.formula, extras);
+    const trait = isCheck(found.formula) ? TRAIT_NAMES.find((name) => name === wholeTrait(found.label).toLowerCase()) : undefined;
+    const boon = !('reason' in token) && this.plays.hasBoon(token, trait);
+    if ((!added && !boon) || !isCheck(found.formula)) this.options.rollFor(player, found.formula, extras);
     else {
-      const refusal = 'reason' in token ? token : this.plays.roll(player, token, found.formula, extras, added);
+      const refusal = 'reason' in token ? token : this.plays.roll(player, token, found.formula, extras, added ?? { bonuses: [] }, trait);
       if (refusal) this.refuse(player.playerId, message.tokenId, refusal);
     }
     // Damage paid for ahead holds for one attack: a sheet that showed it does no more.
@@ -238,7 +248,16 @@ export class SheetHost implements SessionHandler {
   private play(player: SessionPlayer, { tokenId, play, seq }: SheetPlayMessage): void {
     const { playerId } = player;
     this.takesValues.add(playerId);
-    const token = this.playLimit.allow(playerId, this.now()) ? this.playedToken(playerId, tokenId) : { reason: 'busy' as const };
+    if (!this.playLimit.allow(playerId, this.now())) {
+      // Nothing is worked out for a request too many.
+      if (this.busyLimit.allow(playerId, this.now())) this.refuse(playerId, tokenId, { reason: 'busy' }, seq);
+      return;
+    }
+    const token = this.playedToken(playerId, tokenId);
+    if (play.kind === 'gear' && !('reason' in token)) {
+      void this.gear(player, token, play, seq);
+      return;
+    }
     let refusal: PlayRefusal | null;
     this.answering = playerId;
     try {
@@ -249,6 +268,39 @@ export class SheetHost implements SessionHandler {
     } finally {
       this.answering = null;
     }
+    if (refusal) this.refuse(playerId, tokenId, refusal, seq);
+    this.sendIfChanged(playerId, refusal ? undefined : { tokenId, seq });
+  }
+
+  /** Changes the hero's gear in their note, then does what follows from it; the player is answered once both are done. */
+  private async gear(player: SessionPlayer, token: PlayedToken, asked: AskedGear, seq: number): Promise<void> {
+    const { playerId } = player;
+    const { tokenId, hero } = token;
+    const { options } = this;
+    const change = options.changeGear ? (token: Character, asked: GearChange): Promise<GearDone | null> => options.changeGear!(token, asked) : null;
+    const character = this.sceneOf(playerId)?.snapshot.objects.tokens[tokenId];
+    let refusal: PlayRefusal | null = change && isCharacter(character) ? this.plays.mayGear(token, asked) : { reason: 'no' };
+    if (!refusal && this.changing.has(hero)) refusal = { reason: 'busy' };
+    if (!refusal && change && isCharacter(character)) {
+      this.changing.add(hero);
+      try {
+        const done = await change(character, asked.do === 'wear' ? { do: 'wear', item: asked.item, away: asked.away ?? [] } : { do: asked.do, item: asked.item });
+        // The values may have changed while the note was written.
+        const now = this.playedToken(playerId, tokenId);
+        const held: PlayedToken = 'reason' in now ? token : { ...token, values: now.values, viewId: now.viewId, mapPath: now.mapPath };
+        this.answering = playerId;
+        refusal = done ? this.plays.geared(player, held, asked, done) : { reason: 'no' };
+        this.answering = null;
+        if (refusal && done && asked.do === 'spend') await change(character, { do: 'give', cells: done.thing.cells });
+      } catch (error) {
+        console.warn('[Atlas VTT Connect] A change of a hero\u2019s gear was not finished:', error);
+        refusal = { reason: 'no' };
+      } finally {
+        this.answering = null;
+        this.changing.delete(hero);
+      }
+    }
+    if (this.stops.length === 0) return;
     if (refusal) this.refuse(playerId, tokenId, refusal, seq);
     this.sendIfChanged(playerId, refusal ? undefined : { tokenId, seq });
   }

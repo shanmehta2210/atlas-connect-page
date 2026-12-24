@@ -69,7 +69,11 @@ describe('online protocol', () => {
     expect(normalizePlayerName('   ')).toBeNull();
     expect(normalizePlayerName(12)).toBeNull();
     expect(normalizePlayerName('x'.repeat(41))).toBeNull();
-    expect(normalizePlayerName('<b>Eve</b>')).toBe('<b>Eve</b>'); // kept as text; the UI never renders HTML
+    // Connect only ever shows a name as text, but it hands names on to Atlas.
+    expect(normalizePlayerName('<b>Eve</b>')).toBe('bEve/b');
+    expect(normalizePlayerName('`Eve`')).toBe('Eve');
+    // Nothing unseen in it, by which a second Anna would look like the first.
+    for (const unseen of ['\u2066', '\u00ad', '\u061c', '\u034f', '\u3164', '\ufe0f', '\u{e0041}']) expect(normalizePlayerName(`An${unseen}na`)).toBe('Anna');
   });
 
   it('makes long unguessable ids', () => {

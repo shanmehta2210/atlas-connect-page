@@ -8,6 +8,10 @@ import type { Channel, PeerLink, Unsubscribe } from './types';
 
 /** Messages kept for a link nobody listens to yet. */
 const MAX_BUFFERED_MESSAGES = 64;
+/** And what they may take together: a join is a few hundred letters. */
+const MAX_BUFFERED_SIZE = 512 * 1024;
+
+const sizeOf = (data: unknown): number => (typeof data === 'string' ? data.length : data instanceof ArrayBuffer || ArrayBuffer.isView(data) ? data.byteLength : 0);
 /** How often a closing link checks whether what it sent has left. */
 export const FLUSH_POLL_MS = 50;
 /** Extra wait after the send buffers are empty, for the last bytes on the wire. */
@@ -21,11 +25,13 @@ export const FLUSH_CAP_MS = 1500;
  */
 export class Inbox {
   private queue: Array<[Channel, unknown]> = [];
+  private size = 0;
   private readonly listeners = new Set<(channel: Channel, data: unknown) => void>();
 
   push(channel: Channel, data: unknown): void {
     if (this.listeners.size === 0) {
-      if (this.queue.length < MAX_BUFFERED_MESSAGES) this.queue.push([channel, data]);
+      this.size += sizeOf(data);
+      if (this.queue.length < MAX_BUFFERED_MESSAGES && this.size <= MAX_BUFFERED_SIZE) this.queue.push([channel, data]);
       return;
     }
     [...this.listeners].forEach((cb) => cb(channel, data));

@@ -1,5 +1,5 @@
 /** The GM session's admission paths: a join, a returning player taking over their entry, the identity re-check and the admit itself. */
-import { earlierOf, playerView, rejoinCheck, returningEntry, runReissue, sameDevice, setClient, type Entry, type LinkState } from './gmSessionEntries';
+import { earlierOf, lastOwn, playerView, rejoinCheck, returningEntry, runReissue, sameDevice, setClient, type Entry, type LinkState } from './gmSessionEntries';
 import { SESSION_LIMITS, type GmSessionOptions, type PlayerStatus, type SessionHandler } from './gmSessionTypes';
 import { randomId } from './ids';
 import { encodeControl, normalizePlayerName, type ControlMessage, type DenyReason } from './protocol';
@@ -60,6 +60,7 @@ export function joinSession(host: AdmissionHost, link: PeerLink, state: LinkStat
     device: message.device ?? null,
     table: null,
     earlier: earlierOf(host.entries.values(), name)?.player.playerId ?? null,
+    own: lastOwn(host.entries.values(), message.playerKey)?.player.playerId ?? null,
   };
   entry.requestTimer = window.setTimeout(() => host.deny(entry.player.playerId), SESSION_LIMITS.requestTimeoutMs);
   state.entry = entry;
@@ -78,14 +79,6 @@ function takeOver(host: AdmissionHost, link: PeerLink, state: LinkState, known: 
   known.link = link;
   // A same-device return brings a new session key: the next reconnect is matched by it.
   known.playerKey = message.playerKey;
-  // Back under another name: the player is called that now, and the GM told. A person keeps the name the GM knows them
-  // by, and a request the name it was made under.
-  const name = normalizePlayerName(message.name);
-  const before = known.player.name;
-  if (name && name !== before && !known.player.personId && known.player.status !== 'pending') {
-    known.player.name = name;
-    host.options.onRenamed?.(before, name);
-  }
   setClient(known.player, message.client.kind);
   state.entry = known;
   if (older && older !== link) {

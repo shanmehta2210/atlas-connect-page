@@ -172,6 +172,15 @@ describe("the GM takes a player's physical roll", () => {
     w.finish();
   });
 
+  it('takes none where no board is offered: nobody states what they rolled', async () => {
+    const w = toolsWorld({ board: false });
+    w.present();
+    const a = await w.join('A');
+    send(a, { rolls: [die('d20', 20)], modifier: 0 });
+    expect(w.logged).toHaveLength(0);
+    w.finish();
+  });
+
   it('decides the crit by the collection\'s rules: a natural 20 on the default d20 is a success', async () => {
     const w = toolsWorld();
     setDiceRules(w, { defaultRoll: '1d20', crit: 'natural' });

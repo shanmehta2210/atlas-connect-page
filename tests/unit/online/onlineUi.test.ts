@@ -4,6 +4,7 @@ const notices: FakeNotice[] = [];
 /** Like Obsidian: the message sits in the notice, and a click on the notice hides it. */
 class FakeNotice {
   readonly noticeEl = document.createElement('div');
+  readonly window = (window as unknown as { activeDocument?: Document }).activeDocument;
   hidden = false;
   constructor(public readonly message: string | DocumentFragment, _timeout?: number) {
     if (typeof message === 'string') this.noticeEl.textContent = message;
@@ -32,6 +33,17 @@ describe('join request notice', () => {
     notice.noticeEl.querySelector<HTMLButtonElement>('button.mod-cta')!.click();
     expect(answers).toEqual([true]);
     expect(notice.hidden).toBe(true);
+  });
+
+  it('asks in the main window, not on the player view opened last', () => {
+    const shown = window as unknown as { activeDocument?: Document; activeWindow?: Window };
+    const before = { ...shown.activeDocument ? { activeDocument: shown.activeDocument } : {}, ...shown.activeWindow ? { activeWindow: shown.activeWindow } : {} };
+    const second = document.implementation.createHTMLDocument('Player view');
+    shown.activeDocument = second;
+    showJoinRequestNotice({ playerId: 'p', name: 'Anna', status: 'pending' }, () => undefined);
+    expect(notices[0]!.window).toBe(document);
+    expect(shown.activeDocument).toBe(second);
+    Object.assign(shown, { activeDocument: undefined, activeWindow: undefined }, before);
   });
 
   it('offers Link for a new device with a known name, and marks who the player is', () => {

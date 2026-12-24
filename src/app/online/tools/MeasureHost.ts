@@ -15,7 +15,7 @@
  *
  * A `GmSession` handler.
  */
-import { measureKind, MEASURE_LIMITS, readExtra, spellToMeasure, templateToMeasure } from '../../../../packages/atlas-host/src/spellMeasure';
+import { measureKind, MEASURE_LIMITS, measureToSpell, readExtra, spellToMeasure, templateToMeasure } from '../../../../packages/atlas-host/src/spellMeasure';
 import type { KeptRecord, StockMeasures } from '../../../connect/stockMeasures';
 import type { SessionHandler, SessionPlayer } from '../GmSession';
 import type { ControlMessage, MeasureRefusal } from '../protocol';
@@ -161,7 +161,7 @@ export class MeasureHost implements SessionHandler {
     const shown = this.options.projection.shownSlot();
     if (!shown) return;
     this.options.measures?.write(shown.tab.viewId, shown.mapPath, (store) => {
-      for (const measure of store.list()) if (measureKind(measure) !== 'area') store.remove(measure.id);
+      for (const measure of store.list()) if (readExtra(measure) !== null) store.remove(measure.id);
     });
   }
 
@@ -169,7 +169,7 @@ export class MeasureHost implements SessionHandler {
   hasAny(): boolean {
     const shown = this.options.projection.shownSlot();
     const list = shown ? this.options.measures?.list(shown.tab.viewId, shown.mapPath) : null;
-    return list?.some((measure) => measureKind(measure) !== 'area') ?? false;
+    return list?.some((measure) => readExtra(measure) !== null) ?? false;
   }
 
   // ── Players' requests ─────────────────────────────────────────────────────
@@ -243,6 +243,8 @@ export class MeasureHost implements SessionHandler {
     };
     // Every cast is kept, an instantaneous one (Fireball) too: it stays until its caster or the GM takes it off.
     const record = spellToMeasure(spell, { owner: player.playerId, by: player.name.slice(0, MEASURE_LIMITS.by), color, ...(rules ? { rules: cleanRules(rules) } : {}), ...cutCastWords(words) });
+    // One that does not read back as a spell would count as nobody's: no limit holds it, and nobody could take it off.
+    if (measureToSpell(record) === null) return;
     const kept = this.write(player, slot, 'spell', (store) => {
       const spells = store.list().filter((measure) => measureKind(measure) === 'spell');
       // An answer to the GM's ask is the GM's cast: only the scene's limit holds it back.

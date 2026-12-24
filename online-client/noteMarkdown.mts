@@ -73,7 +73,16 @@ function appendInline(doc: Document, into: HTMLElement, text: string): void {
   draw(parseInline(text), into);
 }
 
-const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
+const HEADING = /^(#{1,6})\s+(.*)$/;
+
+/** A heading's words without the #s that may close it. */
+function headingText(rest: string): string {
+  const text = rest.trimEnd();
+  let end = text.length;
+  while (end > 0 && text[end - 1] === '#') end -= 1;
+  return text.slice(0, end).trimEnd();
+}
+
 const RULE = /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/;
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
 const LIST = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
@@ -120,7 +129,7 @@ function renderBlocks(doc: Document, lines: string[], into: HTMLElement, depth: 
       // Under the note's own title: # reads as a section heading, the rest one step down each.
       const level = Math.min(6, heading[1]!.length + 2) as 3 | 4 | 5 | 6;
       const element = el(`h${level}`);
-      appendInline(doc, element, heading[2]!);
+      appendInline(doc, element, headingText(heading[2]!));
       into.append(element);
       index += 1;
       continue;

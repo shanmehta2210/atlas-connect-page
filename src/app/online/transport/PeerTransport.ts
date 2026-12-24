@@ -2,7 +2,7 @@ import { Peer, type DataConnection } from 'peerjs';
 import { randomId } from '../ids';
 import { FLUSH_CAP_MS, Inbox, listen, PeerJsLink } from './peerLink';
 import { asError, peerHostId, peerOptions, TransportFailure, type PeerServerOptions } from './peerOptions';
-import type { Channel, ClientTransport, HostTransport, PeerLink, TransportError } from './types';
+import { PLAYER_BLOCKED, type Channel, type ClientTransport, type HostTransport, type PeerLink, type TransportError } from './types';
 
 export type { PeerServerOptions };
 export { FLUSH_CAP_MS, FLUSH_GRACE_MS, FLUSH_POLL_MS } from './peerLink';
@@ -78,6 +78,14 @@ function openHost(options: PeerServerOptions): Promise<HostTransport> {
       Object.values(half.arrived).forEach(refuse);
     };
 
+    /** Nothing came of a knock: where not even one of its channels opened, a network between the two blocks them. */
+    const giveUp = (linkId: string): void => {
+      const half = halves.get(linkId);
+      dropHalf(linkId);
+      if (half?.opened.size !== 0 || closed) return;
+      errorListeners.forEach((cb) => cb(new TransportFailure(PLAYER_BLOCKED, 'A player could not get through')));
+    };
+
     peer.on('open', () => {
       if (timedOut) return;
       attempt = 0;
@@ -151,7 +159,7 @@ function openHost(options: PeerServerOptions): Promise<HostTransport> {
       let half = halves.get(linkId);
       if (!half) {
         if (halves.size >= MAX_PENDING_LINKS) { refuse(connection); return; }
-        half = { arrived: {}, opened: new Set(), inbox: new Inbox(), timer: window.setTimeout(() => dropHalf(linkId), LINK_OPEN_TIMEOUT_MS) };
+        half = { arrived: {}, opened: new Set(), inbox: new Inbox(), timer: window.setTimeout(() => giveUp(linkId), LINK_OPEN_TIMEOUT_MS) };
         halves.set(linkId, half);
       }
       const pair = half;

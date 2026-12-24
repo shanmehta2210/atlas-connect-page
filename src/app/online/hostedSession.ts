@@ -36,9 +36,8 @@ import { HostIdentity } from './sharing/people/hostIdentity';
 import { IdentityDesk } from './sharing/people/IdentityDesk';
 import type { PeopleBook } from './sharing/people/PeopleBook';
 import type { PeerServerOptions } from './transport/PeerTransport';
-import type { HostTransport } from './transport/types';
+import { PLAYER_BLOCKED, type HostTransport } from './transport/types';
 import type { JoinRequestInfo } from './ui/joinRequestNotice';
-import { renamedNotice } from './ui/onlineCopy';
 import type { EditTokenSectionSpec } from './gm-ui/editTokenSection';
 import type { PlayerRollExtras, PlayerRolls, SheetRollLabels } from './tools/DiceHost';
 import type { OfferedDiceRules } from './tools/toolMessages';
@@ -46,6 +45,10 @@ import { ArViewRelay } from './tools/ArViewRelay';
 
 const BAD_PAGE_URL = "The player page address in Connect for Atlas VTT's settings isn't a valid web address.";
 const RELAY_TOO_LONG = 'Your relay (TURN) settings are too long for a join link — remove some.';
+const BLOCKED_TEXT = "Someone could not get in: their network lets no direct connection to you through. A relay lets them in: Connect's settings, relay (TURN) servers.";
+const BLOCKED_WITH_RELAY_TEXT = "Someone could not get in, not even through your relay. Check it in Connect's settings, relay (TURN) servers.";
+/** The GM is told of players who cannot get in this often at most. */
+const BLOCKED_NOTICE_MS = 60_000;
 
 /** Sharing joins a hosted session that has a table; `started` returns what stops it. */
 export interface HostedSharingHooks {
@@ -81,6 +84,7 @@ export interface OptionalParts {
     rollFor?: (player: SessionPlayer, formula: string, extras?: PlayerRollExtras) => number | null;
     /** Names players' physical sheet rolls from the sheets part. */
     useSheets?: (sheets: SheetRollLabels | null) => void;
+    useBoard?: (offered: () => boolean) => void;
   };
   /** The dice rules players' physical rolls are judged by; with `dice`, the board offer tells players the GM takes them. */
   diceRules?: (mapPath: string | null) => OfferedDiceRules;
@@ -199,7 +203,6 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
     ...(table ? { reissue: tableReissuer(table) } : {}),
     onJoinRequest: (player, device) => requests.joinRequest(player, device),
     onRequestClosed: (playerId) => requests.requestClosed(playerId),
-    onRenamed: (before, name) => { new Notice(renamedNotice(before, name)); },
     onPlayersChanged: (players) => {
       log.event('players', { players: players.map((player) => `${player.name}: ${player.status}`).join(', ') });
       // The hub first: a kicked player's assignment and scene go before the parts and the store hear of it.
@@ -211,8 +214,17 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
   });
   current = session;
   // Signaling hiccups while hosting are not fatal: keep hosting, show the note.
+  let blockedAt = -Infinity;
   const stopErrors = host.onError((error) => {
-    if (env.isCurrent()) onlineSessionStore.setState({ error: error.message });
+    if (!env.isCurrent()) return;
+    if (error.code !== PLAYER_BLOCKED) {
+      onlineSessionStore.setState({ error: error.message });
+      return;
+    }
+    // Their browser tries again when they do: told once in a while, not for every try.
+    if (performance.now() - blockedAt < BLOCKED_NOTICE_MS) return;
+    blockedAt = performance.now();
+    new Notice(online.turnServers.length > 0 ? BLOCKED_WITH_RELAY_TEXT : BLOCKED_TEXT, 20_000);
   });
   session.start();
   const notify = (message: string): void => { new Notice(message); };
@@ -251,6 +263,8 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
   // Started in this order, after the asset server: control lists follow snapshots and cameras, dice and lasers come last.
   const tokenControl = env.tokenControl?.(context) ?? null;
   const dice = env.dice?.(context) ?? null;
+  // Only Tabletop's board throws dice in a player's hands: without one nobody states what they rolled.
+  dice?.useBoard?.(() => env.scene.board?.available() ?? false);
   const laser = env.laser?.(context) ?? null;
   const pings = env.pings?.(context) ?? null;
   const doors = tokenControl ? env.doors?.({ ...context, control: tokenControl.control }) ?? null : null;

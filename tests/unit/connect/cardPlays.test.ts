@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dropHidden, findPlays, readyTabs } from '../../../src/connect/cardPlays';
+import { dropHidden, findPlays, readyTabs, stillShows } from '../../../src/connect/cardPlays';
 
 const root = (...parts: string[]): HTMLElement => {
   const element = createDiv();
@@ -139,5 +139,25 @@ describe('what a card keeps from players', () => {
     expect(card.querySelector('button')).toBeNull();
     expect([...card.querySelectorAll<HTMLElement>('[data-connect-tab]')].map((element) => [element.dataset.connectTab, element.getAttribute('aria-selected')])).toEqual([['cards', 'true'], ['kin', 'false']]);
     expect([...card.querySelectorAll<HTMLElement>('[data-connect-panel]')].map((element) => element.hidden)).toEqual([false, true]);
+  });
+});
+
+describe('what a template hides from players', () => {
+  const template = { fields: [{ key: 'secret', label: 'Secret', type: 'text' }, { key: 'notes', label: 'Notes', type: 'text' }], players: { secret: 'hidden' }, layout: { blocks: [{ id: 'b1', type: 'text', field: 'secret' }] } };
+  const note = { secret: 'The heir of **Venn**', notes: 'A baker' };
+
+  it('is known to be gone from the card, or the card is not sent', () => {
+    const card = root('<div class="atlas-sb-item" data-block-id="b1">The heir of <strong>Venn</strong></div>', '<div class="atlas-sb-item" data-block-id="b2">A baker</div>');
+    expect(stillShows(card, template, note)).toBe(true);
+    dropHidden(card, template);
+    expect(stillShows(card, template, note)).toBe(false);
+    // Under a mark this version does not know, or repeated by another part.
+    expect(stillShows(root('<div class="atlas-sb-item" data-id="b1">The heir of Venn</div>'), template, note)).toBe(true);
+    expect(stillShows(root('<div data-block-id="b2">A baker, the heir of Venn</div>'), template, note)).toBe(true);
+  });
+
+  it('is not looked for where nothing is hidden, nor by a word another field says too', () => {
+    expect(stillShows(root('<div>Anything</div>'), { ...template, players: {} }, note)).toBe(false);
+    expect(stillShows(root('<div data-block-id="b2">A baker</div>'), template, { secret: 'A baker', notes: 'A baker' })).toBe(false);
   });
 });

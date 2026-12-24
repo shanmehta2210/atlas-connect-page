@@ -24,7 +24,7 @@ import type { TemplateChange } from './view/tools/PlayerTools';
 import type { ArPose } from './tools/arViews';
 import type { ArSurvey } from './tools/arTable';
 import { channelPort } from './transport/channelPort';
-import type { ChannelPort, ClientTransport, PeerLink } from './transport/types';
+import { NOBODY_HOSTS, type ChannelPort, type ClientTransport, type PeerLink, type TransportError } from './transport/types';
 import { FUSION_PROTOCOL } from './scene/boardTypes';
 import { SceneMarks } from './tools/sceneMarks';
 
@@ -37,7 +37,7 @@ export interface PlayerSessionState {
   players: PresencePlayer[];
   /**
    * Why the session is denied or lost: a deny reason, `ended`, `replaced`,
-   * `unreachable` (never got in) or `connection-lost` (was in, retrying gave up).
+   * `unreachable` (never got in), `not-open` (nobody hosts under this link) or `connection-lost` (was in, retrying gave up).
    */
   reason: string | null;
 }
@@ -393,8 +393,8 @@ export class PlayerSession {
     let link: PeerLink;
     try {
       link = await this.options.transport.connect(this.options.hostId);
-    } catch {
-      this.dropped();
+    } catch (error) {
+      this.dropped((error as Partial<TransportError> | undefined)?.code === NOBODY_HOSTS ? 'not-open' : 'unreachable');
       return;
     }
     if (this.finished) {
@@ -590,10 +590,10 @@ export class PlayerSession {
   }
 
   /** The link closed or could not be made: retry if we were in, else stop. */
-  private dropped(): void {
+  private dropped(reason: 'unreachable' | 'not-open' = 'unreachable'): void {
     if (this.finished) return;
     if (!this.wasAdmitted) {
-      this.finish('lost', 'unreachable');
+      this.finish('lost', reason);
       return;
     }
     if (this.attempt === 0) this.droppedAt = Date.now();

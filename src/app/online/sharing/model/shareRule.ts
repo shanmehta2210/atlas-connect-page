@@ -63,6 +63,10 @@ function entriesOf(value: unknown): { entries: string[]; bad: boolean } {
   return { entries, bad };
 }
 
+/** Whether a rule can hold this name and still mean this one person: a comma makes two of it, and some words are the rule's own. */
+export const namableInRule = (name: string): boolean =>
+  name.trim() !== '' && !/[,:\n\r]/.test(name) && !/^(?:(?:public|private)$|(?:only|except)(?:\s|$))/i.test(name.trim());
+
 export function parseShareRule(value: unknown): ShareRule {
   const rule: ShareRule = { private: false, public: false, only: [], except: [] };
   const { entries, bad } = entriesOf(value);

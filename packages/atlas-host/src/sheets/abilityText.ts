@@ -43,6 +43,10 @@ export interface AbilityGain {
   of: PriceName;
   amount: number;
   dice?: string;
+  /** All that is marked. */
+  all?: true;
+  /** As many as were paid: "spend any number of Hope and clear that many Armor Slots". */
+  same?: true;
 }
 
 /** What a number on an ability's own die brings: the text's words for it, and what the player may pay or gain then. */
@@ -88,11 +92,13 @@ export interface AbilityUse {
 const NUMBERS: Readonly<Record<string, number>> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
 const numberOf = (word: string): number => NUMBERS[word.toLowerCase()] ?? Number(word);
 
-const AMOUNT = String.raw`(any number of|(?:\d+|one|two|three) or more|up to (?:\d+|one|two|three|four|five|six)|\d*d\d+|\d+|an?|one|two|three|four|five|six)`;
+const AMOUNT = String.raw`(any number of|all(?: of your| your)?|that many|(?:\d+|one|two|three) or more|up to (?:\d+|one|two|three|four|five|six)|\d*d\d+|\d+|an?|one|two|three|four|five|six)`;
 const THING = String.raw`(Hope|Stress|Armor Slots?|Hit Points?|HP|Focus|Favor)`;
-const PRICE = new RegExp(String.raw`\b(spend|mark|gain|clear)\s+${AMOUNT}\s+(additional\s+|extra\s+)?${THING}\b(?!\s+(?:slots?|Die|Dice|Feature))`, 'gi');
+const PRICE = new RegExp(String.raw`\b(spend|mark|gain|clear)\s+(?:either\s+)?${AMOUNT}\s+(additional\s+|extra\s+)?${THING}\b(?!\s+(?:slots?|Die|Dice|Feature))`, 'gi');
 /** The rest of "clear 3 Stress or a Hit Point": one verb for both. */
 const PRICE_TOO = new RegExp(String.raw`^\s+(or|and)\s+${AMOUNT}\s+${THING}\b(?!\s+(?:slots?|Die|Dice|Feature))`, 'i');
+/** "Clear all HP and Stress": one "all" for both. */
+const ALL_TOO = new RegExp(String.raw`^\s+(and)\s+(?:all\s+)?(?:your\s+)?${THING}\b(?!\s+(?:slots?|Die|Dice|Feature))`, 'i');
 /** Someone else pays or gets it: "on an ally", "from them", "on 1d4 allies". */
 const FOR_OTHERS = /^\s+(?:on|from|for)\s+(?:(?:an?|the|another|that|this|all|any|each|your|one|two|other|willing|\d*d?\d+)\s+)*(?:allies|ally|them|it|him|her|targets?|creatures?|person|others?)\b/i;
 const LIMIT = /(?<!instead of |such as |\([^)]*)\b(once|twice|(?:two|three|four|\d+) times) per (short rest|long rest|rest|session|scene)\b/i;
@@ -135,7 +141,7 @@ function isPlayers(before: string): boolean {
   return /^(?:and|or)$/i.test(allowed[1]!) && /\b(?:can|may)\s+\S*\s*$/i.test(before) && /^you\b(?!.*\b(?:they|targets?|adversar|creatures?|all(?:y|ies))\b)/i.test(before);
 }
 
-interface Phrase { kind: 'cost' | 'gain'; of: PriceName; amount: number; any?: true; dice?: string; start: number; end: number }
+interface Phrase { kind: 'cost' | 'gain'; of: PriceName; amount: number; any?: true; dice?: string; all?: true; same?: true; start: number; end: number }
 
 function phrasesOf(sentence: string): Phrase[] {
   const found: Phrase[] = [];
@@ -146,8 +152,15 @@ function phrasesOf(sentence: string): Phrase[] {
     const kind = /^(?:spend|mark)$/i.test(verb) ? 'cost' as const : 'gain' as const;
     // "Gain an additional Hope" brings one; "you must mark an additional Stress" is a price of its own time.
     if (more && kind === 'cost') continue;
+    const given = amountOf(amount);
+    // Nobody pays "all", nor "that many" of what was not said.
+    if ((given.all || given.same) && (kind === 'cost' || !/^clear$/i.test(verb) || (given.same && !found.some((phrase) => phrase.any)))) continue;
     let end = start + whole.length;
-    const phrases = [{ kind, of: thingOf(thing), ...amountOf(amount), start, end }];
+    const phrases: Phrase[] = [{ kind, of: thingOf(thing), ...given, start, end }];
+    for (let too = given.all ? ALL_TOO.exec(sentence.slice(end)) : null; too; too = ALL_TOO.exec(sentence.slice(end))) {
+      phrases.push({ kind, of: thingOf(too[2]!), amount: 0, all: true, start: end + too[0].length, end: end + too[0].length });
+      end += too[0].length;
+    }
     for (let too = PRICE_TOO.exec(sentence.slice(end)); too; too = PRICE_TOO.exec(sentence.slice(end))) {
       phrases.push({ kind, of: thingOf(too[3]!), ...amountOf(too[2]!), start: end + too[0].length, end: end + too[0].length });
       end += too[0].length;
@@ -157,7 +170,9 @@ function phrasesOf(sentence: string): Phrase[] {
   return found;
 }
 
-function amountOf(written: string): { amount: number; any?: true; dice?: string } {
+function amountOf(written: string): { amount: number; any?: true; dice?: string; all?: true; same?: true } {
+  if (/^all\b/i.test(written)) return { amount: 0, all: true };
+  if (/^that many$/i.test(written)) return { amount: 0, same: true };
   if (/^any| or more$/i.test(written)) return { amount: 0, any: true };
   if (/^up to/i.test(written)) return { amount: numberOf(written.slice(6)), any: true };
   if (/\dd|^d/i.test(written)) return { amount: 0, dice: written.replace(/^d/i, '1d') };
@@ -181,7 +196,7 @@ function choicesOf(sentence: string, phrases: readonly Phrase[]): Phrase[][] {
   return groups;
 }
 const costOf = (group: readonly Phrase[]): AbilityPrice[] => group.filter((phrase) => phrase.kind === 'cost').map(({ of, amount, any }) => ({ of, amount, ...(any ? { any } : {}) }));
-const gainOf = (group: readonly Phrase[]): AbilityGain[] => group.filter((phrase) => phrase.kind === 'gain').map(({ of, amount, dice }) => ({ of, amount, ...(dice ? { dice } : {}) }));
+const gainOf = (group: readonly Phrase[]): AbilityGain[] => group.filter((phrase) => phrase.kind === 'gain').map(({ of, amount, dice, all, same }) => ({ of, amount, ...(dice ? { dice } : {}), ...(all ? { all } : {}), ...(same ? { same } : {}) }));
 
 /** Longest a result's own words are shown. */
 const RESULT_TEXT = 200;

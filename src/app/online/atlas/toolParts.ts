@@ -10,6 +10,7 @@ import { SheetHost } from '../tools/SheetHost';
 import { PingRelay } from '../tools/PingRelay';
 import { MeasureHost } from '../tools/MeasureHost';
 import { DoorHost } from '../tools/DoorHost';
+import type { GearChange, GearDone } from '../../../connect/heroGear';
 import type { HeroNumbers } from '../../../connect/heroNumbers';
 import type { StockDoors } from '../../../connect/stockDoors';
 import type { StockFear } from '../../../connect/stockFear';
@@ -91,6 +92,8 @@ export interface StatblockSource {
   read(token: Character): unknown;
   /** Atlas's card of the token's stat block (`sheetCards.ts`): undefined while it is drawn, null where there is none. */
   card?(token: Character): SheetCard | null | undefined;
+  /** Changes what the hero of the token owns, in their note (`heroGear.ts`); null where that did not happen. */
+  changeGear?(token: Character, change: GearChange): Promise<GearDone | null>;
   /** Calls `listener` when stat blocks may read differently; returns the stop. */
   onChange(listener: () => void): () => void;
 }
@@ -107,6 +110,7 @@ export function sheetHostPart(atlas: Pick<AtlasExtension, 'rules'>, statblocks: 
     resources: (mapPath) => atlas.rules.forMap(mapPath).resources,
     readStatblock: (token) => statblocks?.read(token) ?? null,
     ...(statblocks?.card ? { readCard: (token: Character) => statblocks.card?.(token) ?? null } : {}),
+    ...(statblocks?.changeGear ? { changeGear: (token: Character, change: GearChange) => statblocks.changeGear!(token, change) } : {}),
     ...(statblocks ? { onStatblocksChanged: (listener: () => void) => statblocks.onChange(listener) } : {}),
     ...(rollFor ? { rollFor } : {}),
   });

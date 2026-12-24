@@ -17,7 +17,7 @@ export const MIDDLE_ROLL = (): number => 0.5;
 type Laser = Extract<ControlMessage, { type: 'laser' }>;
 type DiceLog = Extract<ControlMessage, { type: 'dice-log' }>;
 
-export function toolsWorld(options: { rules?: Partial<PlayerViewRules>; gmRollsShared?: () => boolean; fear?: StockFear; roll?: DiceApi['roll'] } = {}) {
+export function toolsWorld(options: { rules?: Partial<PlayerViewRules>; gmRollsShared?: () => boolean; fear?: StockFear; roll?: DiceApi['roll']; board?: false } = {}) {
   const world = controlWorld({ scene: { rules: { showTokenNameplates: true, ...options.rules } } });
   const scene = world.scene!;
   const { atlas, extension } = scene.presented;
@@ -28,6 +28,8 @@ export function toolsWorld(options: { rules?: Partial<PlayerViewRules>; gmRollsS
   const context: HostedContext = { session: world.gm, presented: scene.presented, projection: scene.broadcaster };
   const dice = diceHostPart(options.roll ? { ...extension.dice, roll: options.roll } : extension.dice, offeredRulesOf(extension), options.gmRollsShared, options.fear)(context);
   const lasers = laserRelayPart(extension.lasers, extension.settings)(context);
+  // As with Tabletop's board shared, where players throw dice themselves.
+  if (options.board !== false) dice.useBoard?.(() => true);
   dice.start();
   lasers.start();
   const viewId: ViewId = scene.view;

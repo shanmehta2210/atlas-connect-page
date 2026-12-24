@@ -5,7 +5,7 @@ import { NOT_HELD_TEXT, pageScreen } from '../../../src/app/online/page/pageScre
 const state = (overrides: Partial<PlayerSessionState>): PlayerSessionState => ({
   status: 'connecting', playerId: null, title: null, players: [], reason: null, ...overrides,
 });
-const UNREACHABLE = "Couldn't connect. Check the link, or your GM may need to add a relay server in Atlas settings.";
+const UNREACHABLE = "Your network and your GM's could not connect. Try another network (mobile data in place of Wi-Fi, or the other way round) and turn off a VPN. If it stays like this, ask your GM to add a relay in Connect's settings.";
 
 describe('join page screens', () => {
   it('shows the name form before joining', () => {

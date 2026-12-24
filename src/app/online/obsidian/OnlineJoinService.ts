@@ -18,7 +18,7 @@ import { AssetCache, type ImageStore } from '../assets/AssetCache';
 import { AssetLoader, type DecodedImage, type ImageDecoder } from '../assets/AssetLoader';
 import type { Hasher } from '../assets/assetIds';
 import { openIndexedDbImageStore } from '../assets/indexedDbImageStore';
-import { parseJoinLink, type JoinTarget } from '../joinLink';
+import { parseJoinLink, sessionKeyName, type JoinTarget } from '../joinLink';
 import { onlineSessionStore } from '../onlineSessionStore';
 import type { PlayerSessionState, PlayerShareHandler } from '../PlayerSession';
 import { normalizePlayerName } from '../protocol';
@@ -179,7 +179,7 @@ export class OnlineJoinService {
       onChange: () => { if (this.joined?.loader === loader) this.sink?.images(); },
     });
     const joined: Joined = {
-      target, name: cleaned, playerKey: this.playerKeyFor(target.hostId), loader, session: null,
+      target, name: cleaned, playerKey: this.playerKeyFor(sessionKeyName(target)), loader, session: null,
       opened: false, scene: null, camera: null, control: [], dice: [], paused: false, diceLook: null, sheets: [], templates: null,
       ids: new JoinIdentity(target, this.identityCrypto, this.deviceKeys),
     };

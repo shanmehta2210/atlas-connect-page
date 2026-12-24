@@ -25,6 +25,9 @@ export interface TurnBannerViewOptions {
   portrait: BannerPortraitSource;
 }
 
+/** A colour and nothing else: a ring's goes into a background, where an address would be fetched. */
+const COLOR = /^(?:#[0-9a-f]{3,8}|[a-z]+|(?:rgb|hsl)a?\([\d.,%\s/]+\))$/i;
+
 const reducedMotion = (view: Window): boolean => typeof view.matchMedia === 'function' && view.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export class TurnBannerView {
@@ -155,7 +158,7 @@ export class TurnBannerView {
     if (showRing) {
       const ring = doc.createElement('div');
       ring.className = 'atlas-token-ring';
-      if (ringColor) ring.style.setProperty('--atlas-token-ring-color', ringColor);
+      if (ringColor && COLOR.test(ringColor)) ring.style.setProperty('--atlas-token-ring-color', ringColor);
       portrait.append(ring);
     }
     return portrait;

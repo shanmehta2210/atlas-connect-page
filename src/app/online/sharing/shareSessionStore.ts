@@ -34,10 +34,15 @@ export interface ShareSessionState {
 
 export const shareSessionStore: StoreApi<ShareSessionState> = createStore<ShareSessionState>(() => ({ session: null, people: [], pushes: [] }));
 
+/** Requests of one person that wait for an answer: with more, the oldest go. */
+const WAITING_PER_PERSON = 3;
+
 /** A push request: one per sender and item; a repeated one only moves to the top. */
 export function addPush(push: PushRequest): void {
   const others = shareSessionStore.getState().pushes.filter((known) => known.from !== push.from || known.item !== push.item);
-  shareSessionStore.setState({ pushes: [push, ...others].slice(0, 50) });
+  let theirs = 0;
+  const kept = [push, ...others].filter((known) => known.from !== push.from || ++theirs <= WAITING_PER_PERSON);
+  shareSessionStore.setState({ pushes: kept.slice(0, 50) });
 }
 
 export function dismissPush(from: string, item: string): void {

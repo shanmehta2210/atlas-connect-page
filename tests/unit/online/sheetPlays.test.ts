@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CardPlay, SheetPlay } from '../../../packages/atlas-host/src/sheets/cardPlay';
 import type { LastCheck, PlayerRolls } from '../../../src/app/online/tools/DiceHost';
 import { heroNumbers } from '../../../src/connect/heroNumbers';
-import { SheetPlays, type PlayedToken } from '../../../src/app/online/tools/SheetPlays';
+import type { GearDone } from '../../../src/connect/heroGear';
+import { SheetPlays, type AskedGear, type PlayedToken } from '../../../src/app/online/tools/SheetPlays';
 
 const ANA = { playerId: 'p1', name: 'Ana', status: 'admitted' as const };
 const PLAY: CardPlay = {
@@ -79,6 +80,10 @@ describe('what players do on their sheets, settled on the values the GM has', ()
 
   it('rolls as many dice as were paid for, or as the hero has, twice over for a critical hit', () => {
     const w = world();
+    // Never more dice than there was Hope to pay for them.
+    const rich = world();
+    rich.use('storm', { amount: 1000 });
+    expect(rich.rollFor.mock.calls.at(-1)?.[1]).toMatch(/^[1-6]d6$/);
     expect(w.use('storm', { amount: 3 })).toBeNull();
     expect(w.rollFor).toHaveBeenLastCalledWith(ANA, '3d6', { abilityName: 'Storm damage', plain: true, from: { tokenId: 'hero', use: 'storm' } });
     expect(w.kept()).toEqual({ hope: 3 });
@@ -300,5 +305,103 @@ describe('abilities with a limit', () => {
     expect(w.state().used).toEqual({ storm: 1 });
     w.plays.forget();
     expect(w.state().used).toBeUndefined();
+  });
+});
+
+describe('a hero\u2019s gear', () => {
+  const GEAR: CardPlay = {
+    ...PLAY, tracks: [...PLAY.tracks, { key: 'armor', label: 'Armor', max: 4, counts: 'down', of: 'armor' }],
+    gear: [
+      { id: 'on-suit', name: 'Diving Suit', kind: 'armor', worn: true }, { id: 'in-skin', name: 'Oilskin', kind: 'armor' }, { id: 'in-hook', name: 'Boat Hook', kind: 'weapon' }, { id: 'in-rope', name: 'Rope', kind: 'item' },
+      { id: 'in-tonic', name: 'Brine Tonic', kind: 'item', count: 2, ways: [[{ id: 'tonic', name: 'Brine Tonic', cost: [], gain: [{ of: 'stress', amount: 0, dice: '1d4' }] }]] },
+      { id: 'in-draught', name: 'Swift Draught', kind: 'item', ways: [], boons: [{ to: 'agility', value: 1, until: 'roll' }] },
+      { id: 'in-tar', name: 'Tar', kind: 'item', ways: [], boons: [{ to: 'damage', die: '1d6', until: 'roll' }, { to: 'strength', value: 2, until: 'rest' }] },
+      { id: 'in-pitch', name: 'Pitch', kind: 'item', ways: [[{ id: 'pitch', name: 'Pitch', cost: [{ of: 'hope', amount: 0, any: true }], gain: [{ of: 'armor', amount: 0, same: true }] }]] },
+    ],
+  };
+  const gearWorld = (total?: number | null) => {
+    const w = world(total === undefined ? {} : { total });
+    const uses = GEAR.uses.map((use) => (use.id === 'dodge' ? { ...use, roll: { ...use.roll!, trait: 'agility' as const } } : use));
+    const token = (): PlayedToken => ({ ...w.token(), play: { ...GEAR, uses } });
+    w.plays.stateOf(token());
+    const ask = (asked: { do: AskedGear['do']; item: string; danger?: true; way?: number; amount?: number }, done: Partial<GearDone> = {}) => {
+      const play = { kind: 'gear', ...asked } as AskedGear;
+      return w.plays.mayGear(token(), play) ?? w.plays.geared(ANA, token(), play, { thing: {} as never, ...done });
+    };
+    return { ...w, token, ask, state: () => w.plays.stateOf(token()) };
+  };
+
+  it('refuses what is not there, not of that kind, or cannot be paid', () => {
+    const w = gearWorld();
+    expect(w.ask({ do: 'wear', item: 'on-suit' })).toEqual({ reason: 'no' });
+    expect(w.ask({ do: 'stow', item: 'in-skin' })).toEqual({ reason: 'no' });
+    expect(w.ask({ do: 'spend', item: 'in-rope' })).toEqual({ reason: 'no' });
+    expect(w.ask({ do: 'spend', item: 'in-tonic', way: 3 })).toEqual({ reason: 'no' });
+    w.hold(false);
+    expect(w.ask({ do: 'wear', item: 'in-hook' })).toEqual({ reason: 'not-held' });
+    expect(w.said).toEqual([]);
+  });
+
+  it('marks a Stress for a weapon taken in danger, and none otherwise', () => {
+    const w = gearWorld();
+    expect(w.ask({ do: 'wear', item: 'in-hook' })).toBeNull();
+    expect(w.kept().stress ?? 0).toBe(0);
+    expect(w.ask({ do: 'wear', item: 'in-hook', danger: true })).toBeNull();
+    expect(w.kept().stress).toBe(1);
+    expect(w.said.at(-1)).toBe('Ana: equipped Boat Hook');
+    w.plays.apply(ANA, w.token(), { kind: 'mark', values: { stress: 6 } });
+    expect(w.ask({ do: 'wear', item: 'in-hook', danger: true })).toEqual({ reason: 'short', of: 'stress' });
+  });
+
+  it('keeps the slots marked on an armor for when it is put on again', () => {
+    const w = gearWorld();
+    w.values.armor = { current: 1, max: 4 };
+    const swap = (before: number, after: number, off: string, on: string) => w.ask({ do: 'wear', item: 'in-skin' }, { armor: { key: 'armor', counts: 'down', before, after, off, on } });
+    swap(4, 2, 'diving suit', 'oilskin');
+    expect(w.values.armor).toEqual({ current: 2, max: 2 });
+    w.values.armor = { current: 1, max: 2 };
+    swap(2, 4, 'oilskin', 'diving suit');
+    expect(w.values.armor).toEqual({ current: 1, max: 4 });
+    swap(4, 2, 'diving suit', 'oilskin');
+    expect(w.values.armor).toEqual({ current: 1, max: 2 });
+  });
+
+  it('uses a thing up: rolls its die, clears that much, and says how many are left', () => {
+    const w = gearWorld(3);
+    w.plays.apply(ANA, w.token(), { kind: 'mark', values: { stress: 5 } });
+    expect(w.ask({ do: 'spend', item: 'in-tonic' }, { left: 1 })).toBeNull();
+    expect(w.rollFor).toHaveBeenCalledWith(ANA, expect.stringContaining('1d4'), expect.anything());
+    expect(w.kept().stress).toBe(2);
+    expect(w.said.at(-1)).toMatch(/^Ana: used up Brine Tonic \(1 left\)/);
+  });
+
+  it('refuses, for the thing to go back, where its die could not be rolled', () => {
+    const w = gearWorld(null);
+    w.plays.apply(ANA, w.token(), { kind: 'mark', values: { stress: 5 } });
+    expect(w.ask({ do: 'spend', item: 'in-tonic' }, { left: 1 })).toEqual({ reason: 'busy' });
+    expect(w.kept().stress).toBe(5);
+  });
+
+  it('takes as much as the player says, no more than there is', () => {
+    const w = gearWorld();
+    w.values.armor = { current: 1, max: 4 };
+    w.plays.apply(ANA, w.token(), { kind: 'mark', values: { hope: 5 } });
+    expect(w.ask({ do: 'spend', item: 'in-pitch', amount: 40 })).toBeNull();
+    expect(w.kept()).toMatchObject({ hope: 2, armor: 4 });
+  });
+
+  it('adds a bonus for the next roll once, one until a rest until then, and drops one on request', () => {
+    const w = gearWorld();
+    w.ask({ do: 'spend', item: 'in-draught' });
+    w.ask({ do: 'spend', item: 'in-tar' });
+    expect(w.state().boons?.map(({ name, to }) => `${name} ${to}`)).toEqual(['Swift Draught agility', 'Tar damage', 'Tar strength']);
+    expect([w.plays.hasBoon(w.token(), 'agility'), w.plays.hasBoon(w.token(), 'finesse')]).toEqual([true, false]);
+    w.plays.apply(ANA, w.token(), { kind: 'use', use: 'dodge' });
+    expect(w.rollFor.mock.lastCall?.[1]).toContain('+1[Swift Draught]');
+    expect(w.state().boons?.map(({ to }) => to)).toEqual(['damage', 'strength']);
+    const strength = w.state().boons!.find(({ to }) => to === 'strength')!;
+    expect(w.plays.apply(ANA, w.token(), { kind: 'drop', boon: strength.id })).toBeNull();
+    expect(w.plays.apply(ANA, w.token(), { kind: 'drop', boon: strength.id })).toEqual({ reason: 'no' });
+    expect(w.state().boons?.map(({ to }) => to)).toEqual(['damage']);
   });
 });

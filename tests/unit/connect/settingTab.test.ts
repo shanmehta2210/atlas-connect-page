@@ -110,8 +110,14 @@ describe('ConnectSettingTab', () => {
 
   it('saves the relay list and the shared properties', async () => {
     const { el, store } = await renderTab();
-    type(rowOf(el, 'Relay (TURN) servers').querySelector('textarea')!, 'turn:relay.example.org:3478 user secret');
+    const area = rowOf(el, 'Relay (TURN) servers').querySelector('textarea')!;
+    type(area, 'turn:relay.example.org:3478 user secret');
     expect(store.get().turnServers).toEqual([{ urls: 'turn:relay.example.org:3478', username: 'user', credential: 'secret' }]);
+    // Pasted from the relay's own page, it reads as what was understood of it once the field is left.
+    type(area, '[{ urls: "turn:other.example.org:443", username: "u", credential: "c" }]');
+    area.dispatchEvent(new Event('change'));
+    expect(area.value).toBe('turn:other.example.org:443 u c');
+    expect(rowOf(el, 'Relay (TURN) servers').querySelector('button')!.textContent).toBe('Check');
     type(rowOf(el, 'Shared note properties').querySelector('input')!, 'tags, atlas-share, status');
     expect(store.get().shareableProperties).toEqual(['tags', 'status']);
   });

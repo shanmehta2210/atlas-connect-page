@@ -52,7 +52,7 @@ describe('the light of a lit scene for players', () => {
   it('reads an answer closed: what is no lamp, no zone or no light at all is left out', () => {
     for (const answer of [null, 7, {}, { ambient: 0.1 }, { ambient: 'x', lamps: [] }]) expect(projectLight(answer, everywhere)).toEqual({ light: null, lamps: {} });
     const { light, lamps } = projectLight(lightOf([null, 'lamp', lamp('a', NaN, 0), lamp('b', 0, 0, { tint: [1, 1] }), lamp('c', 0, 0, { reach: [{ x: 1, y: 1 }] }), lamp('d', 0, 0, { on: [] }), { ...lamp('e', 0, 0), key: 5 }], {
-      color: 'red; background: url(x)', ambient: 7, zones: [{ ambient: 0.5, color: '#0000ff', polygon: disc(100, 100, 50, 4) }, { ambient: 1, color: null, polygon: [] }, null],
+      color: 'red; background: url(x)', ambient: 7, zones: [{ ambient: 0.5, color: '#0000ff', polygon: disc(100, 100, 50, 4), on: [100, 100] }, { ambient: 0.5, color: '#0000ff', polygon: disc(100, 100, 50, 4) }, { ambient: 1, color: null, polygon: [] }, null],
     }), everywhere);
     expect(lamps).toEqual({});
     expect(light).toEqual({ ambient: [1, 1, 1], zones: [{ ambient: [0, 0, 0.5], area: [150, 100, 100, 150, 50, 100, 100, 50] }] });
@@ -61,7 +61,7 @@ describe('the light of a lit scene for players', () => {
   it('stays well under one message, however many lamps and corners there are', () => {
     const ragged = (x: number, y: number) => disc(x, y, 4000, 400).map((point, at) => ({ x: point.x + (at % 2 ? 900 : 0), y: point.y }));
     const answer = lightOf(Array.from({ length: 300 }, (_, at) => lamp(`light:${at}`, 90_000 + at, 90_000, { reach: ragged(90_000, 90_000), on: Array.from({ length: 2 + 2 * at }, () => 1) })), {
-      zones: Array.from({ length: 90 }, () => ({ ambient: 0.5, color: null, polygon: ragged(90_000, 90_000) })),
+      zones: Array.from({ length: 90 }, () => ({ ambient: 0.5, color: null, polygon: ragged(90_000, 90_000), on: [1, 1] })),
     });
     const told = projectLight(answer, everywhere);
     expect(Object.keys(told.lamps)).toHaveLength(SCENE_LIMITS.lamps);

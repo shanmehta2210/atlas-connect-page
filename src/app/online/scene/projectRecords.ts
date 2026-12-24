@@ -13,7 +13,7 @@ import {
 import { SCENE_LIMITS, SCENE_RANGES } from './sceneLimits';
 import { pieceHeights } from './wallPieces';
 import { isSceneId } from './sceneValidation';
-import { lineIsSeen, textIsSeen } from './seenParts';
+import { lineIsSeen, seenLetters, textIsSeen } from './seenParts';
 import { finitePoints, wirePoints } from './simplifyPoints';
 import { annotationOrder } from '../../../../packages/atlas-shared/src/index';
 
@@ -131,13 +131,15 @@ export function fogTruncated(fog: Readonly<Record<string, FogOperation>> | undef
 
 /**
  * A text players may see: when `visible` shows some of its letters (`textIsSeen`; the darkness on their page covers the
- * others, as in Atlas's own player window); null otherwise or without a position.
+ * others, as in Atlas's own player window, and in place of those others are sent, `seenLetters`); null otherwise or
+ * without a position.
  */
 export function projectText(text: TextElement, visible: Shows): PlayerText | null {
   const x = finiteOrNull(text.x, SCENE_RANGES.coordinate);
   const y = finiteOrNull(text.y, SCENE_RANGES.coordinate);
-  if (x === null || y === null || !(visible.shows(textBounds(text)) || textIsSeen(text, visible))) return null;
-  return textOnWire(text, x, y);
+  if (x === null || y === null) return null;
+  if (visible.shows(textBounds(text))) return textOnWire(text, x, y);
+  return textIsSeen(text, visible) ? textOnWire({ ...text, text: seenLetters(text, visible) }, x, y) : null;
 }
 
 /** Atlas's own reading of a text's `breaks`: places in the text, one after another. */

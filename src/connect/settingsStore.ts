@@ -10,6 +10,11 @@ import { readTableMarks, retired, storedTableMarks, type TableMarks } from './ta
  * `data.json`, which sits in the vault's configuration folder and syncs, or is handed to players with the vault.
  */
 export const TABLE_KEY_STORAGE = 'atlas-vtt-connect:table-key';
+/**
+ * Where the relays' logins live, for the same reason: they are a password, and `data.json` goes wherever the vault goes
+ * (a git repository, a sync service). A list found in `data.json` is moved here once.
+ */
+export const RELAYS_STORAGE = 'atlas-vtt-connect:relays';
 /** Shown once per session when local storage refuses a table key that was never in `data.json`: it is then kept in memory only. */
 export const TABLE_KEY_NOT_KEPT_NOTICE = "Connect for Atlas VTT couldn't save your table key on this device. It works until Obsidian closes; next time your table may have a new key.";
 
@@ -23,7 +28,7 @@ export type ForkStep = typeof FORK_STEPS[number];
 
 /** What Connect keeps in its `data.json`: never a private key (`table` only while local storage refuses it). */
 interface StoredData {
-  online: Omit<OnlineSettings, 'table'> & { table?: StoredTable };
+  online: Omit<OnlineSettings, 'table' | 'turnServers'> & { table?: StoredTable; turnServers?: OnlineSettings['turnServers'] };
   /** Set once every migration step is done; each counts as done then. */
   migratedFromFork?: 1;
   /** The migration steps done so far. */
@@ -40,15 +45,20 @@ interface StoredData {
 /** The player page the fork shipped before Connect had its own; also matched without the trailing slash. */
 export const FORK_PLAYER_PAGE_URL = 'https://evoljoaobento.github.io/atlas-vtt/';
 
-/** Connect's own player page in place of the fork's old default; any other address is kept. */
+/** The page of the Connect this version is made from: its author's, which knows nothing of what this version sends. */
+export const ORIGINAL_PLAYER_PAGE_URL = 'https://evoljoaobento.github.io/atlas-vtt-connect/';
+
+/** This version's own player page in place of those; any other address is kept. */
 export function movedPlayerPage(url: string): string {
-  return url === FORK_PLAYER_PAGE_URL || url === FORK_PLAYER_PAGE_URL.slice(0, -1) ? DEFAULT_ONLINE_SETTINGS.playerPageUrl : url;
+  return [FORK_PLAYER_PAGE_URL, ORIGINAL_PLAYER_PAGE_URL].some((page) => url === page || url === page.slice(0, -1)) ? DEFAULT_ONLINE_SETTINGS.playerPageUrl : url;
 }
 
 const isForkStep = (value: unknown): value is ForkStep => (FORK_STEPS as readonly unknown[]).includes(value);
 const isSettingKey = (value: unknown): value is keyof OnlineSettings => typeof value === 'string' && Object.hasOwn(DEFAULT_ONLINE_SETTINGS, value);
 const listOf = <T>(value: unknown, check: (item: unknown) => item is T): T[] => (Array.isArray(value) ? value.filter(check) : []);
 const SAVE_DELAY_MS = 500;
+/** The longest changes that keep coming put a save off. */
+const LONGEST_WAIT_MS = 5000;
 
 type DataPlugin = Pick<Plugin, 'loadData' | 'saveData'>;
 
@@ -61,6 +71,8 @@ const sameTable = (a: StoredTable | null, b: StoredTable): boolean => a !== null
 export class ConnectSettingsStore {
   private readonly listeners = new Set<() => void>();
   private saveTimer: number | null = null;
+  /** Since when a change has been waiting to be saved. */
+  private waitingSince: number | null = null;
   private migrated: boolean;
   private readonly steps: Set<ForkStep>;
   private readonly changed: Set<keyof OnlineSettings>;
@@ -109,6 +121,8 @@ export class ConnectSettingsStore {
     const synced = usable(online.table);
     const kept = usable(validStoredTable(local.get(TABLE_KEY_STORAGE)));
     online.table = kept ?? synced;
+    const relaysInFile = typeof data.online === 'object' && data.online !== null && 'turnServers' in data.online;
+    if (!relaysInFile) online.turnServers = resolveOnlineSettings({ turnServers: local.get(RELAYS_STORAGE) }).turnServers;
     const store = new ConnectSettingsStore(plugin, local, online, data.migratedFromFork === 1, listOf(data.forkSteps, isForkStep), listOf(data.forkOwnKeys, isSettingKey), notify);
     store.marks = marks;
     store.numbers = readNumbers(data.heroes);
@@ -129,7 +143,7 @@ export class ConnectSettingsStore {
       store.keyMoved = store.tableKept;
     }
     // Strip the key from the file (or the leftover entry) once it is safe on this device.
-    if (inFile && store.tableKept) store.saveNow();
+    if ((inFile && store.tableKept) || relaysInFile) store.saveNow();
     return store;
   }
 
@@ -231,6 +245,10 @@ export class ConnectSettingsStore {
   }
 
   private scheduleSave(): void {
+    const now = Date.now();
+    this.waitingSince = this.saveTimer === null ? now : this.waitingSince ?? now;
+    // Changes that keep coming put the save off only so long.
+    if (this.saveTimer !== null && now - this.waitingSince >= LONGEST_WAIT_MS) return;
     if (this.saveTimer !== null) window.clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => {
       this.saveTimer = null;
@@ -269,12 +287,20 @@ export class ConnectSettingsStore {
     return sameTable(this.fileTable, table);
   }
 
+  /** Writes the relays to local storage; true once they read back the same. */
+  private keepRelays(relays: OnlineSettings['turnServers']): boolean {
+    this.local.set(RELAYS_STORAGE, relays.length > 0 ? relays : null);
+    const back = this.local.get(RELAYS_STORAGE);
+    return relays.length === 0 ? back === null || back === undefined : JSON.stringify(back) === JSON.stringify(relays);
+  }
+
   private async save(): Promise<void> {
     // Retried on every save while local storage refused it, so the file holds the key no longer than needed.
     if (!this.tableKept && this.online.table) this.tableKept = this.keepTable(this.online.table);
-    const { table, ...rest } = this.online;
+    const { table, turnServers, ...rest } = this.online;
+    const relays = this.keepRelays(turnServers) ? {} : { turnServers };
     const data: StoredData = {
-      online: !this.tableKept && table && this.mayStayInFile(table) ? { ...rest, table } : rest,
+      online: { ...rest, ...relays, ...(!this.tableKept && table && this.mayStayInFile(table) ? { table } : {}) },
       ...(this.migrated ? { migratedFromFork: 1 as const } : {}),
       ...(this.steps.size > 0 ? { forkSteps: [...this.steps] } : {}),
       ...(this.changed.size > 0 ? { forkOwnKeys: [...this.changed] } : {}),

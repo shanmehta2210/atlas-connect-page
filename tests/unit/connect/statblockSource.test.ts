@@ -89,7 +89,7 @@ describe('the stat block a token links', () => {
     expect(card(token)).toBeUndefined();
     await vi.runAllTimersAsync();
     expect(card(token)).toMatchObject({ html: '<div></div>' });
-    expect(captureCard).toHaveBeenLastCalledWith(app, 'Adversaries/Modelo NPC.md', null, expect.objectContaining({ id: 'adv-1' }));
+    expect(captureCard).toHaveBeenLastCalledWith(app, 'Adversaries/Modelo NPC.md', null, expect.objectContaining({ id: 'adv-1' }), null);
     const again = async (): Promise<void> => {
       const changed = (vi.mocked(app.metadataCache.on).mock.calls as unknown as Array<[string, (file: unknown) => void]>).find(([name]) => name === 'changed')![1];
       changed({ path: 'Adversaries/Modelo NPC.md' });
@@ -98,10 +98,10 @@ describe('the stat block a token links', () => {
     };
     vi.mocked(app.metadataCache.getFileCache).mockReturnValue({ frontmatter: { statblock: true, 'atlas-template': 'secret-1', pv: 6 } });
     await again();
-    expect(captureCard).toHaveBeenLastCalledWith(app, 'Adversaries/Modelo NPC.md', null, expect.objectContaining({ id: 'secret-1', players: { pv: 'hidden' } }));
+    expect(captureCard).toHaveBeenLastCalledWith(app, 'Adversaries/Modelo NPC.md', null, expect.objectContaining({ id: 'secret-1', players: { pv: 'hidden' } }), null);
     // A note of no Atlas template hides nothing.
     vi.mocked(app.metadataCache.getFileCache).mockReturnValue({ frontmatter: { statblock: true, pv: 6 } });
     await again();
-    expect(captureCard).toHaveBeenLastCalledWith(app, 'Adversaries/Modelo NPC.md', null, null);
+    expect(captureCard).toHaveBeenLastCalledWith(app, 'Adversaries/Modelo NPC.md', null, null, null);
   });
 });

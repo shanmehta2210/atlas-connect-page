@@ -32,7 +32,8 @@ export interface LightAnswer {
   readonly ambient: number;
   readonly color: string | null;
   /** Areas with an ambient light of their own, later ones over earlier; one without a colour has the scene's. */
-  readonly zones: ReadonlyArray<{ readonly ambient: number; readonly color: string | null; readonly polygon: Polygon }>;
+  /** Each with the shown cells inside it (`on`, flat x, y), a few of a large one's. */
+  readonly zones: ReadonlyArray<{ readonly ambient: number; readonly color: string | null; readonly polygon: Polygon; readonly on: readonly number[] }>;
   /** Players are shown floor without light too: by a sense that sees in the dark, or by what the party remembers. */
   readonly beyond: boolean;
   readonly lamps: readonly LampAnswer[];
@@ -58,7 +59,10 @@ export function lightAnswer(scene: unknown, sight: Sight, remembers: boolean, gr
   }
   const zones: Array<LightAnswer['zones'][number]> = [];
   for (const zone of Array.isArray(scene.zones) ? scene.zones as unknown[] : []) {
-    if (isObject(zone) && isNumber(zone.ambient) && isPolygon(zone.polygon)) zones.push({ ambient: zone.ambient, color: colorOf(zone.ambientColor), polygon: zone.polygon });
+    if (!isObject(zone) || !isNumber(zone.ambient) || !isPolygon(zone.polygon)) continue;
+    // Its floor, whatever lights it: an area nobody sees any of is not told.
+    const on = shownFloor({ x: 0, y: 0, dim: Infinity, reach: zone.polygon }, grid);
+    if (on.length > 0) zones.push({ ambient: zone.ambient, color: colorOf(zone.ambientColor), polygon: zone.polygon, on });
   }
   return Object.freeze({
     ambient: scene.ambient, color: colorOf(scene.ambientColor), zones,
@@ -83,7 +87,7 @@ function readLamp(light: unknown): Omit<LampAnswer, 'on'> | null {
 }
 
 /** The shown cells the lamp's light falls on, a few of a large one's: every row of them from its first cell in the light. */
-function shownFloor({ x, y, dim, reach, surface }: Omit<LampAnswer, 'on'>, { cols, rows, cellSize, dark }: DarknessRaster): number[] {
+function shownFloor({ x, y, dim, reach, surface }: Pick<LampAnswer, 'x' | 'y' | 'dim' | 'reach' | 'surface'>, { cols, rows, cellSize, dark }: DarknessRaster): number[] {
   const on: number[] = [];
   let top = Infinity;
   let bottom = -Infinity;

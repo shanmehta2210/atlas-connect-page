@@ -1,5 +1,7 @@
 # Privacy and network use
 
+*This is the document of a changed copy of Atlas VTT Connect (December 2026). It differs from the original where the copy does: the player page's address, what players see of texts and drawings, playing from the character sheet, the camera, and where relay logins are kept.*
+
 Atlas VTT Connect is an independent plugin, not made by or affiliated with the Atlas VTT author. It does nothing on the network until you start an online session, join one, or share or pull something. This file says what then leaves your computer, who receives it, and what stays in your vault.
 
 - No accounts, no telemetry, no analytics, no ads.
@@ -12,14 +14,15 @@ While a session you started runs, or while you join one:
 
 - **A signalling server.** The PeerJS cloud at `0.peerjs.com`, unless you set your own under Settings, Atlas VTT Connect (**Signaling server**, then **My own server**). It sees IP addresses and connection ids, and no game data.
 - **A STUN server.** `stun.l.google.com:19302`, to find your public address. It sees IP addresses, and no game data.
-- **Relay (TURN) servers**, only the ones you add. A relay forwards traffic that is still encrypted between you and a player.
-- **Your players, directly.** Data between you and your players is encrypted end to end.
+- **Relay (TURN) servers**, only the ones you add. A relay forwards traffic that is still encrypted between you and a player; it sees both IP addresses and how much is sent. The **Check** button beside the setting asks each relay for an address and sends nothing else.
+- **Your players, directly.** Data between you and your players is encrypted from one end to the other. A direct connection means that you and each player can see the other's IP address, and anyone who opens the join link while the session runs can learn yours before you let them in: give the link only to people you know. Who is at the other end is vouched for by the signalling server alone, so a server run with ill intent could place itself between you and a player.
+- **Web pictures in a hero's own note.** If the note of a hero a player controls shows a picture from the internet, Obsidian loads it as the card is drawn, as it does when you open the note. The picture's address is not sent on.
 
 Stopping the session, or closing Obsidian, ends all of it.
 
-The join link you share carries your signalling and relay settings, including any relay username and password you set, so players' browsers can use them. It also carries your table id, which stays the same from one session to the next. The part of the link after the `#` is never sent to GitHub, because browsers do not send it.
+The join link you share carries your signalling and relay settings, including any relay username and password you set, so players' browsers can use them. Whoever has the link can read them: use a relay login made for this alone. It also carries your table id, which stays the same from one session to the next. The part of the link after the `#` is never sent to GitHub, because browsers do not send it.
 
-Players open the join page from `evoljoaobento.github.io/atlas-vtt-connect` (GitHub Pages) by default. Their browsers load it from there, so GitHub sees their IP address like for any web page. Connect itself never contacts that address; it only builds links to it. You can change the address under **Player page** in Settings, Atlas VTT Connect, and host the page yourself. Browsers give every site under `evoljoaobento.github.io` the same storage, so the join page should stay the only site published there, or move to its own address.
+Players open the join page from `shanmehta2210.github.io/atlas-connect-page` (GitHub Pages) by default. Their browsers load it from there, so GitHub sees their IP address like for any web page. Connect itself never contacts that address; it only builds links to it. You can change the address under **Player page** in Settings, Atlas VTT Connect, and host the page yourself. Browsers give every site under `shanmehta2210.github.io` the same storage, so the join page should stay the only site published there, or move to its own address.
 
 ## What players receive
 
@@ -29,16 +32,16 @@ That scene is the one you present, unless you assigned the player to another tab
 
 What players never receive:
 
-- Tokens wholly under fog that is not revealed. A token shows when part of it is revealed, as in your player window. Texts and drawings are sent only when they are wholly revealed. A partly covered cell counts as fogged, and the parts of a shape outside the map never make it visible. Pins are never sent during play; they travel only in player-safe shares (see below).
-- With dynamic lighting on, anything the lighting hides from your players' tokens: tokens, texts and drawings in the dark are never sent. If Connect cannot tell what is lit (the map is still loading, or Atlas cannot compute it yet), players get only the dark map: no tokens, texts or drawings.
+- Tokens wholly under fog that is not revealed. A token shows when part of it is revealed, as in your player window. Texts and drawings are sent once some part of them shows. Of a text that is partly covered, the letters under the fog are replaced by others, so that only how long it is can be told. A partly shown line or drawing is sent with its whole outline, and the page covers what is not shown. Pins are sent only where they are shown to players, their note only when the pin is marked as readable: then the whole note goes, without its properties and comments.
+- With dynamic lighting on, anything the lighting hides from your players' tokens: tokens, texts and drawings wholly in the dark are never sent. If Connect cannot tell what is lit (the map is still loading, or Atlas cannot compute it yet), players get only the dark map: no tokens, texts or drawings.
 - With dynamic lighting on, the levels of a scene below the level shown (Tabletop's 3D board only): a level's floor, its lights, props and tokens go only for the part of it Atlas shows players through an opening (in their sight and light, not under that level's own fog), never its walls, hidden tokens, names or bars; a level below that Atlas shows nowhere is not sent at all.
 - The scene's weather (snow, rain, embers, sand, clouds or mist, with its wind and how much; Tabletop's 3D board only): the scene's setting alone, sent with the board, with nothing of the map. Players' boards draw it only over the ground they see, and it is not sent under the curtain.
 - The picture the GM's fog wears (Atlas 0.22's fog look: a picture from the vault, stretched over the map or tiled; plain fog sends nothing): the picture goes as an image by its content fingerprint, as any image of the scene does, and its file name and folder never leave the GM's machine; only its stretch or tile size goes with it. It is sent with the scene's map and the board, and not under the curtain.
-- Walls, lights, light zones and how tokens see. Which side a combatant is on is sent, but not why.
-- Resource names and numbers. Players see a bar for each resource your collection shows to players, with a fill rounded to hundredths, and the HP bar in the initiative list.
+- Walls and how tokens see. Lights are sent only as far as they shine on what players see: a lamp in sight with its reach, a zone with the cells of it that show. Which side a combatant is on is sent, but not why.
+- Resource names and numbers of tokens that are not theirs. Players see a bar for each resource your collection shows to players, with a fill rounded to hundredths, and the HP bar in the initiative list.
 - Hidden tokens.
 
-The map image is sent whole, so the parts of the picture under fog of war are visible to anyone who inspects the page. Tokens wholly under fog, and texts and drawings that are not wholly revealed, are not sent.
+The map image is sent whole, so the parts of the picture under fog of war are visible to anyone who inspects the page. Pictures are sent as the files are, with whatever they hold besides the picture (a camera's place and time, say). Tokens, texts and drawings wholly under fog are not sent.
 
 Players also receive:
 
@@ -47,12 +50,14 @@ Players also receive:
 - where your laser pointer is, while you point on their scene;
 - your game system's cone angle with your measurement settings;
 - the widgets (timers, counters and the like) that players can see, with their label, icon and value;
-- the ids of their own tokens, and nothing else about them;
+- the ids of their own tokens, with the sheet of each: Atlas's card of the token's note as your template draws it, without the fields the template hides, its values as exact numbers, and what is changed on it during play;
+- the fonts a text on the map is written in, where Atlas brings them;
+- the name of the session, which is your vault's name unless you change it, and the name of an image or note you show them;
 - for each token they receive, what your player window shows of it: its name on a nameplate and in the initiative list (when the collection's rules show them), its conditions with their values (including "invisible" on a token they can see), its rotation and its ring colour;
 - the grid's size, type and offset for snapping, also while the grid itself is hidden from players;
 - your fog of war as the shapes you painted and erased, not as a picture, so the page can tell where each stroke went.
 
-Players can move the tokens you assign to them under **Controlled by**. For each move their page sends Connect only the token and the spot where they let go, and Connect asks Atlas to apply it with the same checks as a GM drag. Players cannot send anything else that changes your scene. Assignments are kept only while the session runs.
+Players can move the tokens you assign to them under **Controlled by**. For each move their page sends Connect only the token and the spot where they let go, and Connect asks Atlas to apply it with the same checks as a GM drag. A player who controls a hero can also mark that hero's own values (Hope, Hit Points and the like), use what the sheet offers and roll from it; your Connect checks each against your copy of the sheet. Equipping, putting away and using up what the hero owns **changes the hero's note** in your vault: rows move between its tables or go, and Evasion, thresholds, Armor Score and traits change with them. Only things already in the note are written, never a text a player sent. They can open unlocked doors beside their tokens and place templates, spells and pings, within limits. They cannot change counters: a roll with Fear raises yours by itself. Assignments are kept only while the session runs.
 
 ### Dice and lasers
 
@@ -93,13 +98,13 @@ Items go only to someone who pulls them, during a session, over the same encrypt
 
 What you pull is written into your vault: notes into `Shared/<person>/`, maps and their images into the **Shared with me** collection. Connect also keeps, in `atlas-vtt/.atlas-data/extensions/atlas-vtt-connect/sharing/` (which Obsidian does not index), the last pulled version of each note, its merge history and a list of what you pulled from whom. Removing a person from your people list does not delete what you already pulled.
 
-**Pulled notes can hold code.** A note can contain code that other plugins run, or HTML that loads from the internet. Connect looks for these known kinds: code blocks for plugins such as Dataview, Datacore or JS Engine (any code block whose language names JavaScript, TypeScript, Dataview, Datacore, an engine or Templater, so some plain `js` blocks are flagged too), inline Dataview JS (`$=` anywhere in the note, also written with HTML entities), Templater commands, HTML such as `<script>`, `<iframe>`, `<frame>` and `<webview>`, and some HTML that loads from the internet (`<style>`, and `<img>`, `<link>`, `<audio>`, `<video>` or `<source>` with a web address). If those plugins are installed, such code runs in your Obsidian, with access to your vault and your computer, as soon as the note is written (Templater, when it runs on new files) or shown. When a pulled note holds any of these, Connect says which kinds before writing anything, on every pull, also for a note pulled with a map. **Pull without code** (the default) keeps the text but makes those kinds inert: such code blocks become plain `text` blocks, and the rest is escaped (`<\%`, `&lt;`) or, inside code, broken with an invisible character so code examples still read the same. **Pull as is** writes the note as received. Other plugins can run other kinds of code that Connect does not know, so pull only from people you trust. Images and other web content in a pulled note, including Markdown images with a web address and HTML Connect does not flag, load from wherever they point when the note is shown, which can reveal your IP address, and when you opened the note, to whoever hosts them.
+**Pulled notes can hold code.** A note can contain code that other plugins run, or HTML that loads from the internet. Connect looks for these known kinds: code blocks for plugins such as Dataview, Datacore, Tasks or JS Engine (any code block whose language is not on a short list of those that are only shown), inline Dataview JS (`$=` anywhere in the note, also written with HTML entities), Templater commands, HTML such as `<script>`, `<iframe>`, `<frame>`, `<webview>` and `<code>`, and some HTML that loads from the internet (`<style>`, and `<img>`, `<link>`, `<audio>`, `<video>` or `<source>` with a web address). If those plugins are installed, such code runs in your Obsidian, with access to your vault and your computer, as soon as the note is written (Templater, when it runs on new files) or shown. When a pulled note holds any of these, Connect says which kinds before writing anything, on every pull, also for a note pulled with a map. **Pull without code** (the default) keeps the text but makes those kinds inert: such code blocks become plain `text` blocks, and the rest is escaped (`<\%`, `&lt;`) or, inside code, broken with an invisible character so code examples still read the same. **Pull as is** writes the note as received. Other plugins can run other kinds of code that Connect does not know, so pull only from people you trust. Images and other web content in a pulled note, including Markdown images with a web address and HTML Connect does not flag, load from wherever they point when the note is shown, which can reveal your IP address, and when you opened the note, to whoever hosts them.
 
 ## What stays on your device
 
 - **In your vault:** your notes and maps as usual, the people list and sharing records above, and what you pull.
-- **In Connect's settings file:** `plugins/atlas-vtt-connect/data.json` in the vault's configuration folder holds your online settings, including any relay username and password (players receive these in the join link). It holds no private key.
-- **In Obsidian's storage on this device, outside the vault:** the table key and the device keys, under `atlas-vtt-connect:` names (Obsidian keeps these per vault, on each device) and, with **Keep online images on this device** on (the default), the images you received, up to 500 MB. Switching it off deletes them. The images are shared by all vaults on the device.
+- **In Connect's settings file:** `plugins/atlas-vtt-connect/data.json` in the vault's configuration folder holds your online settings, without relays. It holds no private key.
+- **In Obsidian's storage on this device, outside the vault:** the table key, the device keys and your relay servers with their logins, under `atlas-vtt-connect:` names (Obsidian keeps these per vault, on each device) and, with **Keep online images on this device** on (the default), the images you received, up to 500 MB. Switching it off deletes them. The images are shared by all vaults on the device.
 - **In the player's browser, on the join page:** with **Keep images on this device** on (the default), the images it received, up to 500 MB, until the player switches it off or chooses **Clear saved images**. With it off, images are kept only while the page is open. The page also keeps the player's name, a random player key per session, for its last 20 sessions (it is tied to the GM's random session id, so it identifies nobody across sessions), the keep-images switch, the diagnostics switch and the display choices (roll display, laser colour).
 
 ## Moving from the online play preview
@@ -115,6 +120,10 @@ Atlas VTT Connect copies, and never removes, what the preview kept:
 The folder stays in your vault until you delete it; the notice shown after the move names it. Delete it once you've checked your people and shares. The device keys and images stay in Obsidian's storage on this device; Connect never removes them, and turning off **Keep online images on this device** clears only Connect's images.
 
 Atlas VTT Connect sends none of this anywhere. A sync tool you use may copy these files, including Connect's own settings file in the vault's configuration folder, which holds no private key. Atlas's settings files may still hold the preview's table key until you remove it.
+
+## Camera
+
+The page's augmented reality view uses the player's camera, only once they switch it on and allow it in their browser. The pictures are worked on in the page and not sent to anyone. Your Connect is told where the phone is and which way it looks, measured from the board, for the eye on Tabletop's board.
 
 ## Clipboard
 

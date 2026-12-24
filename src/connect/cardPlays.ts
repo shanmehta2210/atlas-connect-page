@@ -8,8 +8,9 @@
  * table's headings and the texts themselves, so any template and any homebrew written like them works.
  */
 import { abilityUses, TRAIT_NAMES, writtenDice, type PriceName, type TraitName } from '../../packages/atlas-host/src/sheets/abilityText';
-import { PLAY_LIMITS, type CardBonus, type CardKeep, type CardPlay, type CardTrack, type CardUse } from '../../packages/atlas-host/src/sheets/cardPlay';
+import { PLAY_LIMITS, type CardBonus, type CardItem, type CardKeep, type CardPlay, type CardTrack, type CardUse } from '../../packages/atlas-host/src/sheets/cardPlay';
 import { damageRulesIn, keepIn, switchIn, type AbilityKeep, type DamageRules } from '../../packages/atlas-host/src/sheets/diceText';
+import { boonsIn } from '../../packages/atlas-host/src/sheets/itemText';
 import { hiddenParts, resourceBlocks, trackedFields } from '../../packages/atlas-host/src/sheets/templateCards';
 
 const all = (root: ParentNode, selector: string): HTMLElement[] => Array.from(root.querySelectorAll<HTMLElement>(selector));
@@ -42,6 +43,23 @@ export function dropHidden(root: Element, template: unknown): void {
     const next = divider.nextElementSibling;
     if (!next || next.getAttribute('data-block') === 'divider') divider.remove();
   }
+}
+
+/** A value too short or too common to tell where it stands: a number, a word of a few letters. */
+const TELLING = 6;
+
+/** Whether words of a field `template` hides from players are left on a card after `dropHidden`; `fields` are the note's. */
+export function stillShows(root: Element, template: unknown, fields: unknown): boolean {
+  const { blocks, fields: hidden } = hiddenParts(template);
+  if (blocks.length + hidden.length === 0) return false;
+  // None of the marks what is hidden is found by: whatever it is, it is still there.
+  if (!root.querySelector('[data-block-id]')) return true;
+  const plain = (text: string): string => text.replace(/[\s*_`[\]\u200b]+/g, '').toLowerCase();
+  const shown = plain(root.textContent ?? '');
+  const words = (value: unknown): string[] => (typeof value === 'string' ? [value] : Array.isArray(value) ? value.flatMap(words) : []);
+  const note = typeof fields === 'object' && fields !== null ? fields as Record<string, unknown> : {};
+  const open = new Set(Object.entries(note).filter(([key]) => !hidden.includes(key)).flatMap(([, value]) => words(value)).map(plain));
+  return hidden.flatMap((key) => words(note[key])).map(plain).some((text) => text.length >= TELLING && !open.has(text) && shown.includes(text));
 }
 
 /** Atlas's tabs are buttons, which no player's card holds: each becomes an element the page makes a tab of again. */
@@ -413,8 +431,31 @@ function addTableUses(table: CardTable, uses: Uses, bonusOf: (trait: TraitName |
   }
 }
 
-/** Finds what a player can do on a card and marks it in its markup; undefined where there is nothing. */
-export function findPlays(root: Element, template: unknown): CardPlay | undefined {
+/** A hero's things as their note has them (`heroGear.ts`), from the tables given. */
+export type GearIn = (shown: ReadonlySet<string>) => ReadonlyArray<{ item: Omit<CardItem, 'ways' | 'boons'>; field: string }>;
+
+/**
+ * The hero's things, from the tables players see on the card, each of which is marked for the page to show them there;
+ * one that is used up with the buttons its words ask for.
+ */
+function findGear(root: Element, gearIn: GearIn, hero: ConstructorParameters<typeof Uses>[0]): CardItem[] {
+  const tables = new Map(all(root, '[data-block="scores"][data-prop]').map((block) => [block.dataset.prop!, block]));
+  const things = gearIn(new Set(tables.keys()));
+  for (const { field } of things.filter(({ item }) => !item.worn)) tables.get(field)?.setAttribute('data-connect-gear', '');
+  const uses = new Uses(hero);
+  return things.map(({ item }): CardItem => {
+    if (item.kind !== 'item' || !item.says) return item;
+    // What is for a roll of the hero's, or for a moment yet to come, is left to its words.
+    const found = uses.read(item.name, item.says).filter((use) => does(use) && !use.when && !use.again && !use.next && !use.chain);
+    const together = found.some((use) => use.roll ?? use.damage);
+    const ways = (together ? [found] : found.map((use) => [use])).slice(0, PLAY_LIMITS.ways).map((way) => way.slice(0, PLAY_LIMITS.ways));
+    const boons = boonsIn(item.says).slice(0, PLAY_LIMITS.ways);
+    return { ...item, ways, ...(boons.length > 0 ? { boons } : {}) };
+  });
+}
+
+/** Finds what a player can do on a card and marks it in its markup; undefined where there is nothing. `gearIn`: what the hero owns, where that can be changed. */
+export function findPlays(root: Element, template: unknown, gearIn: GearIn | null = null): CardPlay | undefined {
   const tracks = findTracks(root, template);
   const bonuses = findBonuses(root);
   const traits = findTraits(root);
@@ -422,9 +463,13 @@ export function findPlays(root: Element, template: unknown): CardPlay | undefine
   // Only a Daggerheart hero has Hope, or its six traits.
   if (tracks.some((track) => track.of === 'hope') || traits.size >= 5) {
     play.duality = true;
-    const casts = TRAIT_NAMES.filter((trait) => new RegExp(`\\b${trait}\\b`, 'i').test(valueUnder(root, /^spell ?cast/i))).map((trait) => traits.get(trait)).filter((bonus) => bonus !== undefined);
+    const casts = TRAIT_NAMES.filter((trait) => new RegExp(`\\b${trait}\\b`, 'i').test(valueUnder(root, /^spell ?cast/i))).flatMap((trait) => (traits.has(trait) ? [{ trait, bonus: traits.get(trait)! }] : []));
     // Two classes may bring two traits: the better one, as the player would choose.
-    if (casts.length > 0) play.spellcast = Math.max(...casts);
+    const best = casts.reduce<(typeof casts)[number] | null>((most, one) => (most && most.bonus >= one.bonus ? most : one), null);
+    if (best) {
+      play.spellcast = best.bonus;
+      play.casts = best.trait;
+    }
     const level = wholeNumber(valueUnder(root, /^level$/i));
     const tier = wholeNumber(valueUnder(root, /^tier$/i)) ?? (level === null ? null : tierOfLevel(level));
     if (tier !== null) play.tier = tier;
@@ -444,6 +489,8 @@ export function findPlays(root: Element, template: unknown): CardPlay | undefine
     for (const table of tablesOf(root)) addTableUses(table, uses, (name) => (name === 'spellcast' ? play.spellcast : traits.get(name)));
     play.uses = uses.list;
     if (uses.keeps.length > 0) play.keeps = uses.keeps;
+    const gear = gearIn ? findGear(root, gearIn, { traits, spellcast: play.spellcast }) : [];
+    if (gear.length > 0) play.gear = gear;
   }
-  return play.tracks.length + play.bonuses.length + play.uses.length > 0 ? play : undefined;
+  return play.tracks.length + play.bonuses.length + play.uses.length + (play.gear?.length ?? 0) > 0 ? play : undefined;
 }

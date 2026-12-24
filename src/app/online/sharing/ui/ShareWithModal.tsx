@@ -18,7 +18,7 @@ import { offeredNotes } from '../model/linkedNotes';
 import { mapShareOf, writeMapShare, type MapShare } from '../model/mapShare';
 import { partProblemsInNote, unknownNamesIn, unlinkedExceptNames } from '../model/noteFilter';
 import type { SenderCatalogue } from '../model/SenderCatalogue';
-import { formatShareRule, parseShareRule, SHARE_PROPERTY, unknownRuleNames } from '../model/shareRule';
+import { formatShareRule, namableInRule, parseShareRule, SHARE_PROPERTY, unknownRuleNames } from '../model/shareRule';
 import { writeNoteShare } from '../model/shareWriting';
 import { trustedSections, type SectionTrust } from '../model/sectionTrust';
 import { partError, partWarnings } from './partWarnings';
@@ -126,6 +126,11 @@ class ShareWithModal extends Modal {
   }
 
   private async saveNote(result: ShareFormResult, nameFor: (key: string) => string): Promise<void> {
+    const unnamable = [...result.people, ...result.except].map(nameFor).find((name) => !namableInRule(name));
+    if (unnamable !== undefined) {
+      new Notice(`"${unnamable}" cannot stand in a note's ${SHARE_PROPERTY} property: it would be read as something else. Rename them in People first. Nothing was changed.`);
+      return;
+    }
     const value = formatShareRule({ everyone: result.everyone, people: result.people.map(nameFor), except: result.except.map(nameFor) });
     const readBack = await writeNoteShare(this.app, this.file, value);
     const expected = parseShareRule(value);
