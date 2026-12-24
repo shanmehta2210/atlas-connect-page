@@ -7,8 +7,8 @@
   <!-- Defence in depth (GitHub Pages sets no headers). connect-src stays broad: the join link names the signalling server, which may be a plain http/ws one on a LAN. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self' https: wss: http: ws: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Atlas VTT · Join</title>
-  <script type="module" crossorigin src="./assets/index-4-bEtTO1.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BvhyRSIr.css">
+  <script type="module" crossorigin src="./assets/index-Ba5JhWF0.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Cz9OKre8.css">
 </head>
 <body>
   <div id="screen" class="screen">
@@ -36,7 +36,7 @@
     <!-- Augmented reality: the phone's back camera, under the board. -->
     <video id="ar-video" class="ar-video" playsinline muted autoplay hidden></video>
     <div id="board-3d" class="board-3d atlas-tabletop-atlas" hidden></div>
-    <header class="top-bar">
+    <header id="top-bar" class="top-bar">
       <div class="top-pill top-info">
         <span id="connection" class="connection" role="status"></span>
         <button id="reconnect-button" class="reconnect-button" type="button" hidden>Reconnect</button>
@@ -52,6 +52,8 @@
         <button id="handout-button" class="icon-button" type="button" aria-label="Shown image" aria-expanded="false" aria-controls="handout" hidden></button>
         <button id="menu-button" class="icon-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu">☰</button>
       </div>
+      <!-- The GM's Fear, countdowns and timers, always in sight and only to look at (`countersView.mts`). -->
+      <div id="counters" class="counters" role="group" aria-label="Counters" hidden></div>
     </header>
     <!-- A cutscene: the black the 2D map fades into, the curtain of a browser that cannot draw it, and Back to AR for room AR. -->
     <div id="cutscene-overlay" class="cutscene-overlay" hidden></div>
@@ -124,7 +126,6 @@
         <button id="menu-close" class="icon-button" type="button" aria-label="Close menu">×</button>
       </div>
       <ul id="players" aria-label="Players"></ul>
-      <ul id="widgets" aria-label="Widgets" hidden></ul>
       <div id="dice-display" class="dice-display"></div>
       <div class="image-settings">
         <label class="keep-images">
