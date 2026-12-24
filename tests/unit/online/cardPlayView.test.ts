@@ -19,11 +19,11 @@ const PLAY: CardPlay = {
 };
 const boxes = (key: string): string => `<span class="atlas-sb-track-value"><span class="atlas-sb-track-boxes" role="meter" aria-valuemin="0" aria-valuemax="6" aria-valuenow="0" data-connect-track="${key}"></span></span>`;
 
-function setup(html: string, live = true) {
+function setup(html: string, live = true, play: CardPlay = PLAY) {
   const root = document.createElement('div');
   root.innerHTML = html;
-  const actions = { mark: vi.fn(), use: vi.fn(), again: vi.fn(), arm: vi.fn(), boost: vi.fn() };
-  const view = new CardPlayView(root, PLAY, live ? actions : null);
+  const actions = { mark: vi.fn(), use: vi.fn(), again: vi.fn(), arm: vi.fn(), boost: vi.fn(), keep: vi.fn() };
+  const view = new CardPlayView(root, play, live ? actions : null);
   const now: CardNow = { state: { marks: {} }, armed: new Set(), boost: false, critical: false, waiting: new Set() };
   const show = (over: Partial<CardNow> = {}): void => view.show({ ...now, ...over });
   show();
@@ -153,6 +153,52 @@ describe('the buttons beside abilities', () => {
   });
 });
 
+describe('the numbers a hero keeps beside an ability', () => {
+  const KEEPS: CardPlay = {
+    ...PLAY,
+    keeps: [
+      { id: 'shell', name: 'Lucky Shell', as: 'number', label: 'Your number', least: 1, most: 12 }, { id: 'wave', name: 'Wave', as: 'die', label: 'Wave Die', least: 4, most: 20, start: 4 },
+      { id: 'pearls', name: 'Pearls', as: 'count', label: 'Tokens', least: 0, most: 3, start: 0 }, { id: 'salt', name: 'Salt', as: 'switch', label: 'On your damage', least: 0, most: 1, start: 0, rules: { again: 2 } },
+    ],
+  };
+  const kept = (keep: string, live = true) => setup(`<span data-connect-keep="${keep}"></span>`, live, KEEPS);
+
+  it('are picked from all there are, which close once one is', () => {
+    const t = kept('shell');
+    const [open, ...choices] = t.buttons();
+    const chips = () => t.root.querySelector<HTMLElement>('.connect-choices')!;
+    expect([open!.textContent, chips().hidden, choices.map((choice) => choice.textContent)]).toEqual(['Pick your number', true, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']]);
+    open!.click();
+    expect([chips().hidden, open!.getAttribute('aria-expanded')]).toEqual([false, 'true']);
+    t.named('Your number: 7').click();
+    expect([t.actions.keep.mock.lastCall, chips().hidden]).toEqual([[KEEPS.keeps![0], 7], true]);
+    t.show({ state: { marks: {}, kept: { shell: 7 } } });
+    expect([open!.textContent, choices.filter((choice) => choice.getAttribute('aria-pressed') === 'true').map((choice) => choice.textContent)]).toEqual(['Your number: 7', ['7']]);
+  });
+
+  it('are the sizes of a die, a count or a switch', () => {
+    const wave = kept('wave');
+    expect(wave.buttons().map((button) => button.textContent)).toEqual(['Wave Die: d4', 'd4', 'd6', 'd8', 'd10', 'd12', 'd20']);
+    const pearls = kept('pearls');
+    expect([pearls.named('Tokens: one less').disabled, pearls.root.querySelector('.connect-pick-count')?.textContent]).toEqual([true, '0']);
+    pearls.show({ state: { marks: {}, kept: { pearls: 2 } } });
+    pearls.named('Tokens: one more').click();
+    expect(pearls.actions.keep.mock.lastCall).toEqual([KEEPS.keeps![2], 3]);
+    const salt = kept('salt');
+    expect(salt.buttons()[0]!.textContent).toBe('On your damage: off');
+    salt.buttons()[0]!.click();
+    expect(salt.actions.keep.mock.lastCall).toEqual([KEEPS.keeps![3], 1]);
+    salt.show({ state: { marks: {}, kept: { salt: 1 } } });
+    expect([salt.buttons()[0]!.textContent, salt.buttons()[0]!.getAttribute('aria-pressed')]).toEqual(['On your damage: on', 'true']);
+  });
+
+  it('are only shown in a preview', () => {
+    const t = kept('pearls', false);
+    expect([t.buttons(), t.root.textContent]).toEqual([[], 'Tokens0']);
+    expect(kept('shell', false).buttons()[0]!.disabled).toBe(true);
+  });
+});
+
 describe('the tabs of a card', () => {
   const HTML = '<div role="tablist"><div role="tab" data-connect-tab="cards" aria-selected="true">Cards</div><div role="tab" data-connect-tab="kin">Kin</div></div><div data-connect-panel="cards">A</div><div data-connect-panel="kin" hidden>B</div>';
   it('open their panels by a tap or the arrow keys, and stay open when the card is drawn anew', () => {
@@ -191,6 +237,36 @@ describe('the tables of a card on a narrow sheet', () => {
     expect(root.querySelector('table')).toBeNull();
     expect([...root.querySelectorAll('.connect-row')].map((row) => [...row.children].map((part) => part.textContent))).toEqual([['Harpoon', 'RangeFar', 'Damaged8']]);
     expect(root.querySelector('[data-connect-roll]')).not.toBeNull();
+  });
+
+  it('have what is short side by side, and what can be done with it under it over the whole width', () => {
+    const feature = 'After you make an attack with it, roll a d6: on a 1 you mark a Stress.';
+    const root = block(
+      `<tr>${cell('th', -1, 0, 'Weapon')}${cell('th', -1, 1, 'Range')}${cell('th', -1, 2, 'Damage')}${cell('th', -1, 3, 'Feature')}</tr>`
+      + `<tr>${cell('td', 0, 0, 'Harpoon')}${cell('td', 0, 1, 'Far')}${cell('td', 0, 2, 'd8<span data-connect-uses="harpoon"></span>')}${cell('td', 0, 3, `${feature}<span data-connect-uses="feature"></span>`)}</tr>`,
+    );
+    const row = [...root.querySelector('.connect-row')!.children] as HTMLElement[];
+    expect(row.map((part) => (part.dataset.connectUses ? `uses ${part.dataset.connectUses}` : `${part.classList.contains('is-short') ? 'short ' : ''}${part.textContent}`)))
+      .toEqual(['Harpoon', 'short RangeFar', 'short Damaged8', 'uses harpoon', `Feature${feature}`]);
+    // A text keeps its buttons right after its words.
+    expect(row[4]!.querySelector('[data-connect-uses="feature"]')).not.toBeNull();
+  });
+
+  it('with something to press become boxes too, and the table beside them looks the same', () => {
+    const armor = `<tr>${cell('th', -1, 0, 'Armor')}${cell('th', -1, 1, 'Score')}</tr><tr>${cell('td', 0, 0, 'Oilskin')}${cell('td', 0, 1, '3')}</tr>`;
+    // Atlas keeps a zero-width space in an empty cell, which is left out with its heading.
+    const weapon = `<tr>${cell('th', -1, 0, 'Weapon')}${cell('th', -1, 1, 'Damage')}${cell('th', -1, 2, 'Feature')}</tr>`
+      + `<tr>${cell('td', 0, 0, 'Fists')}${cell('td', 0, 1, 'd8+d6<span data-connect-uses="fists"></span>')}${cell('td', 0, 2, '\u200b')}</tr>`;
+    const table = (rows: string): string => `<div data-block="scores"><div class="atlas-sb-sheet-table"><table>${rows}</table></div></div>`;
+    const root = document.createElement('div');
+    root.innerHTML = `<section>${table(weapon)}${table(armor)}</section><section>${table(armor)}</section>`;
+    layTables(root);
+    const [first, second] = [...root.children];
+    expect([...first!.querySelectorAll('.connect-row')].map((row) => [...row.children].map((part) => part.textContent)))
+      .toEqual([['Fists', 'Damaged8+d6', ''], ['Oilskin', 'Score3']]);
+    expect(first!.querySelector('table')).toBeNull();
+    // Short words with nothing to press, elsewhere on the card: still a table.
+    expect(second!.querySelector('table')).not.toBeNull();
   });
 
   it('of one column become a list under its heading, and one of numbers stays a table', () => {

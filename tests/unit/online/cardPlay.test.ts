@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  bonusesText, diceOf, gained, isCardPlay, isCardState, isCheck, isPlayRefusal, isRollWith, isSheetPlay, keptOf, limitText, mostOf, payable, proficiencyOf, refusalText,
-  settleBonuses, settleUse, trackFor, usedUp, useText, withBonuses, type CardPlay, type CardTrack, type CardUse,
+  bonusesText, choicesOfKeep, diceOf, fitsKeep, gained, isCardPlay, isCardState, isCheck, isPlayRefusal, isRollFrom, isRollWith, isSheetPlay, keptNumber, keptOf, limitText, mostOf, payable,
+  proficiencyOf, refusalText, rolledDice, rulesText, settleBonuses, settleUse, trackFor, usedUp, useText, whenText, withBonuses, type CardKeep, type CardPlay, type CardTrack, type CardUse,
 } from '../../../packages/atlas-host/src/sheets/cardPlay';
 
 const HOPE: CardTrack = { key: 'hope', label: 'Hope', max: 6, counts: 'down', of: 'hope' };
@@ -109,6 +109,54 @@ describe('damage', () => {
   });
 });
 
+describe('dice that differ', () => {
+  const KEEPS: CardKeep[] = [
+    { id: 'shell', name: 'Lucky Shell', as: 'number', label: 'Your number', least: 1, most: 12 }, { id: 'wave', name: 'Wave', as: 'die', label: 'Wave Die', least: 4, most: 20, start: 4 },
+    { id: 'salt', name: 'Salt Eater', as: 'switch', label: 'On your damage', least: 0, most: 1, start: 0, rules: { again: 2 } }, { id: 'pearls', name: 'Pearls', as: 'count', label: 'Tokens', least: 0, most: 20, start: 0 },
+  ];
+  const kept = play({ keeps: KEEPS, proficiency: { base: 2 } });
+  const oar = use({ weapon: 'Oar', damage: { dice: '1d8+1d6+1', times: 'proficiency', type: 'physical', rules: { ones: 6 } } });
+
+  it('of a weapon with two sizes all grow with the Proficiency, and all count for a critical hit', () => {
+    expect(rolledDice(kept, oar, undefined, { critical: true })).toEqual({ count: 2, sides: 8, more: [{ count: 2, sides: 6 }], added: [{ value: 1 }, { value: 28, name: 'Critical' }], rules: { ones: 6 } });
+    expect(diceOf(kept, oar, undefined)).toBe('2d8+2d6+1');
+  });
+
+  it('follow the rules of the weapon and of what is switched on, and are said beside the button', () => {
+    expect(rolledDice(kept, oar, { marks: {}, kept: { salt: 1 } })?.rules).toEqual({ ones: 6, again: 2 });
+    expect(rulesText(kept, oar, { marks: {}, kept: { salt: 1 } })).toBe('1 to 2 rolled again \u00b7 a 1 counts as 6');
+    expect(rulesText(kept, use({ damage: { dice: '1d12', rules: { extra: 1, more: 'once' } } }), undefined)).toBe('one die more, the lowest out \u00b7 the highest face brings another die');
+    expect(rulesText(kept, use({ damage: { dice: '1d6', other: true } }), { marks: {}, kept: { salt: 1 } })).toBe('');
+  });
+
+  it('get what was paid for ahead: a Fear Die added to any damage, other dice only to the weapon', () => {
+    expect(diceOf(kept, oar, { marks: {}, next: { fear: 9, die: 12, weapon: 'Oar' } })).toBe('2d12+2d6+1+9[Fear Die]');
+    expect(diceOf(kept, use({ weapon: 'Net', damage: { dice: '1d4' } }), { marks: {}, next: { die: 12, weapon: 'Oar' } })).toBe('1d4');
+    // A die for an ability is no damage.
+    expect(diceOf(kept, use({ damage: { dice: '1d6', other: true } }), { marks: {}, next: { fear: 9 } })).toBe('1d6');
+  });
+
+  it('are of the size the hero keeps where they are rolled on and on', () => {
+    const wave = use({ chain: true, keep: 'wave', damage: { dice: '1d4' }, cost: [{ of: 'stress', amount: 1 }], when: { after: 'damage', melee: true } });
+    expect(useText(kept, wave, { marks: {}, kept: { wave: 8 } })).toBe('Mark a Stress \u00b7 roll d8s until one is lower');
+    expect(whenText(kept, wave, undefined)).toBe('after a damage roll');
+  });
+
+  it('that a number is looked for on say which', () => {
+    const shell = use({ keep: 'shell', gain: [{ of: 'hope', amount: 1 }], when: { after: 'duality', die: 'either', shows: 'kept' } });
+    expect([whenText(kept, shell, undefined), whenText(kept, shell, { marks: {}, kept: { shell: 8 } })]).toEqual(['on your number', 'on an 8']);
+    expect(whenText(kept, use({ when: { after: 'duality', die: 'fear', shows: 9 } }), undefined)).toBe('on a 9 on the Fear Die');
+    expect(whenText(kept, use({ when: { after: 'duality', trait: 'agility' } }), undefined)).toBe('after an Agility roll');
+  });
+
+  it('are kept as numbers that fit what they are, from where they start', () => {
+    const [shell, wave, salt] = KEEPS;
+    expect([keptNumber(kept, undefined, 'shell'), keptNumber(kept, undefined, 'wave'), keptNumber(kept, { marks: {}, kept: { shell: 7 } }, 'shell')]).toEqual([null, 4, 7]);
+    expect([fitsKeep(shell!, 12), fitsKeep(shell!, 13), fitsKeep(shell!, 1.5), fitsKeep(wave!, 7), fitsKeep(wave!, 8), fitsKeep(salt!, 1)]).toEqual([true, false, false, false, true, true]);
+    expect(choicesOfKeep(wave!)).toEqual([4, 6, 8, 10, 12, 20]);
+  });
+});
+
 describe('what the player reads', () => {
   it('says what a button does', () => {
     expect(useText(play(), use({ cost: [{ of: 'armor', amount: 1 }] }), undefined)).toBe('Mark an Armor Slot');
@@ -136,6 +184,22 @@ describe('what is taken from the other side', () => {
     expect(isCardPlay(play({ uses: [use({ cost: [{ of: 'gold' as never, amount: 1 }] })] }))).toBe(false);
     expect(isCardPlay(play({ bonuses: [{ name: 'x'.repeat(121), value: 1 }] }))).toBe(false);
     expect(isCardPlay({ tracks: [], bonuses: [] })).toBe(false);
+  });
+
+  it('is an ability that looks at dice, as far as it says so in words the page knows', () => {
+    const looks = (over: Partial<CardUse>): boolean => isCardPlay(play({ uses: [use(over)] }));
+    expect(looks({ when: { after: 'attack', only: 'success' }, damage: { dice: '1d6', other: true }, results: [{ least: 1, most: 1, text: 'Mark a Stress.', options: [{ cost: [{ of: 'stress', amount: 1 }], gain: [] }] }] })).toBe(true);
+    expect(looks({ damage: { dice: '1d8+1d6+2', rules: { ones: 'most', more: 'again', tells: { shows: 'most', text: 'The target falls.' } } }, weapon: 'Oar', melee: true })).toBe(true);
+    expect(looks({ when: { after: 'breakfast' as never } })).toBe(false);
+    expect(looks({ again: { of: 'everything' as never } })).toBe(false);
+    expect(looks({ damage: { dice: '1d8', rules: { ones: 'lots' as never } } })).toBe(false);
+    expect(isCardPlay(play({ keeps: [{ id: 'a', name: 'A', as: 'number', label: 'Your number', least: 1, most: 12 }] }))).toBe(true);
+    expect(isCardPlay(play({ keeps: [{ id: 'a', name: 'A', as: 'colour' as never, label: 'Your number', least: 1, most: 12 }] }))).toBe(false);
+  });
+
+  it('is where a roll came from, or the number to keep', () => {
+    expect([isRollFrom({ tokenId: 'a', use: 'oar', critical: true }), isRollFrom({ use: 'oar' }), isRollFrom({ tokenId: 'a', again: 5 })]).toEqual([true, false, false]);
+    expect([isSheetPlay({ kind: 'keep', keep: 'shell', value: 7 }), isSheetPlay({ kind: 'keep', keep: 'shell', value: '7' }), isSheetPlay({ kind: 'use', use: 'oar', roll: 'r1', dice: [0, 2] }), isSheetPlay({ kind: 'use', use: 'oar', dice: [-1] })]).toEqual([true, false, true, false]);
   });
 
   it('is something a player can do on it', () => {

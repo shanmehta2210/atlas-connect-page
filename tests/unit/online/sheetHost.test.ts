@@ -62,7 +62,7 @@ const PLAY: CardPlay = {
   duality: true, tracks: [{ key: 'hope', label: 'Hope', max: 6, counts: 'down', of: 'hope' }], bonuses: [{ name: 'Old sailor', value: 2, experience: true }],
   uses: [{ id: 'dive', name: 'Deep Dive', cost: [{ of: 'hope', amount: 4 }], gain: [] }],
 };
-const HERO: SheetCard = { html: '<div class="atlas-statblock"><a data-connect-roll="0">+1</a><a data-connect-roll="1">d6</a></div>', css: '', variables: {}, rolls: [{ formula: '+1', text: '+1', label: 'Agility' }, { formula: '1d6', text: 'd6', label: 'Oar' }], play: PLAY };
+const HERO: SheetCard = { html: '<div class="atlas-statblock"><a data-connect-roll="0">+1</a><a data-connect-roll="1">d6</a><a data-connect-roll="2">+2</a></div>', css: '', variables: {}, rolls: [{ formula: '+1', text: '+1', label: 'Agility' }, { formula: '1d6', text: 'd6', label: 'Oar' }, { formula: '+2', text: '+2', label: 'KNO' }], play: PLAY };
 
 describe('players\' own sheets', () => {
   it('sends a player only the sheets of the tokens they control, with exact numbers', () => {
@@ -210,13 +210,23 @@ describe('players\' own sheets', () => {
     it('adds an Experience to a roll of the card that takes one, and pays for it', async () => {
       const w = await played();
       w.handler().onMessage?.(ANA, { v: 1, type: 'sheet-roll', tokenId: 'hero', roll: { kind: 'card', index: 0, text: '+1', with: { bonuses: ['Old sailor'] } } });
-      expect(w.rollFor).toHaveBeenLastCalledWith(ANA, '+1+2[Old sailor]', { abilityName: 'Agility' });
+      expect(w.rollFor).toHaveBeenLastCalledWith(ANA, '+1+2[Old sailor]', { abilityName: 'Agility', from: { tokenId: 'hero', experience: true } });
       expect(w.tokens.hero).toMatchObject({ resources: { hope: { current: 5 } } });
       expect(w.news()).toEqual([expect.objectContaining({ type: 'sheet-state', state: { marks: { hope: 5 } } })]);
       // Damage takes none: rolled as it is, and nothing is paid.
       w.handler().onMessage?.(ANA, { v: 1, type: 'sheet-roll', tokenId: 'hero', roll: { kind: 'card', index: 1, text: 'd6', with: { bonuses: ['Old sailor'] } } });
-      expect(w.rollFor).toHaveBeenLastCalledWith(ANA, '1d6', { abilityName: 'Oar' });
+      expect(w.rollFor).toHaveBeenLastCalledWith(ANA, '1d6', { abilityName: 'Oar', from: { tokenId: 'hero' } });
       expect(w.news()).toEqual([]);
+    });
+
+    it('calls a trait written by its first letters by its whole name, on a sheet with Hope and Fear only', () => {
+      const plain: CardPlay = { tracks: PLAY.tracks, bonuses: PLAY.bonuses, uses: PLAY.uses };
+      for (const [play, name] of [[PLAY, 'Knowledge'], [plain, 'KNO']] as const) {
+        const w = world((token) => (token.name === 'Anna' ? { ...HERO, play } : undefined), undefined, true);
+        w.control.set('hero', 'p1', true);
+        w.handler().onMessage?.(ANA, { v: 1, type: 'sheet-roll', tokenId: 'hero', roll: { kind: 'card', index: 2, text: '+2' } });
+        expect(w.rollFor).toHaveBeenLastCalledWith(ANA, '+2', { abilityName: name, from: { tokenId: 'hero' } });
+      }
     });
 
     it('offers nothing to mark or use where nothing can be kept', () => {

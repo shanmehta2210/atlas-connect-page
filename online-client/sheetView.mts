@@ -15,10 +15,11 @@ import {
   type AdvantageSide, type PlayerSheet, type SheetRefused, type SheetRollRef, type SheetStateChange, type TokenSheet,
 } from '../packages/atlas-host/src/sheets/sheets';
 import {
-  bonusesText, gained, isCheck, keptOf, refusalText, settleBonuses, settleUse, trackFor, useText,
+  bonusesText, dealsDamage, isCheck, keptOf, refusalText, settle, settleBonuses, settleUse,
   type CardPlay, type CardState, type CardUse, type SheetPlay,
 } from '../packages/atlas-host/src/sheets/cardPlay';
-import { DUALITY_TEXT, dualityOutcome } from '../src/app/online/page/dualityRoll';
+import { dualityOutcome } from '../src/app/online/page/dualityRoll';
+import { damageText, nothingText, rollOffers, withLanded, type LandedRoll, type RollOffer } from '../src/app/online/page/rollOffers';
 import { toolIconUrl, type ToolIconName } from '../src/app/online/page/toolIcons';
 import type { DiceLogEntry } from '../src/app/online/tools/toolMessages';
 import { CardPlayView, layTables, wireTabs, type CardNow } from './cardPlay.mts';
@@ -71,11 +72,12 @@ const ANSWER_MS = 4000;
 const MESSAGE_MS = 4000;
 const NOT_SENT = "That couldn't be sent. Check your connection.";
 const NOTHING_TO_GAIN = 'Nothing to gain right now.';
+const PICK_DICE_BELOW = 'Roll first, then pick the dice down here.';
 
 /** What a player has going on one of their sheets, beside the values the GM keeps. */
 interface Going {
-  /** Ticks sent and not answered yet, which show at once. */
-  marks: Array<{ seq: number; values: Record<string, number> }>;
+  /** Ticks sent and not answered yet, which show at once; `kept`: numbers set beside an ability. */
+  marks: Array<{ seq: number; values: Record<string, number>; kept?: Record<string, number> }>;
   /** Uses sent and not answered yet, by id. */
   waiting: Map<string, number>;
   /** For the next roll: the bonuses switched on, whether Experiences are paid for the hero's own way, and its side. */
@@ -84,12 +86,14 @@ interface Going {
   side: AdvantageSide | null;
   /** Whether the next roll is a reaction. */
   reacts: boolean;
-  /** What the last roll came with, while that brings something to take. */
-  outcome: 'hope' | 'critical' | null;
+  /** The player's own rolls that may still bring something, what of it was taken or waved away, and what is being taken, by its request. */
+  landed: LandedRoll[];
+  gone: Set<string>;
+  taking: Map<number, string>;
+  /** The dice picked to roll again, by the offer that does. */
+  picked: Map<string, Set<number>>;
   /** Whether the next damage is a critical hit's; null while no roll was one. */
   critical: boolean | null;
-  /** The last roll asked for was a reaction, which brings nothing. */
-  reaction: boolean;
   /** The open tab of each row of tabs. */
   tabs: Map<string, string>;
 }
@@ -138,7 +142,13 @@ export class SheetView {
       side: (side) => this.change((going) => { going.side = side; }),
       reaction: () => this.change((going) => { going.reacts = !going.reacts; }),
       clear: () => this.change((going) => { going.armed.clear(); }),
-      gain: () => this.takeGain(),
+      take: (offer, button) => this.take(offer, button),
+      dismiss: (offer) => this.change((going) => { going.gone.add(offer.id); }),
+      pick: (offer, at) => this.change((going) => {
+        const picked = going.picked.get(offer.id) ?? new Set();
+        if (!picked.delete(at)) picked.add(at);
+        going.picked.set(offer.id, picked);
+      }),
       critical: () => this.change((going) => { going.critical = !going.critical; }),
     });
     options.panel.append(this.bar.element);
@@ -160,7 +170,7 @@ export class SheetView {
   /** The values of one of the sheets, alone; those of a request of this player answer it. */
   receiveState(change: SheetStateChange): void {
     this.entries = withSheetState(this.entries, change);
-    if (change.seq !== undefined) this.settled(change.tokenId, (seq) => seq <= change.seq!);
+    if (change.seq !== undefined) this.settled(change.tokenId, (seq) => seq <= change.seq!, true);
     if (change.tokenId !== this.picked) return;
     if (this.controls) this.showValues();
     else this.render();
@@ -172,15 +182,22 @@ export class SheetView {
     this.say(refusalText(refusal));
   }
 
-  /** The player's own roll, once its dice lie still: one with Hope brings the hero a Hope to take, as the table would. */
+  /** The player's own roll, once its dice lie still: what it brings by the hero's sheet is offered, as the table would. */
   ownRoll(entry: DiceLogEntry): void {
+    const { from } = entry;
+    const sheet = this.entries.find(({ tokenId }) => tokenId === from?.tokenId) ?? this.current();
+    const play = sheet?.card?.play;
+    if (!sheet || !play) return;
+    const going = this.goingOf(sheet.tokenId);
+    going.landed = withLanded(play, going.landed, entry);
+    // A Hope taken for a roll is not there again when one of its dice was rolled anew.
+    if (from?.again !== undefined && going.gone.has(`${from.again}/outcome`)) going.gone.add(`${entry.id}/outcome`);
     const outcome = dualityOutcome(entry.dice);
-    if (outcome === null) return;
-    this.change((going) => {
-      if (!going.reaction && outcome !== 'fear') going.outcome = outcome;
-      if (!going.reaction && outcome === 'critical') going.critical = false;
-      going.reaction = false;
-    });
+    // A critical attack always hits, and its damage is a critical hit's; after another such roll the player says so.
+    if (outcome !== null) going.critical = outcome === 'critical' && !from?.reaction ? play.uses.some((use) => use.id === from?.use && use.roll?.attack === true) : null;
+    const nothing = nothingText(play, this.stateOf(sheet), entry);
+    if (nothing) this.say(nothing);
+    else this.showValues();
   }
 
   /** What the game's own roll takes from the sheet, said in the dice tray; empty for nothing. */
@@ -205,7 +222,7 @@ export class SheetView {
     if (open) {
       this.render();
       this.options.closeButton.focus({ preventScroll: true });
-    }
+    } else this.showValues();
   }
 
   dispose(): void {
@@ -223,7 +240,7 @@ export class SheetView {
   private goingOf(tokenId: string): Going {
     let going = this.going.get(tokenId);
     if (!going) {
-      going = { marks: [], waiting: new Map(), armed: new Set(), boost: false, side: null, reacts: false, outcome: null, critical: null, reaction: false, tabs: new Map() };
+      going = { marks: [], waiting: new Map(), armed: new Set(), boost: false, side: null, reacts: false, landed: [], gone: new Set(), taking: new Map(), picked: new Map(), critical: null, tabs: new Map() };
       this.going.set(tokenId, going);
     }
     return going;
@@ -231,8 +248,10 @@ export class SheetView {
 
   /** The values of a sheet as they are once the ticks on their way are done. */
   private stateOf(entry: TokenSheet): CardState {
-    const marks = Object.assign({}, entry.state?.marks, ...this.goingOf(entry.tokenId).marks.map(({ values }) => values)) as Record<string, number>;
-    return { marks, ...(entry.state?.used ? { used: entry.state.used } : {}) };
+    const sent = this.goingOf(entry.tokenId).marks;
+    const marks = Object.assign({}, entry.state?.marks, ...sent.map(({ values }) => values)) as Record<string, number>;
+    const kept = Object.assign({}, entry.state?.kept, ...sent.map((one) => one.kept)) as Record<string, number>;
+    return { ...entry.state, marks, kept };
   }
 
   private change(how: (going: Going) => void): void {
@@ -247,11 +266,16 @@ export class SheetView {
     this.showValues();
   }
 
-  /** Requests that were answered, or never will be: nothing waits on them any more. */
-  private settled(tokenId: string, which: (seq: number) => boolean): void {
+  /** Requests that were answered, or never will be: nothing waits on them any more. `done`: the GM did as asked, and what was taken is gone. */
+  private settled(tokenId: string, which: (seq: number) => boolean, done = false): void {
     const going = this.goingOf(tokenId);
     going.marks = going.marks.filter(({ seq }) => !which(seq));
     for (const [id, seq] of going.waiting) if (which(seq)) going.waiting.delete(id);
+    for (const [seq, offer] of going.taking) {
+      if (!which(seq)) continue;
+      going.taking.delete(seq);
+      if (done) going.gone.add(offer);
+    }
   }
 
   private ask(tokenId: string, play: SheetPlay): number | null {
@@ -267,16 +291,29 @@ export class SheetView {
     return sent;
   }
 
-  private mark(entry: TokenSheet, values: Record<string, number>): boolean {
+  private mark(entry: TokenSheet, values: Record<string, number>): number | null {
     const seq = this.ask(entry.tokenId, { kind: 'mark', values });
-    if (seq === null) return false;
+    if (seq === null) return null;
     this.goingOf(entry.tokenId).marks.push({ seq, values });
     this.say('');
-    return true;
+    return seq;
   }
 
-  private use(entry: TokenSheet, play: CardPlay, use: CardUse, amount: number): void {
+  private keep(entry: TokenSheet, keep: string, value: number): void {
+    const seq = this.ask(entry.tokenId, { kind: 'keep', keep, value });
+    if (seq === null) return;
+    this.goingOf(entry.tokenId).marks.push({ seq, values: {}, kept: { [keep]: value } });
+    this.say('');
+  }
+
+  /** `offer`: the use is one the last roll brought, with the roll it is for and the dice picked of it. */
+  private use(entry: TokenSheet, play: CardPlay, use: CardUse, amount: number, offer?: { id: string; roll?: string; dice?: number[] }): void {
     const going = this.goingOf(entry.tokenId);
+    // Which dice go again is picked where they lie: in the row the roll put into the bar.
+    if ((use.again?.of === 'either' || use.again?.of === 'damage') && !offer?.dice?.length) {
+      this.say(PICK_DICE_BELOW);
+      return;
+    }
     const state = this.stateOf(entry);
     const settled = settleUse(play, use, state, amount);
     if ('refused' in settled) {
@@ -285,18 +322,23 @@ export class SheetView {
     }
     // A Hope with all six kept, a Stress cleared where none is marked: said, as nothing on the sheet would move.
     const kept = play.tracks.every((track) => (settled.marks[track.key] ?? keptOf(track, state)) === keptOf(track, state));
-    if (kept && use.gain.length > 0 && use.cost.length === 0 && !use.roll && !use.damage && !use.limit && !use.advantage && !use.gain.some((gain) => gain.dice)) {
+    if (kept && use.gain.length > 0 && use.cost.length === 0 && !use.roll && !use.damage && !use.limit && !use.advantage && !use.calms && !use.gain.some((gain) => gain.dice)) {
       this.say(NOTHING_TO_GAIN);
       return;
     }
-    const critical = going.critical === true && use.damage !== undefined && !use.damage.other;
+    const deals = dealsDamage(use);
+    // A die added to the damage of a critical hit is one of its dice.
+    const added = use.damage !== undefined && !use.damage.other && !deals && !use.chain && going.landed.some((roll) => roll.from?.critical);
+    const critical = (going.critical === true && deals) || added;
     const send = (extra: Pick<SheetRollRef, 'side' | 'with' | 'reaction'>): boolean => {
       const seq = this.ask(entry.tokenId, {
         kind: 'use', use: use.id, ...(use.cost.some((price) => price.any) ? { amount } : {}), ...extra, ...(critical ? { critical: true as const } : {}),
+        ...(offer?.roll !== undefined ? { roll: offer.roll } : {}), ...(offer?.dice ? { dice: offer.dice } : {}),
       });
       if (seq === null) return false;
       going.waiting.set(use.id, seq);
-      if (critical) going.critical = null;
+      if (offer) going.taking.set(seq, offer.id);
+      if (critical && deals) going.critical = null;
       if (use.advantage) going.side = 'advantage';
       this.say('');
       return true;
@@ -327,9 +369,10 @@ export class SheetView {
     going.armed.clear();
     going.side = null;
     going.reacts = false;
-    going.outcome = null;
+    going.landed = [];
+    going.gone.clear();
+    going.picked.clear();
     going.critical = null;
-    going.reaction = reacts;
     this.showValues();
     return true;
   }
@@ -343,25 +386,33 @@ export class SheetView {
     } else this.options.onRoll(tokenId, side ? { ...roll, side } : roll);
   }
 
-  /** What the last roll brings the hero that they have room for: a Hope, and on a critical success a Stress cleared too. */
-  private gain(entry: TokenSheet, play: CardPlay): CardUse | null {
-    const { outcome } = this.goingOf(entry.tokenId);
-    const state = this.stateOf(entry);
-    const brings = outcome === null ? [] : outcome === 'critical' ? ['hope', 'stress'] as const : ['hope'] as const;
-    const gain = brings.filter((of) => {
-      const track = trackFor(play, of);
-      return track !== undefined && gained(track, state, 1) !== keptOf(track, state);
-    }).map((of) => ({ of, amount: 1 }));
-    return gain.length > 0 ? { id: 'roll', name: 'Roll', cost: [], gain } : null;
+  /** What the player's last rolls bring that was neither taken nor waved away. */
+  private offersOf(entry: TokenSheet, play: CardPlay): RollOffer[] {
+    const { landed, gone, taking } = this.goingOf(entry.tokenId);
+    const being = new Set(taking.values());
+    return rollOffers(play, this.stateOf(entry), landed).filter(({ id }) => !gone.has(id) && !being.has(id));
   }
 
-  private takeGain(): void {
+  private take(offer: RollOffer, button: number): void {
     const entry = this.current();
     const play = entry?.card?.play;
-    const gain = entry && play ? this.gain(entry, play) : null;
-    if (!entry || !play || !gain) return;
-    const settled = settleUse(play, gain, this.stateOf(entry));
-    if ('marks' in settled && this.mark(entry, settled.marks)) this.change((going) => { going.outcome = null; });
+    const does = offer.buttons[button]?.does;
+    if (!entry || !play || !does) return;
+    const going = this.goingOf(entry.tokenId);
+    if (does.kind === 'settle') {
+      const settled = settle(play, this.stateOf(entry), does.cost, does.gain);
+      if ('refused' in settled) {
+        this.say(refusalText(settled.refused));
+        return;
+      }
+      const seq = this.mark(entry, settled.marks);
+      if (seq !== null) going.taking.set(seq, offer.id);
+      this.showValues();
+      return;
+    }
+    const use = play.uses.find(({ id }) => id === does.use);
+    const dice = does.dice ?? [...going.picked.get(offer.id) ?? []];
+    if (use) this.use(entry, play, use, 1, { id: offer.id, ...(use.again ? { roll: offer.id.slice(0, offer.id.lastIndexOf('/')) } : {}), ...(dice.length > 0 ? { dice } : {}) });
   }
 
   /** Shows the values and what is switched on, on the card as it stands, and the bar. */
@@ -370,6 +421,7 @@ export class SheetView {
     const play = entry?.card?.play;
     if (!entry || !play || !this.options.onPlay) {
       this.bar.show(null);
+      this.offering(false);
       return;
     }
     const going = this.goingOf(entry.tokenId);
@@ -377,11 +429,21 @@ export class SheetView {
     for (const name of going.armed) if (!play.bonuses.some((bonus) => bonus.name === name)) going.armed.delete(name);
     const now: CardNow = { state: this.stateOf(entry), armed: going.armed, boost: going.boost, critical: going.critical === true, waiting: new Set(going.waiting.keys()) };
     this.controls?.show(now);
-    const gain = this.gain(entry, play);
+    const offers = this.offersOf(entry, play);
     this.bar.show({
       side: going.side, reaction: play.duality ? going.reacts : null, added: bonusesText(play, [...going.armed], going.boost), critical: going.critical, message: this.message,
-      gain: gain && going.outcome ? { label: DUALITY_TEXT[going.outcome].replace(/^w/, 'W'), text: useText(play, gain, undefined) } : null,
+      offers, picked: going.picked, damage: damageText(play, going.landed),
     });
+    // With the sheet closed, its button says that a roll brought something.
+    this.offering(!this.open && offers.some(({ buttons, quiet }) => buttons.length > 0 && !quiet));
+  }
+
+  /** Marks the button of the closed sheet: the player's roll brought something to take there. */
+  private offering(there: boolean): void {
+    const { toggleButton } = this.options;
+    toggleButton.classList.toggle('has-offer', there);
+    if (there) toggleButton.setAttribute('aria-description', 'Your roll brings something');
+    else toggleButton.removeAttribute('aria-description');
   }
 
   private close(): void {
@@ -504,6 +566,7 @@ export class SheetView {
     this.controls = new CardPlayView(root, play, this.options.onPlay ? {
       mark: (track, value) => { this.mark(now(), { [track.key]: value }); },
       use: (use, amount) => this.use(now(), play, use, amount),
+      keep: ({ id }, value) => this.keep(now(), id, value),
       again: (use) => {
         const seq = this.ask(entry.tokenId, { kind: 'again', use: use.id });
         if (seq !== null) this.change((going) => { going.waiting.set(use.id, seq); });
@@ -543,6 +606,7 @@ export function sheetContent(entry: TokenSheet, doc: Document, roll: RollMaker, 
   // Atlas's card, as the GM sees it, where the GM's Atlas drew one: it carries its own name.
   const card = entry.card ? el('div', 'sheet-card') : null;
   if (card && entry.card) {
+    if (entry.card.unread) parts.push(el('p', 'sheet-older', 'This page is older than your GM\u2019s Connect. Reload it to play from this sheet.'));
     const root = renderCard(card, entry.card, (link, index, cardRoll) => {
       if (!bindRoll) return;
       link.classList.add('is-connect-roll');

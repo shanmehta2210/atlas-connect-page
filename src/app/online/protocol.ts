@@ -11,12 +11,13 @@ import {
 import type { BoardCamera, BoardCutscene, BoardExtras } from './scene/boardTypes';
 import { isBoardCamera, isBoardCutscene, isBoardExtras, isBoardPart, isCutsceneKeyName, isCutsceneRunId, isCutscenePose } from './scene/boardValidation';
 import { ADVANTAGE_SIDES, isSheetResources, isSheetRollRef, isTokenSheets, type AdvantageSide, type SheetRefused, type SheetRollRef, type SheetStateChange, type TokenSheet } from '../../../packages/atlas-host/src/sheets/sheets';
-import { isCardState, isPlayRefusal, isSheetPlay, type SheetPlay } from '../../../packages/atlas-host/src/sheets/cardPlay';
+import { isCardPlay, isCardState, isPlayRefusal, isSheetPlay, type SheetPlay } from '../../../packages/atlas-host/src/sheets/cardPlay';
 import { isPingPoint } from './tools/pings';
 import { DOOR_REFUSALS, type DoorRefusal } from './tools/doors';
 import { isArPose, type ArPose } from './tools/arViews';
 import { isArTable, type ArSurvey } from './tools/arTable';
 import { isPinNote, type PinNote } from './tools/pinNotes';
+import { isFontFace, isFontName, type FontFaceFile } from './tools/textFonts';
 import { isTemplateDraft, isTemplateId, type TemplateShape } from './tools/templates';
 import { isAskRulesList, isCastName, isSpellAbout, isMapSpells, isSpell, isSpellId, isSpellRequests, isSpellRules, isSpellWordsList, type AskRules, type SpellRules, type MapSpell, type Spell, type SpellRequest, type SpellWords, type SpellAbout } from './tools/spells';
 import { cleanLoggedEntries, isDiceLogEntries, isDiceModifier, isDiceSelection, isLaserColor, isLaserPoints, isLaserTimes, isOfferedDiceRules, isPhysicalRoll, type DiceLogEntry, type OfferedDiceRules, type PhysicalDie } from './tools/toolMessages';
@@ -171,6 +172,10 @@ export type ControlMessage =
   | { v: 1; type: 'note-request'; sceneId: string; pinId: string }
   /** GM to the player who asked: the pin's note (`tools/pinNotes.ts`), or null when it cannot be read or is no longer theirs to read. */
   | { v: 1; type: 'pin-note'; sceneId: string; pinId: string; note: PinNote | null }
+  /** Player to GM: send the font a map text is written in, by its name. */
+  | { v: 1; type: 'font-request'; family: string }
+  /** GM to the player who asked: one face of it (`tools/textFonts.ts`); nothing where the GM's window has it only by name. */
+  | ({ v: 1; type: 'font' } & FontFaceFile)
   /** GM to a player, on admission and when it changes: whether the GM can send the scene for Tabletop's 3D board; `diceResults` when it also takes `dice-result`, with the rules of that player's map. */
   | { v: 1; type: 'board-offer'; available: boolean; diceResults?: true; diceRules?: OfferedDiceRules }
   /** Player to GM: start (or stop) sending this player the board extras of its scene; only a player showing 3D asks. */
@@ -205,7 +210,7 @@ type Vec3 = { x: number; y: number; z: number };
 
 /** What an admitted player may send besides `ping`, `pong` and `bye`; the GM drops every other type from a player. */
 export const PLAYER_MESSAGE_TYPES: ReadonlySet<ControlMessage['type']> = new Set<ControlMessage['type']>([
-  'scene-resync', 'token-move', 'dice-roll', 'dice-result', 'laser', 'sheet-roll', 'sheet-play', 'map-ping', 'map-template', 'map-door', 'note-request', 'board-request', 'ar-view', 'ar-survey', 'map-spell', 'player-color', 'cutscene-ready',
+  'scene-resync', 'token-move', 'dice-roll', 'dice-result', 'laser', 'sheet-roll', 'sheet-play', 'map-ping', 'map-template', 'map-door', 'note-request', 'font-request', 'board-request', 'ar-view', 'ar-survey', 'map-spell', 'player-color', 'cutscene-ready',
 ]);
 
 export type Decoded =
@@ -291,6 +296,8 @@ const VALIDATORS: Record<ControlMessage['type'], (m: Fields) => boolean> = {
   // A reason a newer GM gives is not an error: the page then says only that the door stays as it is (`decodeControl`).
   'door-refused': (m) => isSceneId(m.sceneId) && isSceneId(m.doorId),
   'note-request': (m) => isSceneId(m.sceneId) && isSceneId(m.pinId),
+  'font-request': (m) => isFontName(m.family),
+  font: (m) => isFontFace(m),
   'pin-note': (m) => isSceneId(m.sceneId) && isSceneId(m.pinId) && (m.note === null || isPinNote(m.note)),
   // The dice fields are optional extras: bad ones are dropped on decode (`decodeControl`), never the offer.
   'board-offer': (m) => typeof m.available === 'boolean',
@@ -309,6 +316,21 @@ const VALIDATORS: Record<ControlMessage['type'], (m: Fields) => boolean> = {
 
 export function encodeControl(message: ControlMessage): string {
   return JSON.stringify(message);
+}
+
+/**
+ * What can be done on a sheet, as a newer GM writes it and this page cannot read it, is left out with the values it goes by. The
+ * sheet itself stays, to be read and rolled from, and says so.
+ */
+function leaveUnreadPlays(entries: unknown): void {
+  if (!Array.isArray(entries)) return;
+  for (const entry of entries as unknown[]) {
+    if (!isRecord(entry) || !isRecord(entry.card) || entry.card.play === undefined) continue;
+    if (isCardPlay(entry.card.play) && (entry.state === undefined || isCardState(entry.state))) continue;
+    delete entry.card.play;
+    delete entry.state;
+    entry.card.unread = true;
+  }
 }
 
 /**
@@ -334,6 +356,7 @@ export function decodeControl(raw: unknown, known?: ReadonlySet<string>): Decode
   const type = parsed.type as ControlMessage['type'];
   if (!Object.hasOwn(VALIDATORS, type) || (known !== undefined && !known.has(type))) return { kind: 'ignored' };
   const validate = VALIDATORS[type];
+  if (type === 'token-sheets') leaveUnreadPlays(parsed.entries);
   if (!validate(parsed)) return { kind: 'invalid', reason: `bad-${type}` };
   const message = parsed as unknown as ControlMessage;
   if (message.type === 'dice-log') cleanLoggedEntries(message.entries);

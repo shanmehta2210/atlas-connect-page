@@ -29,6 +29,8 @@ export interface SessionPlayer {
    * the new client their place (tokens, scene); a connected one is left as is.
    */
   sameNameAs?: 'connected' | 'disconnected';
+  /** Set on a waiting player whose browser is in the session under this other name already. */
+  knownAs?: string;
 }
 
 /** Who the GM admits a player as: the person id, and the table proof that tells the player. */
@@ -54,6 +56,8 @@ export interface GmSessionOptions {
    * the admission to give them (the device checked, the table proof signed for the new nonce), or null to deny.
    */
   reissue?(player: SessionPlayer, device: DeviceProof): Promise<Admission | null>;
+  /** A player came back from the same browser under another name, which is theirs from now on. */
+  onRenamed?(before: string, name: string): void;
   /** A request is no longer open: answered, expired, withdrawn or the session stopped. */
   onRequestClosed(playerId: string): void;
   onPlayersChanged(players: SessionPlayer[]): void;

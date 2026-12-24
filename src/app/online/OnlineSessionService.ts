@@ -1,5 +1,7 @@
 import type { BoardSession } from './tools/BoardSessionHub';
 import { readPinNote } from './atlas/pinNoteReader';
+import { windowFonts } from './atlas/windowFonts';
+import { FontHost } from './tools/FontHost';
 import { NoteHost } from './tools/NoteHost';
 import type { ResourceVisibilitySource } from './scene/resourceVisibility';
 import type { App } from 'obsidian';
@@ -146,6 +148,8 @@ export class OnlineSessionService {
         ...(deps.templates ? { templates: deps.templates } : {}),
         // The vault's notes: a readable pin's note goes to the player who opens it.
         notes: deps.notes ?? (({ session, projection }) => new NoteHost({ session, projection, read: (notePath, mapPath) => readPinNote(this.app, notePath, mapPath) })),
+        // Atlas's own fonts, which its texts on the map are written in, from the style sheets of this window.
+        fonts: ({ session }) => new FontHost({ session, faces: (family) => windowFonts(activeDocument, family) }),
         ...(deps.laser ? { laser: deps.laser } : {}),
         ...(deps.attachBoard ? { attachBoard: deps.attachBoard } : {}),
         ...(deps.resourceShows ? { resourceShows: deps.resourceShows } : {}),

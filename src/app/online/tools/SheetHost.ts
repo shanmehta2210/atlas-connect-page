@@ -25,13 +25,15 @@ import { admitted } from '../scene/slotAudience';
 import type { SlotChange, SlotProjection } from '../scene/slotViews';
 import { RateLimit } from '../rateLimit';
 import { SHEET_LIMITS, sheetColor, signed, type AdvantageSide, sheetRollFormula, sheetRollLabel, type PlayerSheet, type SheetResource, type SheetRollRef, type TokenSheet } from '../../../../packages/atlas-host/src/sheets/sheets';
+import type { HeroNumbers } from '../../../connect/heroNumbers';
 import type { StockValues } from '../../../connect/stockValues';
-import type { PlayerRollExtras } from './DiceHost';
+import type { PlayerRollExtras, PlayerRolls } from './DiceHost';
 import { SheetPlays, type PlayedToken } from './SheetPlays';
 import { combinedSide, writtenSide } from '../../../../packages/atlas-shared/src/index';
 import { buildPlayerSheet } from '../../../../packages/atlas-host/src/sheets/templateSheets';
 import { cardRollFormula, type SheetCard } from '../../../../packages/atlas-host/src/sheets/sheetCards';
 import { isCheck, type CardPlay, type PlayRefusal } from '../../../../packages/atlas-host/src/sheets/cardPlay';
+import { wholeTrait } from '../../../../packages/atlas-host/src/sheets/abilityText';
 
 /** A sheets message stays under this, well inside a control message, with room for the envelope. */
 const SHEETS_BUDGET_BYTES = Math.floor(MAX_CONTROL_MESSAGE_BYTES * 0.75);
@@ -56,8 +58,12 @@ export interface SheetHostOptions {
   onStatblocksChanged?(listener: () => void): () => void;
   /** Rolls a formula as the player's roll, named after the ability it was rolled from and with its side: its total, null when refused. Without it sheets offer no rolls. */
   rollFor?(player: SessionPlayer, formula: string, extras?: PlayerRollExtras): number | null;
+  /** Rolls no formula says, and a player's last roll changed; without it the abilities that ask for one do nothing. */
+  rolls?: PlayerRolls | null;
   /** Writes a token's values in the GM's Atlas; without it a sheet is only read and rolled from. */
   values?: StockValues | null;
+  /** The numbers heroes keep beside their abilities; without it they hold for the session. */
+  kept?: HeroNumbers | null;
   /** Tells the GM what a player used that no roll shows. */
   notify?(message: string): void;
   now?: () => number;
@@ -151,7 +157,7 @@ export class SheetHost implements SessionHandler {
 
   constructor(private readonly options: SheetHostOptions) {
     this.plays = new SheetPlays({
-      values: options.values ?? null,
+      values: options.values ?? null, rolls: options.rolls ?? null, kept: options.kept ?? null,
       ...(options.rollFor ? { rollFor: (player, formula, extras) => options.rollFor!(player, formula, extras) } : {}),
       ...(options.notify ? { notify: (message) => options.notify!(message) } : {}),
       now: () => this.now(),
@@ -210,16 +216,22 @@ export class SheetHost implements SessionHandler {
     // A side written into the text (`+5 adv`, Atlas 0.18) and the one the player asked for with Shift or Alt: opposite sides cancel.
     // The word goes with the roll as its side, not in the formula, so an Atlas before 0.18 (which does not read it) rolls it too.
     const side = combinedSide(found.written, message.roll.side ?? null);
-    const extras: PlayerRollExtras = {
-      ...(found.label ? { abilityName: found.label } : {}), ...(side ? { advantage: side } : {}), ...(message.roll.reaction ? { reaction: true } : {}),
-    };
-    if (!added || !isCheck(found.formula)) {
-      this.options.rollFor(player, found.formula, extras);
-      return;
-    }
     const token = this.playedToken(player.playerId, message.tokenId);
-    const refusal = 'reason' in token ? token : this.plays.roll(player, token, found.formula, extras, added);
-    if (refusal) this.refuse(player.playerId, message.tokenId, refusal);
+    const reaction = message.roll.reaction ? { reaction: true as const } : {};
+    // Told as the roll's name, a hero's trait is written out; a D&D sheet keeps its STR.
+    const label = found.label && !('reason' in token) && token.play.duality ? wholeTrait(found.label) : found.label;
+    const extras: PlayerRollExtras = {
+      ...(label ? { abilityName: label } : {}), ...(side ? { advantage: side } : {}), ...reaction,
+      // On a sheet that is played from, what the roll may bring is read off it.
+      ...('reason' in token ? {} : { from: { tokenId: message.tokenId, ...reaction } }),
+    };
+    if (!added || !isCheck(found.formula)) this.options.rollFor(player, found.formula, extras);
+    else {
+      const refusal = 'reason' in token ? token : this.plays.roll(player, token, found.formula, extras, added);
+      if (refusal) this.refuse(player.playerId, message.tokenId, refusal);
+    }
+    // Damage paid for ahead holds for one attack: a sheet that showed it does no more.
+    if (this.takesValues.has(player.playerId)) this.sendIfChanged(player.playerId);
   }
 
   /** Does what a player asks of their sheet and answers them: the values as they are now, or why it was not done. */

@@ -74,10 +74,10 @@ describe('fog positive check (F-POS)', () => {
     expect(sharedPins(fog, [CLEAR_AT, [697, 350], [380, 350]])).toEqual([[600, 350]]);
   });
 
-  it('sends a half-revealed token, but not a half-revealed text, drawing or pin', () => {
+  it('sends a half-revealed token, text and drawing (the page darkens the rest of them), but not a half-revealed pin', () => {
     const fog = fogOf(rect(0, 0, 700, 700), rect(400, 200, 300, 300, true));
     // 400 lies on a cell edge: the cell left of it is fogged, the one right of it revealed.
-    expect(project(fog, [[400, 350]])).toEqual({ tokens: ['400_350'], texts: [], drawings: [] });
+    expect(project(fog, [[400, 350]])).toEqual({ tokens: ['400_350'], texts: ['400_350'], drawings: ['400_350'] });
     expect(sharedPins(fog, [[400, 350]])).toEqual([]);
   });
 
@@ -219,7 +219,7 @@ function randomOp(random: () => number, width: number, height: number, isErasing
 }
 
 describe('fog positive check against pixel truth', () => {
-  it('every pixel of a sent text, drawing and pin in the map is unfogged, and some pixel of a sent token, on maps not 8-aligned', () => {
+  it('every pixel of a sent pin in the map is unfogged, and some pixel of a sent token, text and drawing, on maps not 8-aligned', () => {
     const random = seeded(2026);
     const sentUnderFog = { token: 0, text: 0, drawing: 0, pin: 0 };
     let hidden = 0;
@@ -264,13 +264,14 @@ describe('fog positive check against pixel truth', () => {
         expect(inMap(box).filter((pixel) => truth[pixel] !== 0), `${kind} ${id}`).toEqual([]);
         if (coverage.hasFog) sentUnderFog[kind]++;
       };
-      for (const [id, sentToken] of Object.entries(scene.tokens)) {
-        const pixels = inMap(tokenBounds({ x: sentToken.x, y: sentToken.y, size: sentToken.size }, 1));
-        if (pixels.length > 0 || coverage.hasFog) expect(pixels.some((pixel) => truth[pixel] === 0), `token ${id}`).toBe(true);
-        if (coverage.hasFog) sentUnderFog.token++;
-      }
-      for (const [id, sentText] of Object.entries(scene.texts)) every('text', id, textBounds(sentText as unknown as TextElement));
-      for (const [id, sentDrawing] of Object.entries(scene.drawings)) every('drawing', id, drawingBounds(sentDrawing));
+      const some = (kind: keyof typeof sentUnderFog, id: string, box: { x: number; y: number; width: number; height: number }): void => {
+        const pixels = inMap(box);
+        if (pixels.length > 0 || coverage.hasFog) expect(pixels.some((pixel) => truth[pixel] === 0), `${kind} ${id}`).toBe(true);
+        if (coverage.hasFog) sentUnderFog[kind]++;
+      };
+      for (const [id, sentToken] of Object.entries(scene.tokens)) some('token', id, tokenBounds({ x: sentToken.x, y: sentToken.y, size: sentToken.size }, 1));
+      for (const [id, sentText] of Object.entries(scene.texts)) some('text', id, textBounds(sentText as unknown as TextElement));
+      for (const [id, sentDrawing] of Object.entries(scene.drawings)) some('drawing', id, drawingBounds(sentDrawing));
       const pins = sharedPins(fog, at, map);
       for (const [x, y] of pins) every('pin', `${x},${y}`, { x: x! - pinSize.badgeRadius, y: y! - pinSize.badgeRadius, width: 2 * pinSize.badgeRadius, height: 2 * pinSize.badgeRadius });
       hidden += 4 * at.length - Object.keys(scene.tokens).length - Object.keys(scene.texts).length - Object.keys(scene.drawings).length - pins.length;

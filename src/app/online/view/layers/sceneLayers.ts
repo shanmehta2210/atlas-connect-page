@@ -13,13 +13,13 @@ import { createMapLayer } from './mapLayer';
 import { createTextsLayer } from './textsLayer';
 import { createTokensLayer } from './tokensLayer';
 
-/** `minis`: the 3D minis on tokens (`minis/miniLayer.ts`); without it none is drawn. */
-export function createSceneLayers(options: { minis?: MiniLayer } = {}): Record<SceneLayer, PlayerLayer> {
+/** `minis`: the 3D minis on tokens (`minis/miniLayer.ts`); without it none is drawn. `fonts`: how many fonts of the texts have arrived. */
+export function createSceneLayers(options: { minis?: MiniLayer; fonts?: () => number } = {}): Record<SceneLayer, PlayerLayer> {
   return {
     map: createMapLayer(),
     grid: createGridLayer(),
     tokens: createTokensLayer({ light: new LampsLayer(), ...(options.minis ? { minis: options.minis } : {}) }),
-    texts: createTextsLayer(),
+    texts: createTextsLayer(options.fonts ? { fonts: options.fonts } : {}),
     drawings: createDrawingsLayer(),
     fog: new FogLayer(),
   };

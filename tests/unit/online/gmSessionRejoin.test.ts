@@ -7,9 +7,11 @@ import { MemoryNetwork } from '../../fake/MemoryTransport';
 function gm() {
   const network = new MemoryNetwork();
   const requests: SessionPlayer[] = [];
+  const renamed: string[][] = [];
   let players: SessionPlayer[] = [];
   const session = new GmSession(network.host('gm'), {
     title: 'Table', onJoinRequest: (player) => requests.push(player), onRequestClosed: () => {}, onPlayersChanged: (list) => { players = list; },
+    onRenamed: (before, name) => { renamed.push([before, name]); },
   });
   session.start();
   const join = async (name: string, playerKey: string): Promise<{ link: PeerLink; received: ControlMessage[] }> => {
@@ -22,7 +24,7 @@ function gm() {
     link.send('control', encodeControl({ v: 1, type: 'join', fusion: 4, name, playerKey, client: { kind: 'web', version: '1' } }));
     return { link, received };
   };
-  return { session, requests, players: () => players, join };
+  return { session, requests, renamed, players: () => players, join };
 }
 
 describe('a player who comes back from another client', () => {
@@ -77,6 +79,63 @@ describe('a player who comes back from another client', () => {
     t.session.allow(t.requests[1]!.playerId);
     expect(t.players().map((player) => [player.name, player.status])).toEqual([['Anna', 'admitted'], ['Anna', 'admitted']]);
     expect(t.players()[1]).not.toHaveProperty('sameNameAs');
+  });
+
+  it('calls a player who comes back under a new name by that name, without asking', async () => {
+    const t = gm();
+    const first = await t.join('Anna', 'k1');
+    const annaId = t.requests[0]!.playerId;
+    t.session.allow(annaId);
+    first.link.close();
+    const again = await t.join('Mirelle', 'k1');
+    expect(t.requests).toHaveLength(1);
+    expect(t.renamed).toEqual([['Anna', 'Mirelle']]);
+    expect(t.players()).toEqual([{ playerId: annaId, name: 'Mirelle', status: 'admitted' }]);
+    expect(again.received).toContainEqual(expect.objectContaining({ type: 'admitted', playerId: annaId }));
+  });
+
+  it("asks the GM when a known browser gives another player's name, and gives it their place", async () => {
+    const t = gm();
+    const laptop = await t.join('Laptop', 'k1');
+    const laptopId = t.requests[0]!.playerId;
+    t.session.allow(laptopId);
+    const phone = await t.join('Phone', 'k2');
+    const phoneId = t.requests[1]!.playerId;
+    t.session.allow(phoneId);
+    laptop.link.close();
+    phone.link.close();
+
+    const moved = await t.join('Laptop', 'k2');
+    expect(t.requests[2]).toMatchObject({ name: 'Laptop', status: 'pending', sameNameAs: 'disconnected', knownAs: 'Phone' });
+    t.session.allow(t.requests[2]!.playerId);
+    expect(t.players()).toEqual([{ playerId: laptopId, name: 'Laptop', status: 'admitted' }, { playerId: phoneId, name: 'Phone', status: 'gone' }]);
+    moved.link.close();
+
+    // The browser has both places now, and gets the one of the name it gives, unasked.
+    await t.join('Phone', 'k2');
+    await t.join('Laptop', 'k2');
+    expect(t.requests).toHaveLength(3);
+    expect(t.players().map(({ playerId, name, status }) => [playerId, name, status])).toEqual([[laptopId, 'Laptop', 'admitted'], [phoneId, 'Phone', 'admitted']]);
+  });
+
+  it('brings a browser that had two places back to the last one under a new name', async () => {
+    const t = gm();
+    const phone = await t.join('Phone', 'k2');
+    t.session.allow(t.requests[0]!.playerId);
+    const laptop = await t.join('Laptop', 'k1');
+    const laptopId = t.requests[1]!.playerId;
+    t.session.allow(laptopId);
+    laptop.link.close();
+    phone.link.close();
+    vi.advanceTimersByTime(1000);
+    const moved = await t.join('Laptop', 'k2');
+    t.session.allow(t.requests[2]!.playerId);
+    moved.link.close();
+
+    await t.join('Mirelle', 'k2');
+    expect(t.requests).toHaveLength(3);
+    expect(t.renamed).toEqual([['Laptop', 'Mirelle']]);
+    expect(t.players().find((player) => player.status === 'admitted')).toEqual({ playerId: laptopId, name: 'Mirelle', status: 'admitted' });
   });
 
   it('says nothing for a new name or for the same client', async () => {

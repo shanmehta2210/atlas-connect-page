@@ -38,8 +38,9 @@ import type { PeopleBook } from './sharing/people/PeopleBook';
 import type { PeerServerOptions } from './transport/PeerTransport';
 import type { HostTransport } from './transport/types';
 import type { JoinRequestInfo } from './ui/joinRequestNotice';
+import { renamedNotice } from './ui/onlineCopy';
 import type { EditTokenSectionSpec } from './gm-ui/editTokenSection';
-import type { PlayerRollExtras, SheetRollLabels } from './tools/DiceHost';
+import type { PlayerRollExtras, PlayerRolls, SheetRollLabels } from './tools/DiceHost';
 import type { OfferedDiceRules } from './tools/toolMessages';
 import { ArViewRelay } from './tools/ArViewRelay';
 
@@ -76,7 +77,7 @@ export interface OptionalParts {
   /** Players move the tokens the GM assigns them, through Atlas's `tokens.move`. Without it nobody controls a token. */
   tokenControl?: (context: HostedContext) => HostedPart & { readonly control: TokenControl };
   /** Players' dice, rolled and logged through Atlas's dice (B7). Without it players cannot roll. */
-  dice?: (context: HostedContext) => HostedPart & {
+  dice?: (context: HostedContext) => HostedPart & Partial<PlayerRolls> & {
     rollFor?: (player: SessionPlayer, formula: string, extras?: PlayerRollExtras) => number | null;
     /** Names players' physical sheet rolls from the sheets part. */
     useSheets?: (sheets: SheetRollLabels | null) => void;
@@ -90,6 +91,8 @@ export interface OptionalParts {
   sheets?: (context: HostedContext & {
     control: TokenControl;
     rollFor?: (player: SessionPlayer, formula: string, extras?: PlayerRollExtras) => number | null;
+    /** The dice part's rolls that no formula says, and those that change a player's last one. */
+    rolls?: PlayerRolls;
     notify: (message: string) => void;
   }) => HostedPart & Partial<SheetRollLabels>;
   /** Players' lasers and the GM's (B7). Without it no laser is relayed. */
@@ -102,6 +105,8 @@ export interface OptionalParts {
   templates?: (context: HostedContext) => HostedPart & { clear(): void; hasAny(): boolean };
   /** The notes of readable pins, sent to a player who opens one. Without it opening a pin shows nothing. */
   notes?: (context: HostedContext) => HostedPart;
+  /** The fonts of the map's texts, sent to a page that asks. Without it a page writes them in its own. */
+  fonts?: (context: HostedContext) => HostedPart;
 }
 
 export interface HostEnvironment extends OptionalParts {
@@ -194,6 +199,7 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
     ...(table ? { reissue: tableReissuer(table) } : {}),
     onJoinRequest: (player, device) => requests.joinRequest(player, device),
     onRequestClosed: (playerId) => requests.requestClosed(playerId),
+    onRenamed: (before, name) => { new Notice(renamedNotice(before, name)); },
     onPlayersChanged: (players) => {
       log.event('players', { players: players.map((player) => `${player.name}: ${player.status}`).join(', ') });
       // The hub first: a kicked player's assignment and scene go before the parts and the store hear of it.
@@ -265,8 +271,10 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
   boardHub?.useResourceShows(env.resourceShows ? (mapPath, tokenId) => env.resourceShows?.(mapPath, tokenId) ?? null : null);
 
   const notes = env.notes?.(context) ?? null;
+  const fonts = env.fonts?.(context) ?? null;
   const rollFor = dice?.rollFor ? (player: SessionPlayer, formula: string, extras?: PlayerRollExtras): number | null => dice.rollFor?.(player, formula, extras) ?? null : null;
-  const sheets = tokenControl && env.sheets ? env.sheets({ ...context, control: tokenControl.control, notify, ...(rollFor ? { rollFor } : {}) }) : null;
+  const rolls = dice && 'rollDice' in dice ? dice as PlayerRolls : null;
+  const sheets = tokenControl && env.sheets ? env.sheets({ ...context, control: tokenControl.control, notify, ...(rollFor ? { rollFor } : {}), ...(rolls ? { rolls } : {}) }) : null;
   // Players' physical sheet rolls are named from the GM's own copy of their sheets.
   dice?.useSheets?.(sheets && typeof sheets.rollLabel === 'function' ? { rollLabel: sheets.rollLabel.bind(sheets) } : null);
   const given = (list: Array<HostedPart | null>): HostedPart[] => list.filter((part): part is HostedPart => part !== null);
@@ -284,7 +292,7 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
     stopSharing = null;
     stopErrors();
     assetServer.stop();
-    for (const part of given([arViews, notes, templates, doors, pings, sheets, tokenControl, laser, dice])) part.stop();
+    for (const part of given([arViews, fonts, notes, templates, doors, pings, sheets, tokenControl, laser, dice])) part.stop();
     colors.stop();
     cutsceneSender.stop();
     boardSender.stop();
@@ -307,7 +315,7 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
     boardSender.start();
     cutsceneSender.start();
     assetServer.start();
-    for (const part of given([tokenControl, dice, laser, sheets, pings, doors, templates, notes, arViews])) {
+    for (const part of given([tokenControl, dice, laser, sheets, pings, doors, templates, notes, fonts, arViews])) {
       part.start();
       parts.push(part);
     }

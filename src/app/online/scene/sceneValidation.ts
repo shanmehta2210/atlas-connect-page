@@ -237,7 +237,9 @@ function isPlayerText(value: unknown): boolean {
     && isOpacity(value.opacity) && nullable(inRange(SCENE_RANGES.textBox))(value.width)
     && nullable(inRange(SCENE_RANGES.textBox))(value.height)
     && oneOf(PLAYER_TEXT_ALIGNS)(value.align) && isBoolean(value.bold) && isBoolean(value.italic)
-    && isNumber(value.rotation) && inRange(SCENE_RANGES.textScale)(value.scale);
+    && isNumber(value.rotation) && inRange(SCENE_RANGES.textScale)(value.scale)
+    && (value.outline === undefined || value.outline === true)
+    && (value.breaks === undefined || (Array.isArray(value.breaks) && value.breaks.length <= SCENE_LIMITS.textLength && value.breaks.every(isNumber)));
 }
 
 function isPlayerDrawing(value: unknown): boolean {
@@ -266,7 +268,9 @@ function isWall(value: unknown, points: unknown): boolean {
 
 function isPlayerWidget(value: unknown): boolean {
   return isFields(value) && isText(value.id, SCENE_LIMITS.idLength) && oneOf(PLAYER_WIDGET_TYPES)(value.type)
-    && isString(value.label) && isString(value.icon) && isNumber(value.value);
+    && isString(value.label) && isString(value.icon) && isNumber(value.value)
+    && (value.most === undefined || (isNumber(value.most) && value.most > 0))
+    && (value.color === undefined || (typeof value.color === 'string' && /^#[\da-f]{6}$/i.test(value.color)));
 }
 function isPlayerWidgets(value: unknown): boolean {
   return Array.isArray(value) && value.length <= SCENE_LIMITS.widgets && value.every((widget) => isPlayerWidget(widget));

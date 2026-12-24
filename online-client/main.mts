@@ -18,12 +18,13 @@ import { browserDomHost } from './dice3d/browserDomHost.mts';
 import { INCOMPLETE_LINK_TEXT, NAME_PROBLEM_TEXT, NO_CANVAS_TEXT, pageScreen, type PageScreen } from '../src/app/online/page/pageScreen';
 import type { BoardDiceOffer, PlayerSession, PlayerSessionState } from '../src/app/online/PlayerSession';
 import { createJoinSession } from '../src/app/online/preview/joinSession';
-import { playerLines, widgetLines } from '../src/app/online/preview/sceneSummary';
+import { playerLines } from '../src/app/online/preview/sceneSummary';
 import { normalizePlayerName } from '../src/app/online/protocol';
 import type { PlayerScene } from '../src/app/online/scene/sceneTypes';
 import { createPeerClient } from '../src/app/online/transport/PeerTransport';
 import { AssetsPanel, rememberedKeep } from './assetsPanel.mts';
 import { createCanvasSurface } from '../src/app/online/view/canvasSurface';
+import { CountersView } from './countersView.mts';
 import { DiceDisplayView } from './diceDisplayView.mts';
 import { DiceLogView } from './diceLogView.mts';
 import { SheetView } from './sheetView.mts';
@@ -39,6 +40,7 @@ import { isVideoMime, type AssetMime } from '../src/app/online/assets/assetIds';
 import { Menu } from './menu.mts';
 import { PageToolbar } from './toolbar.mts';
 import { pictureOf } from './initiativeView.mts';
+import { TextFonts } from './textFonts.mts';
 import { TurnBannerView } from './turnBannerView.mts';
 
 const VERSION = '0.1.0';
@@ -61,7 +63,6 @@ const reconnectButton = element<HTMLButtonElement>('reconnect-button');
 const REJOIN_KEY = 'atlas-vtt-connect:rejoin';
 const rejoinButton = element<HTMLButtonElement>('rejoin-button');
 const playerList = element<HTMLUListElement>('players');
-const widgetList = element<HTMLUListElement>('widgets');
 const canvas = element<HTMLCanvasElement>('map');
 
 const cache = new AssetCache({ keep: rememberedKeep(), openStore: openIndexedDbImageStore });
@@ -109,9 +110,12 @@ const mapOptions = (): MapViewOptions => ({
     },
     note: { panel: element('note-panel'), title: element('note-title'), body: element('note-body'), closeButton: element('note-close') },
     requestNote: (pinId) => session?.sendNoteRequest(pinId) ?? false,
+    fonts: () => textFonts.arrived,
     sendDoor: (doorId, open) => session?.sendDoor(doorId, open) ?? false,
     onToolsChange: () => syncToolbar(),
   });
+/** Atlas's fonts for the GM's texts on the map. */
+const textFonts = new TextFonts({ ask: (family) => session?.requestFont(family) ?? false, changed: () => map?.measure() });
 /** An image's URL, for Tabletop's board (which loads its textures by URL): the page's decoder gives one. */
 const urlOf = (image: (DecodedImage & { url?: string }) | null): string | null => image?.url ?? null;
 // The 2D map, or Tabletop's 3D board while the GM offers it (its code loads with the first offer).
@@ -408,7 +412,12 @@ const turnBanner = new TurnBannerView({
   },
 });
 
-/** The map, and the widget and initiative lists, shown only on the table screen. */
+/** The GM's counters at the top; what stands below the top bar moves down as they need more room. */
+const counters = new CountersView(element('counters'));
+const topBar = element<HTMLElement>('top-bar');
+new ResizeObserver(() => { if (topBar.offsetHeight > 0) table.style.setProperty('--top-height', `${topBar.offsetHeight}px`); }).observe(topBar);
+
+/** The map and the GM's counters, shown only on the table screen. */
 function renderScene(): void {
   const view = pageScreen(sessionState, scene !== null);
   show(view);
@@ -417,8 +426,9 @@ function renderScene(): void {
   if (shown !== shownScene) {
     shownScene = shown;
     map?.setScene(shown);
+    textFonts.want(shown);
   }
-  fillList(widgetList, shown ? widgetLines(shown.widgets) : []);
+  counters.show(shown?.widgets ?? []);
   // The turn banner over the table, 2D or 3D: it names the turn as it moves on, as Atlas's own player page does (nothing during a cutscene).
   turnBanner.update(cutsceneLocked ? null : shown);
   // Read-only, for checking in the developer tools what this page received.
@@ -508,6 +518,7 @@ if (!target) {
         sheets.receiveRefusal(refused);
       },
       onPinNote: (answer) => map.receiveNote(answer),
+      onFont: (face) => { void textFonts.take(face); },
       onDoorRefused: (refused) => {
         log.event('door refused', { doorId: refused.doorId, reason: refused.reason ?? null });
         map.doorRefused(refused);

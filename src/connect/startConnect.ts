@@ -17,6 +17,7 @@ import { canShare, startConnectSharing } from './connectSharing';
 import { connectStorage } from './connectStorage';
 import { onlineSessionStore } from '../app/online/onlineSessionStore';
 import { campaignsIn, campaignSwitch, isCampaignFile, playCampaignWhileHosting } from './stockCampaign';
+import type { HeroNumbers } from './heroNumbers';
 import type { MigrationSettings } from './migrateFromFork';
 import { migrationGate, startMigration, type MigrationStart } from './startMigration';
 import { startJoining, type JoinSettings } from './startJoining';
@@ -26,6 +27,8 @@ import { resourceVisibilityForMap } from '../app/online/gm-ui/resourceVisibility
 export interface ConnectOptions {
   /** Connect's own settings (`ConnectSettingsStore`). */
   settings: JoinSettings;
+  /** The numbers heroes keep beside their abilities (`ConnectSettingsStore`); without it they hold for the session. */
+  heroes?: HeroNumbers;
   /** Replaces parts of the hosting deps; tests pass an in-memory host and table. */
   hosting?: Partial<Deps>;
   /** The plugin's player key per GM host, so an Atlas reload keeps them; the join service makes its own without. */
@@ -69,7 +72,7 @@ async function startHosting(plugin: Plugin, api: AtlasApi, atlas: AtlasExtension
   const board = tabletopBoard(plugin.app);
   // Players see black while the curtain is down: Atlas 0.12's own (its player window bar) or Connect's command.
   const curtain = new Curtain(plugin.app);
-  const asAtlas = sessionDeps(atlas, { dice: need(api, atlas, 'dice'), lasers: need(api, atlas, 'lasers'), lighting: need(api, atlas, 'lighting'), tokens: need(api, atlas, 'tokens'), sceneTabs: api.has('scene-tabs'), statblocks: obsidianStatblocks(plugin.app) });
+  const asAtlas = sessionDeps(atlas, { dice: need(api, atlas, 'dice'), lasers: need(api, atlas, 'lasers'), lighting: need(api, atlas, 'lighting'), tokens: need(api, atlas, 'tokens'), sceneTabs: api.has('scene-tabs'), statblocks: obsidianStatblocks(plugin.app), ...(options.heroes ? { heroes: options.heroes } : {}) });
   const deps: Deps = {
     ...asAtlas,
     playerViewSettings: {

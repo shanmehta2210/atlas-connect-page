@@ -110,7 +110,7 @@ describe('texts and drawings of a lit scene with an open frame', () => {
     expect(Object.keys(scene.drawings)).not.toContain('edge');
   });
 
-  it('on a map not 8-aligned, leaves out every dark text and drawing at or across the right and bottom edges', () => {
+  it('on a map not 8-aligned, leaves out every dark text and drawing at or across the right and bottom edges, and sends what reaches into the light', () => {
     const map = { width: 1003, height: 797 };
     const state = snapshot(true);
     const edges = {
@@ -125,11 +125,13 @@ describe('texts and drawings of a lit scene with an open frame', () => {
     const scene = projectForPlayers(edges, { ...context(allDark), mapSize: map });
     expect(scene.texts).toEqual({});
     expect(scene.drawings).toEqual({});
-    // Every cell shown but the partial last column and row: what touches them stays hidden too.
+    // Every cell shown but the partial last column and row: what lies on them alone stays hidden.
     const lastDark = rasterOf(map, 8, (col, row) => col === Math.ceil(1003 / 8) - 1 || row === Math.ceil(797 / 8) - 1);
     const partly = projectForPlayers(edges, { ...context(lastDark), mapSize: map });
-    expect(partly.texts).toEqual({});
-    expect(partly.drawings).toEqual({});
+    expect(Object.keys(partly.texts)).toEqual(['r', 'rin']);
+    expect(Object.keys(partly.drawings)).toEqual(['r', 'b']);
+    const alone = { ...edges, objects: { ...edges.objects, drawings: { r: stroke('r', [{ x: 1001, y: 300 }, { x: 1010, y: 310 }]), b: stroke('b', [{ x: 400, y: 794 }, { x: 420, y: 805 }]) } } };
+    expect(projectForPlayers(alone, { ...context(lastDark), mapSize: map }).drawings).toEqual({});
   });
 
   it('leaves out a text or drawing wholly outside the map, though nothing is dark', () => {

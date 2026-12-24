@@ -9,32 +9,62 @@
  * (`dice-result`, thrown on Tabletop's board) is judged by the same rules (`physicalRolls.ts`) and published into that
  * log; a roll of their sheet is named from the GM's own copy of it, never by the player. More than 2 rolls a second
  * from one player, of either kind, are ignored. A `GmSession` handler, started after the token control host.
+ *
+ * For their sheets (`SheetPlays`) it also makes rolls no formula says, and rolls dice of a player's last roll again
+ * (`handRolls.ts`), published into the same log.
  */
 import type { DiceRollRequest, DiceRollResult, Disposer } from '@atlas-vtt/api-types';
 import type { StockFear } from '../../../connect/stockFear';
 import type { SessionHandler, SessionPlayer } from '../GmSession';
-import { dualityOutcome } from '../page/dualityRoll';
+import { dualityOutcome, type DualityOutcome } from '../page/dualityRoll';
 import { MAX_CONTROL_MESSAGE_BYTES, type ControlMessage } from '../protocol';
 import { RateLimit } from '../rateLimit';
 import type { SceneSession } from '../scene/sceneSources';
 import { admitted } from '../scene/slotAudience';
 import type { SlotProjection } from '../scene/slotViews';
+import { publishedRoll, rollAgain, rollChain, rollDamage, type AgainAsked, type HandDie, type HandRoll, type RollDie } from './handRolls';
 import { cleanSceneLabel, DICE_LIMITS, diceLogEntry, entryFor, GM_ROLLER_NAME, playerRollFormula, type DiceLogEntry, type OfferedDiceRules, type PhysicalRoll } from './toolMessages';
-import { physicalRollResult, rerollExpectation, type RerollExpectation } from './physicalRolls';
+import { critOf, DEFAULT_DICE_RULES, physicalRollResult, rerollExpectation, type RerollExpectation } from './physicalRolls';
+import { diceFormulaOf, type RolledDice, type RollFrom } from '../../../../packages/atlas-host/src/sheets/cardPlay';
 import type { AdvantageSide, SheetRollRef } from '../../../../packages/atlas-host/src/sheets/sheets';
 
 /** What a roll from a player's sheet adds: the ability Atlas's toast names it after, and the side it is rolled with. */
 export interface SheetRollExtras {
   abilityName?: string;
   advantage?: AdvantageSide;
+  /** No check: never the players' own dice (Hope and Fear), even where it rolls as many of the same size (two d12). */
+  plain?: true;
 }
 
 /** A player's roll as `DiceHostOptions.roll` gets it: Atlas's request and what a roll from a sheet adds. */
 export type PlayerRollRequest = DiceRollRequest & SheetRollExtras;
 
-/** What a player's roll is besides, which Atlas's dice are not told: a reaction roll brings nobody Hope or Fear. */
+/** What a player's roll is besides, which Atlas's dice are not told: a reaction roll brings nobody Hope or Fear; what of their sheet it was for. */
 export interface PlayerRollExtras extends SheetRollExtras {
   reaction?: true;
+  from?: RollFrom;
+}
+
+/** A player's last roll of the Duality Dice, as the abilities on their sheet look back at it. */
+export interface LastCheck {
+  id: string;
+  /** The entry it began as: dice rolled again make it another one, but no other roll. */
+  root: string;
+  hope: number;
+  fear: number;
+}
+
+/** What a player's sheet asks of the dice besides rolling a formula. */
+export interface PlayerRolls {
+  /** Rolls damage dice, by their rules where they have any; null when it was too fast. `shown`: the dice that count. */
+  rollDice(player: SessionPlayer, dice: RolledDice, extras: PlayerRollExtras): { shown: Array<{ value: number; max: number }> } | null;
+  /** Rolls a die on until it shows less than before. */
+  rollChain(player: SessionPlayer, sides: number, extras: PlayerRollExtras): number | null;
+  /** Rolls dice of the player's last roll again; `none`: it was not their last, or has no such dice. */
+  rollAgain(player: SessionPlayer, asked: AgainAsked & { roll?: string }, extras: PlayerRollExtras): 'done' | 'busy' | 'none';
+  lastCheck(player: SessionPlayer): LastCheck | null;
+  /** Takes back the Fear the player's last roll gave the GM; false where it did not come with Fear. */
+  calm(player: SessionPlayer): boolean;
 }
 
 /**
@@ -51,7 +81,7 @@ const MAX_API_ROLLED_BY = 40;
  * side as a d20 kept high or low, the dice of a d20 system's stat block (a bare bonus is added to `2d20kh1`).
  */
 export function foldedRequest(request: PlayerRollRequest): DiceRollRequest {
-  const { abilityName, advantage, ...base } = request;
+  const { abilityName, advantage, plain: _plain, ...base } = request;
   const rolledBy = base.rolledBy && abilityName ? `${base.rolledBy}: ${abilityName}`.slice(0, MAX_API_ROLLED_BY) : base.rolledBy;
   let { formula } = base;
   if (advantage) {
@@ -84,6 +114,8 @@ export interface DiceHostOptions {
   gmRollsShared?: () => boolean;
   /** The GM's Fear, raised by a player's roll with Fear; without it nothing counts it. */
   fear?: StockFear | null;
+  /** The dice of rolls made here; a test hands in its own. */
+  die?: RollDie;
 }
 
 /** Names a roll of a player's sheet from the GM's own copy of it; null when the player has no such roll there. */
@@ -122,19 +154,52 @@ interface LoggedRoll {
   rolledBy: string | null;
   /** The token's name, for the players of the scene (`sceneId`) the GM's view showed it on; null when named after none. */
   token: { sceneId: string; name: string } | null;
+  /** What of their sheet it was for: told to its roller only. */
+  from?: RollFrom;
 }
+
+/** A roll of a player's own as it may be rolled again. */
+interface OwnRoll {
+  result: DiceRollResult;
+  root: string;
+  extras: PlayerRollExtras;
+  /** The dice of a damage roll, and how they behave. */
+  dice: RolledDice | null;
+  /** Whether it gave the GM a Fear. */
+  raised: boolean;
+}
+
+/** The roll being made for a player now: the feed hears it before its maker has it. */
+interface Rolling {
+  playerId: string;
+  name: string;
+  extras: PlayerRollExtras;
+  dice: RolledDice | null;
+  /** The roll it takes the place of. */
+  before: OwnRoll | null;
+}
+
+/** Whether a roll Atlas tells of is the one being made for a player: under their name, or with the ability folded into it. */
+const isOf = (result: DiceRollResult, { name, extras: { abilityName } }: Rolling): boolean =>
+  result.rolledBy === name || (abilityName !== undefined && result.rolledBy === foldedRequest({ formula: '', rolledBy: name, abilityName }).rolledBy);
 
 /** An online player's roll carries their name ("GM (player)" for a player called GM). */
 function playerName(rolledBy: string): string {
   return rolledBy.trim().toLowerCase() === GM_ROLLER_NAME.toLowerCase() ? `${GM_ROLLER_NAME} (player)` : rolledBy;
 }
 
-export class DiceHost implements SessionHandler {
+/** The one die that counts under a name ("Hope"), as Atlas or its API tags it; undefined for none. */
+const numberOf = (rolls: readonly HandDie[], name: string): number | undefined =>
+  rolls.find((die) => !die.dropped && !die.rerolled && !die.negative && !die.exploded && (die.colorName ?? die.name ?? '').trim().toLowerCase() === name)?.value;
+
+export class DiceHost implements SessionHandler, PlayerRolls {
   private readonly limit = new RateLimit(DICE_LIMITS.rollsPerSecond);
   /** The latest rolls, newest first. */
   private readonly history: LoggedRoll[] = [];
   /** The player whose roll Atlas is rolling now: the feed hears it before `roll` returns, so before its id is known. */
-  private rolling: { playerId: string; name: string; reaction: boolean } | null = null;
+  private rolling: Rolling | null = null;
+  /** Each player's last roll of the Duality Dice and their last damage roll, which their abilities may change. */
+  private readonly own = new Map<string, { check?: OwnRoll; damage?: OwnRoll }>();
   private readonly stops: Array<() => void> = [];
   private sheets: SheetRollLabels | null = null;
 
@@ -184,13 +249,81 @@ export class DiceHost implements SessionHandler {
    * their sheet it was rolled from and with its side (`extras`): its total, or null when it went over their rolls a
    * second or Atlas refused it.
    */
-  rollFor(player: SessionPlayer, formula: string, { reaction, ...extras }: PlayerRollExtras = {}): number | null {
+  rollFor(player: SessionPlayer, formula: string, extras: PlayerRollExtras = {}, dice: RolledDice | null = null): number | null {
     if (!this.limit.allow(player.playerId, Date.now())) return null;
+    const { reaction: _reaction, from: _from, ...asked } = extras;
+    // The map of the player's own scene: what they see, live or parked; none while they have no scene.
+    return this.making(player, { extras, dice, before: null }, (label) => this.options.roll({ formula, mapPath: this.mapOf(player), rolledBy: label, ...asked }).total);
+  }
+
+  rollDice(player: SessionPlayer, dice: RolledDice, extras: PlayerRollExtras): { shown: Array<{ value: number; max: number }> } | null {
+    // Plain dice are Atlas's own to roll, in the look the GM gave them.
+    if (Object.keys(dice.rules).length === 0) return this.rollFor(player, diceFormulaOf(dice), extras, dice) === null ? null : { shown: [] };
+    if (!this.limit.allow(player.playerId, Date.now())) return null;
+    return this.making(player, { extras, dice, before: null }, (label) => {
+      const roll = rollDamage(dice, this.options.die);
+      this.publish(roll, label, extras.abilityName);
+      return { shown: roll.rolls.filter((die) => !die.dropped && !die.rerolled) };
+    });
+  }
+
+  rollChain(player: SessionPlayer, sides: number, extras: PlayerRollExtras): number | null {
+    if (!this.limit.allow(player.playerId, Date.now())) return null;
+    return this.making(player, { extras, dice: null, before: null }, (label) => {
+      const roll = rollChain(sides, this.options.die);
+      this.publish(roll, label, extras.abilityName);
+      return roll.total;
+    });
+  }
+
+  rollAgain(player: SessionPlayer, { roll: id, ...asked }: AgainAsked & { roll?: string }, extras: PlayerRollExtras): 'done' | 'busy' | 'none' {
+    const before = this.own.get(player.playerId)?.[asked.of === 'damage' ? 'damage' : 'check'];
+    if (!before || (id !== undefined && id !== before.result.id)) return 'none';
+    const made = rollAgain(before.result, asked, before.dice, this.options.die);
+    if (!made) return 'none';
+    if (!this.limit.allow(player.playerId, Date.now())) return 'busy';
+    const { advantage, ...roll } = made;
+    // What it was for stays what it was, and it is named after both: "Finesse (Nimble Fingers)".
+    const { abilityName } = before.extras;
+    const name = [abilityName, extras.abilityName && abilityName ? `(${extras.abilityName})` : extras.abilityName].filter(Boolean).join(' ');
+    const from = before.extras.from ?? extras.from;
+    const again: PlayerRollExtras = { ...before.extras, ...(from ? { from: { ...from, again: before.result.id } } : {}) };
+    const side = advantage === undefined ? (before.result as { advantage?: unknown }).advantage : advantage;
+    const crit = asked.of === 'damage' ? undefined : critOf(this.options.rules?.(this.mapOf(player)) ?? DEFAULT_DICE_RULES, roll.rolls);
+    const done = this.making(player, { extras: again, dice: before.dice, before }, (label) => {
+      this.publish(roll, label, name || undefined, { ...(side ? { advantage: side } : {}), ...(crit ? { crit: crit === 'success' ? 'high' as const : 'low' as const } : {}) });
+      return true;
+    });
+    return done ? 'done' : 'none';
+  }
+
+  lastCheck(player: SessionPlayer): LastCheck | null {
+    const check = this.own.get(player.playerId)?.check;
+    if (!check) return null;
+    const hope = numberOf(check.result.rolls, 'hope');
+    const fear = numberOf(check.result.rolls, 'fear');
+    return hope === undefined || fear === undefined ? null : { id: check.result.id, root: check.root, hope, fear };
+  }
+
+  calm(player: SessionPlayer): boolean {
+    const last = this.lastCheck(player);
+    const check = this.own.get(player.playerId)?.check;
+    if (!last || !check || check.extras.reaction || last.fear <= last.hope) return false;
+    if (check.raised) this.changeFear('lower');
+    check.raised = false;
+    return true;
+  }
+
+  private mapOf(player: SessionPlayer): string | null {
+    return this.options.projection.slotOf(player.playerId)?.mapPath || null;
+  }
+
+  /** Makes a roll as the player's: what the feed hears meanwhile is theirs. Null when it could not be made. */
+  private making<T>(player: SessionPlayer, what: Pick<Rolling, 'extras' | 'dice' | 'before'>, make: (label: string) => T): T | null {
     const label = player.name.slice(0, MAX_ROLLED_BY);
-    this.rolling = { playerId: player.playerId, name: label, reaction: reaction === true };
+    this.rolling = { playerId: player.playerId, name: label, ...what };
     try {
-      // The map of the player's own scene: what they see, live or parked; none while they have no scene.
-      return this.options.roll({ formula, mapPath: this.options.projection.slotOf(player.playerId)?.mapPath || null, rolledBy: label, ...extras }).total;
+      return make(label);
     } catch (error) {
       // Atlas refuses a formula it cannot roll by throwing; one player's roll must not stop the session's other messages.
       console.warn('[Atlas VTT Connect] A player roll was ignored:', error);
@@ -200,6 +333,10 @@ export class DiceHost implements SessionHandler {
     }
   }
 
+  private publish(roll: HandRoll, label: string, ability: string | undefined, more: object = {}): void {
+    this.options.feed.publish(publishedRoll(roll, label, ability, more));
+  }
+
   /**
    * Publishes a player's physical roll into Atlas's log, judged by the rules of the collection holding their scene's
    * map and named after them (and after the ability of their sheet it was thrown for, read from the GM's copy).
@@ -207,31 +344,30 @@ export class DiceHost implements SessionHandler {
   private takeThrown(player: SessionPlayer, message: PhysicalRoll): void {
     const { rules } = this.options;
     if (!rules || !this.limit.allow(player.playerId, Date.now())) return;
-    const label = player.name.slice(0, MAX_ROLLED_BY);
-    this.rolling = { playerId: player.playerId, name: label, reaction: message.sheet?.roll.reaction === true };
-    try {
+    const { sheet } = message;
+    const extras: PlayerRollExtras = {
+      ...(sheet?.roll.reaction ? { reaction: true } : {}), ...(sheet ? { from: { tokenId: sheet.tokenId, ...(sheet.roll.reaction ? { reaction: true } : {}) } } : {}),
+    };
+    // A roll the rules refuse, or Atlas does not take, must not stop the session's other messages.
+    this.making(player, { extras, dice: null, before: null }, (label) => {
       let ability: string | undefined;
       // The rerolls the roll may hold are those of the sheet roll on the GM's copy; a free roll from the tray holds none.
       let rerolls: RerollExpectation = {};
-      if (message.sheet) {
-        const found = this.sheets?.rollLabel(player, message.sheet.tokenId, message.sheet.roll) ?? null;
+      if (sheet) {
+        const found = this.sheets?.rollLabel(player, sheet.tokenId, sheet.roll) ?? null;
         if (!found) throw new Error('it is for a sheet roll the player does not have');
         ability = found;
-        rerolls = rerollExpectation(this.sheets?.rollFormula?.(player, message.sheet.tokenId, message.sheet.roll) ?? undefined);
+        rerolls = rerollExpectation(this.sheets?.rollFormula?.(player, sheet.tokenId, sheet.roll) ?? undefined);
       }
-      const result = physicalRollResult(message, rules(this.options.projection.slotOf(player.playerId)?.mapPath || null), label, ability, rerolls);
-      this.options.feed.publish(result);
-    } catch (error) {
-      // A roll the rules refuse, or Atlas does not take, must not stop the session's other messages.
-      console.warn("[Atlas VTT Connect] A player's thrown dice were ignored:", error);
-    } finally {
-      this.rolling = null;
-    }
+      this.options.feed.publish(physicalRollResult(message, rules(this.mapOf(player)), label, ability, rerolls));
+    });
   }
 
   /** Drops the windows of players who left the session: a reconnect must not reset one. */
   playersChanged(players: readonly SessionPlayer[]): void {
-    this.limit.retain(new Set(players.map((player) => player.playerId)));
+    const known = new Set(players.map((player) => player.playerId));
+    this.limit.retain(known);
+    for (const playerId of this.own.keys()) if (!known.has(playerId)) this.own.delete(playerId);
   }
 
   private rolled(result: DiceRollResult): void {
@@ -243,27 +379,47 @@ export class DiceHost implements SessionHandler {
     const base = diceLogEntry(result, ability ? `${roller}: ${ability}` : roller);
     if (!base) return;
     const { rolling } = this;
-    const rolledBy = rolling && result.rolledBy === rolling.name ? rolling.playerId : null;
+    const rolledBy = rolling && isOf(result, rolling) ? rolling.playerId : null;
     const { projection } = this.options;
     // D7: a player's roll names the roller's scene while more than one is in use; a GM roll never does.
     const scene = rolledBy !== null && projection.scenesInUse() > 1 ? cleanSceneLabel(projection.slotOf(rolledBy)?.name) : undefined;
-    const roll: LoggedRoll = { entry: scene ? { ...base, scene } : base, rolledBy, token: result.rolledBy ? null : this.tokenOf(result) };
+    const from = rolledBy === null ? undefined : rolling?.extras.from;
+    const roll: LoggedRoll = { entry: scene ? { ...base, scene } : base, rolledBy, token: result.rolledBy ? null : this.tokenOf(result), ...(from ? { from } : {}) };
     this.history.unshift(roll);
     if (this.history.length > DICE_LIMITS.logEntries) this.history.length = DICE_LIMITS.logEntries;
     const { session } = this.options;
     for (const playerId of admitted(session.getPlayers())) {
       session.send(playerId, { v: 1, type: 'dice-log', entries: [this.entryOf(roll, playerId)], replay: false });
     }
-    if (rolling && !rolling.reaction && dualityOutcome(base.dice) === 'fear') this.raiseFear();
+    if (rolling && rolledBy !== null) this.remember(rolling, result, dualityOutcome(base.dice));
   }
 
-  /** A player's action roll with Fear gives the GM a Fear, on the counter of the map they are on. */
-  private raiseFear(): void {
+  /**
+   * Keeps a player's roll for the abilities that look back at it. An action roll with Fear gives the GM a Fear, on the
+   * counter of the map they are on; one that takes the place of another gives and takes only what it changes.
+   */
+  private remember({ playerId, extras, dice, before }: Rolling, result: DiceRollResult, outcome: DualityOutcome | null): void {
+    const kept: OwnRoll = { result, root: before?.root ?? result.id, extras, dice, raised: before?.raised === true };
+    if (!extras.reaction && outcome !== null) {
+      if (outcome === 'fear' && !kept.raised) kept.raised = this.changeFear('raise');
+      else if (outcome !== 'fear' && kept.raised) {
+        this.changeFear('lower');
+        kept.raised = false;
+      }
+    }
+    const own = this.own.get(playerId) ?? {};
+    this.own.set(playerId, own);
+    if (outcome !== null) own.check = kept;
+    else if (dice) own.damage = kept;
+  }
+
+  private changeFear(how: 'raise' | 'lower'): boolean {
     try {
-      this.options.fear?.raise(this.options.projection.shownSlot()?.tab.viewId ?? null);
+      return this.options.fear?.[how](this.options.projection.shownSlot()?.tab.viewId ?? null) ?? false;
     } catch (error) {
-      // The roll itself is made and told: a counter that cannot be raised must not undo that.
-      console.warn("[Atlas VTT Connect] The GM's Fear was not raised:", error);
+      // The roll itself is made and told: a counter that cannot be changed must not undo that.
+      console.warn("[Atlas VTT Connect] The GM's Fear was not changed:", error);
+      return false;
     }
   }
 
@@ -285,6 +441,7 @@ export class DiceHost implements SessionHandler {
   private entryOf(roll: LoggedRoll, playerId: string): DiceLogEntry {
     const { token } = roll;
     const named = token && this.options.projection.slotOf(playerId)?.sceneId === token.sceneId ? { ...roll.entry, name: token.name } : roll.entry;
-    return entryFor(named, roll.rolledBy, playerId);
+    const entry = entryFor(named, roll.rolledBy, playerId);
+    return roll.from && roll.rolledBy === playerId ? { ...entry, from: roll.from } : entry;
   }
 }

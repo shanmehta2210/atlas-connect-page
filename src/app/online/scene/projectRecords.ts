@@ -13,6 +13,7 @@ import {
 import { SCENE_LIMITS, SCENE_RANGES } from './sceneLimits';
 import { pieceHeights } from './wallPieces';
 import { isSceneId } from './sceneValidation';
+import { lineIsSeen, textIsSeen } from './seenParts';
 import { finitePoints, wirePoints } from './simplifyPoints';
 import { annotationOrder } from '../../../../packages/atlas-shared/src/index';
 
@@ -129,18 +130,26 @@ export function fogTruncated(fog: Readonly<Record<string, FogOperation>> | undef
 }
 
 /**
- * A text players may see: only when `visible` shows every part of it, as the GM draws it and as players would
- * (the wire's clamped size can be larger); null otherwise or without a position.
+ * A text players may see: when `visible` shows some of its letters (`textIsSeen`; the darkness on their page covers the
+ * others, as in Atlas's own player window); null otherwise or without a position.
  */
 export function projectText(text: TextElement, visible: Shows): PlayerText | null {
   const x = finiteOrNull(text.x, SCENE_RANGES.coordinate);
   const y = finiteOrNull(text.y, SCENE_RANGES.coordinate);
-  if (x === null || y === null || !visible.shows(textBounds(text))) return null;
-  const sent = textOnWire(text, x, y);
-  return visible.shows(textBounds(sent as unknown as TextElement)) ? sent : null;
+  if (x === null || y === null || !(visible.shows(textBounds(text)) || textIsSeen(text, visible))) return null;
+  return textOnWire(text, x, y);
+}
+
+/** Atlas's own reading of a text's `breaks`: places in the text, one after another. */
+function breaksOf(value: unknown, length: number): number[] | null {
+  if (!Array.isArray(value) || value.length === 0 || value.length > length) return null;
+  const places = value as unknown[];
+  return places.every((at, index) => Number.isInteger(at) && (at as number) <= length && (at as number) > (index === 0 ? -1 : (places[index - 1] as number))) ? [...places as number[]] : null;
 }
 
 function textOnWire(text: TextElement, x: number, y: number): PlayerText {
+  const { outline, breaks } = text as { outline?: unknown; breaks?: unknown };
+  const places = positiveOrNull(text.width) === null ? null : breaksOf(breaks, textOr(text.text, '', SCENE_LIMITS.textLength).length);
   return {
     x,
     y,
@@ -159,6 +168,8 @@ function textOnWire(text: TextElement, x: number, y: number): PlayerText {
     italic: text.italic === true,
     rotation: finiteOr(text.rotation, 0),
     scale: positiveOr(text.scale, 1, SCENE_RANGES.textScale),
+    ...(outline === true && textOrNull(text.backgroundColor) === null ? { outline: true as const } : {}),
+    ...(places ? { breaks: places } : {}),
   };
 }
 
@@ -247,14 +258,14 @@ export function projectDrawings(
   visible: Shows,
   memo: ProjectionMemo,
 ): Record<string, PlayerDrawing> {
-  // The drawing as players draw it (its simplified points, its clamped width) must be shown whole; a fill is sent while
-  // any part of it is shown (leaving it out would show what it covers).
+  // The drawing as players draw it (its simplified points, its clamped width) must be shown, or some of its line
+  // (`lineIsSeen`); a fill is sent while any part of it is shown (leaving it out would show what it covers).
   return projectRecord(drawings, (stroke) => {
     if (hiddenFromPlayers(stroke)) return null;
     const drawing = memoized(memo.drawings, stroke, projectDrawingShape);
     if (!drawing) return null;
     const bounds = drawingBounds(drawing);
-    const shown = drawing.fill ? (visible.showsSome ?? visible.shows)(bounds) : visible.shows(bounds);
+    const shown = drawing.fill ? (visible.showsSome ?? visible.shows)(bounds) : visible.shows(bounds) || (drawing.type !== 'icon' && lineIsSeen(drawing.points, visible));
     if (!shown) return null;
     // Atlas 0.16 stacks drawings by `order` first (0 for one made before there was one), then by the time drawn.
     const stack = annotationOrder(stroke);

@@ -1,13 +1,14 @@
 // online-client/cardPlay.mts
 /**
  * What a player does on Atlas's card besides rolling its dice links: its boxes and numbers marked with a tap, a bonus
- * switched on for the next roll, the button beside an ability, its tabs. The GM's side marked those parts in the card's
+ * switched on for the next roll, the button beside an ability, the number a hero keeps there, its tabs. The GM's side marked those parts in the card's
  * markup (`cardPlays.ts`) and `cardPlay.ts` says what each does; here they become controls that show the values last
  * told (`show`). Without `actions` (a preview) the values are only shown. Also lays a wordy table out for the narrow
  * drawer, one box a row: Atlas cuts it into several tables side by side, made for a sheet twice as wide.
  */
 import {
-  keptOf, limitText, mostOf, settleUse, usedUp, useText, type CardBonus, type CardPlay, type CardState, type CardTrack, type CardUse,
+  choicesOfKeep, dealsDamage, keptNumber, keptOf, limitText, mostOf, rulesText, settleUse, usedUp, useText, whenText,
+  type CardBonus, type CardKeep, type CardPlay, type CardState, type CardTrack, type CardUse,
 } from '../packages/atlas-host/src/sheets/cardPlay';
 
 /** What the card shows now. */
@@ -27,6 +28,8 @@ export interface CardNow {
 export interface CardActions {
   mark(track: CardTrack, value: number): void;
   use(use: CardUse, amount: number): void;
+  /** Sets a number the hero keeps beside an ability. */
+  keep(keep: CardKeep, value: number): void;
   /** Gives back a use of an ability that is used up. */
   again(use: CardUse): void;
   arm(bonus: CardBonus): void;
@@ -60,6 +63,7 @@ export class CardPlayView {
     for (const element of root.querySelectorAll<HTMLElement>('[data-connect-track]')) this.track(element);
     for (const element of root.querySelectorAll<HTMLElement>('[data-connect-bonus]')) this.bonus(element);
     for (const element of root.querySelectorAll<HTMLElement>('[data-connect-uses]')) this.uses(element);
+    for (const element of root.querySelectorAll<HTMLElement>('[data-connect-keep]')) this.keep(element);
     for (const element of root.querySelectorAll<HTMLElement>('[data-connect-use]')) this.useLink(element);
     this.show(NOTHING);
   }
@@ -190,6 +194,92 @@ export class CardPlayView {
     this.parts.push(({ armed }) => line.setAttribute('aria-checked', String(armed.has(bonus.name))));
   }
 
+  /** A number the hero keeps beside an ability: picked from a few, stepped where it counts, or a switch. */
+  private keep(holder: HTMLElement): void {
+    const keep = this.play.keeps?.find((candidate) => candidate.id === holder.dataset.connectKeep);
+    if (!keep) {
+      holder.remove();
+      return;
+    }
+    if (keep.as === 'count') this.counter(holder, keep);
+    else if (keep.as === 'switch') this.toggle(holder, keep);
+    else this.picker(holder, keep);
+  }
+
+  /** "Your number: 7", which opens the numbers to pick from. */
+  private picker(holder: HTMLElement, keep: CardKeep): void {
+    const { actions } = this;
+    const written = (value: number): string => (keep.as === 'die' ? `d${value}` : String(value));
+    const open = this.button('connect-use connect-keep');
+    const label = this.span('connect-use-text');
+    open.append(label);
+    open.disabled = !actions;
+    const choices = this.span('connect-choices');
+    choices.setAttribute('role', 'group');
+    choices.setAttribute('aria-label', keep.label);
+    const show = (shown: boolean): void => {
+      choices.hidden = !shown;
+      open.setAttribute('aria-expanded', String(shown));
+    };
+    const buttons = choicesOfKeep(keep).map((value) => {
+      const choice = this.button('connect-choice', `${keep.label}: ${written(value)}`);
+      choice.textContent = written(value);
+      choice.addEventListener('click', () => {
+        actions?.keep(keep, value);
+        show(false);
+        open.focus({ preventScroll: true });
+      });
+      return { value, choice };
+    });
+    choices.append(...buttons.map(({ choice }) => choice));
+    open.addEventListener('click', () => show(choices.hidden));
+    show(false);
+    holder.replaceChildren(open, choices);
+    this.parts.push(({ state }) => {
+      const value = keptNumber(this.play, state, keep.id);
+      label.textContent = value === null ? `Pick ${keep.label.replace(/^Y/, 'y')}` : `${keep.label}: ${written(value)}`;
+      open.classList.toggle('is-open', value === null);
+      for (const { value: each, choice } of buttons) choice.setAttribute('aria-pressed', String(each === value));
+    });
+  }
+
+  /** What lies on the card, counted: "Tokens", a minus, the number, a plus. */
+  private counter(holder: HTMLElement, keep: CardKeep): void {
+    const { actions } = this;
+    const count = this.span('connect-pick-count');
+    const now = (): number => keptNumber(this.play, this.now.state, keep.id) ?? 0;
+    const step = (by: 1 | -1): HTMLButtonElement => {
+      const button = this.button('connect-step', `${keep.label}: one ${by > 0 ? 'more' : 'less'}`);
+      button.textContent = by > 0 ? '+' : '\u2212';
+      button.addEventListener('click', () => actions?.keep(keep, Math.max(keep.least, Math.min(keep.most, now() + by))));
+      return button;
+    };
+    const less = step(-1);
+    const more = step(1);
+    const row = this.span('connect-pick');
+    row.append(...(actions ? [less, count, more] : [count]));
+    holder.replaceChildren(this.span('connect-keep-label', keep.label), row);
+    this.parts.push(() => {
+      const value = now();
+      count.textContent = String(value);
+      less.disabled = value <= keep.least;
+      more.disabled = value >= keep.most;
+    });
+  }
+
+  /** Whether an ability changes the hero's damage dice just now. */
+  private toggle(holder: HTMLElement, keep: CardKeep): void {
+    const button = this.button('connect-use connect-keep');
+    button.disabled = !this.actions;
+    button.addEventListener('click', () => this.actions?.keep(keep, keptNumber(this.play, this.now.state, keep.id) === 1 ? 0 : 1));
+    holder.replaceChildren(button);
+    this.parts.push(({ state }) => {
+      const on = keptNumber(this.play, state, keep.id) === 1;
+      button.textContent = `${keep.label}: ${on ? 'on' : 'off'}`;
+      button.setAttribute('aria-pressed', String(on));
+    });
+  }
+
   private uses(holder: HTMLElement): void {
     const uses = (holder.dataset.connectUses ?? '').split(' ').map((id) => this.play.uses.find((use) => use.id === id)).filter((use) => use !== undefined);
     if (this.actions) holder.replaceChildren(...uses.flatMap((use) => this.use(use, this.actions!)));
@@ -233,9 +323,9 @@ export class CardPlayView {
       const used = usedUp(use, state);
       const does = useText(this.play, use, state, amount);
       const often = use.limit ? limitText(use.limit) : '';
-      text.textContent = used ? 'Used' : `${does}${critical && use.damage && !use.damage.other ? ' \u00b7 critical' : ''}`;
-      note.textContent = used ? `${often}, tap to take it back` : often;
-      note.hidden = !often;
+      text.textContent = used ? 'Used' : `${does}${critical && dealsDamage(use) ? ' \u00b7 critical' : ''}`;
+      note.textContent = used ? `${often}, tap to take it back` : [often, whenText(this.play, use, state), rulesText(this.play, use, state)].filter(Boolean).join(' \u00b7 ');
+      note.hidden = !note.textContent;
       button.classList.toggle('is-used', used);
       button.classList.toggle('is-short', !used && 'refused' in settleUse(this.play, use, state, amount));
       button.setAttribute('aria-busy', String(waiting.has(use.id)));
@@ -297,9 +387,13 @@ export function wireTabs(root: HTMLElement, open: Map<string, string>): void {
 /** A cell longer than this is a text, no value. */
 const LONG_CELL = 24;
 const isValue = (text: string): boolean => /^[\s\d+\-\u2212/().,%]*$/.test(text);
-const textOf = (cell: Element | undefined): string => cell?.textContent?.trim() ?? '';
+/** A cell's words. Atlas keeps a zero-width space in an empty one. */
+const textOf = (cell: Element | undefined): string => cell?.textContent?.replace(/\u200b/g, '').trim() ?? '';
 
-/** Lays out the tables whose cells are words, one box a row with each cell under its heading; tables of values stay tables. */
+/**
+ * Lays out the tables whose cells are words or hold something to press, one box a row with each cell under its heading, and the
+ * tables standing beside such a one alike; tables of values stay tables.
+ */
 export function layTables(root: HTMLElement): void {
   const doc = root.ownerDocument;
   const el = (tag: string, className: string, text?: string): HTMLElement => {
@@ -308,6 +402,7 @@ export function layTables(root: HTMLElement): void {
     if (text !== undefined) element.textContent = text;
     return element;
   };
+  const tables: { table: HTMLElement; headings: string[]; rows: HTMLElement[][]; columns: number; boxes: boolean; beside: Element | null }[] = [];
   for (const block of root.querySelectorAll<HTMLElement>('[data-block="scores"]')) {
     const table = block.querySelector<HTMLElement>('.atlas-sb-sheet-table');
     if (!table) continue;
@@ -323,7 +418,12 @@ export function layTables(root: HTMLElement): void {
     const texts = rows.flat().map(textOf).filter(Boolean);
     const columns = Math.max(0, ...rows.map((row) => row?.length ?? 0));
     if (texts.length === 0 || texts.every(isValue)) continue;
-    if (columns > 1 && table.querySelectorAll('table').length < 2 && !texts.some((text) => text.length > LONG_CELL)) continue;
+    const boxes = columns > 1
+      && (table.querySelectorAll('table').length > 1 || table.querySelector('[data-connect-uses]') !== null || texts.some((text) => text.length > LONG_CELL));
+    tables.push({ table, headings, rows, columns, boxes, beside: block.parentElement });
+  }
+  for (const { table, headings, rows, columns, boxes, beside } of tables) {
+    if (columns > 1 && !boxes && !tables.some((other) => other.boxes && other.beside === beside)) continue;
     const laid = el('div', columns > 1 ? 'connect-rows' : 'connect-list');
     if (columns === 1 && headings[0]) laid.append(el('div', 'connect-rows-heading', headings[0]));
     for (const row of rows) {
@@ -338,6 +438,10 @@ export function layTables(root: HTMLElement): void {
         value.append(...cell.childNodes);
         part.append(value);
         box.append(part);
+        if (column === 0 || textOf(value).length > LONG_CELL) continue;
+        // What is short stands beside the next short one, and what can be done with it under them, over the whole width.
+        part.classList.add('is-short');
+        box.append(...value.querySelectorAll('[data-connect-uses]'));
       }
       laid.append(box);
     }
@@ -350,11 +454,11 @@ export function layTables(root: HTMLElement): void {
 /** Drawn in the card's shadow root after its own rules, in the colours the card has there. */
 export const PLAY_CSS = `
 [hidden] { display: none !important; }
-.connect-use, .connect-step, .connect-live > .atlas-sb-track-box {
+.connect-use, .connect-step, .connect-choice, .connect-live > .atlas-sb-track-box {
   appearance: none; -webkit-appearance: none; box-sizing: border-box; margin: 0; box-shadow: none; font: inherit; cursor: pointer;
   touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
 }
-:is(.connect-use, .connect-step, .connect-live > .atlas-sb-track-box, [data-connect-bonus], [data-connect-tab], .is-connect-roll):focus-visible {
+:is(.connect-use, .connect-step, .connect-choice, .connect-live > .atlas-sb-track-box, [data-connect-bonus], [data-connect-tab], .is-connect-roll):focus-visible {
   outline: 2px solid var(--text-accent, #7c5cff) !important; outline-offset: 2px;
 }
 .atlas-sb-track-boxes.connect-live { gap: 6px !important; max-width: none !important; padding: 3px 0; }
@@ -369,7 +473,7 @@ export const PLAY_CSS = `
   position: relative; display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: 1px solid var(--background-modifier-border, #8886);
   border-radius: 8px; background: transparent; color: var(--text-normal, inherit); font-size: 18px; font-weight: 600; line-height: 1;
 }
-.connect-step::after { content: ''; position: absolute; inset: -5px -4px; }
+.connect-step::after { content: ''; position: absolute; inset: -4px; }
 .connect-step:disabled { opacity: 0.35; cursor: default; }
 /* Around a row of boxes: the boxes go to a second line between them where there are too many for one. */
 .atlas-sb-track-value > .connect-step { align-self: center; }
@@ -377,6 +481,12 @@ export const PLAY_CSS = `
 .atlas-sb-track-value > .connect-step:last-child { margin-inline-start: 9px; }
 .atlas-sb-track-value > .connect-live { min-width: 0; align-self: center; }
 .connect-count { display: inline-flex; align-items: center; gap: 9px; vertical-align: middle; }
+/* A hero's tracks one under the other: close together, their boxes in one column. */
+[data-connect-duality] .atlas-sb-track > .atlas-sb-label { display: inline-block; min-width: min(5.8em, 20%); }
+[data-connect-duality] [data-block="track"] + [data-block="track"] { margin-top: 8px !important; }
+[data-connect-duality] .atlas-sb-stack > [data-block="pairs"]:first-child { margin-top: 8px !important; }
+/* On a phone the sheet covers the lower part of the screen: a group of numbers that say what they are needs no name of its own. */
+@media (max-width: 600px), (max-height: 500px) { [data-connect-duality] .atlas-sb-metric__heading { display: none !important; } }
 [data-connect-tab] { cursor: pointer; padding-block: 8px !important; touch-action: manipulation; }
 [data-connect-bonus][role="switch"] {
   display: flex !important; box-sizing: border-box; width: 100%; align-items: center; justify-content: space-between; gap: 8px !important; min-height: 40px; padding: 6px 10px;
@@ -388,7 +498,18 @@ export const PLAY_CSS = `
 [data-connect-bonus][aria-checked="false"] .atlas-toggle__thumb { background-color: var(--text-muted, #888) !important; }
 [data-connect-bonus][aria-checked="true"] .atlas-toggle__switch { border-color: var(--text-accent, #7c5cff) !important; background-color: var(--text-accent, #7c5cff) !important; }
 [data-connect-bonus][aria-checked="true"] .atlas-toggle__thumb { transform: translateX(12px) !important; }
-[data-connect-uses] { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-style: normal; }
+[data-connect-uses], [data-connect-keep] { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-style: normal; }
+.connect-keep-label { font-size: var(--font-ui-small, 13px); font-weight: 600; }
+.connect-use.connect-keep { border-style: solid; background: transparent; }
+.connect-use.connect-keep:disabled { cursor: default; opacity: 1; }
+.connect-use.connect-keep.is-open, .connect-use.connect-keep[aria-pressed="true"] { background: var(--text-accent, #7c5cff); color: var(--text-on-accent, #fff); }
+/* Six in a row, so a hand of twelve is two. */
+.connect-choices { display: grid; grid-template-columns: repeat(6, minmax(36px, 48px)); gap: 6px; flex-basis: 100%; }
+.connect-choice {
+  min-height: 40px; padding: 0; border: 1px solid var(--background-modifier-border, #8886); border-radius: 8px; background: transparent; color: var(--text-normal, inherit);
+  font-size: var(--font-ui-medium, 15px); font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.connect-choice[aria-pressed="true"] { border-color: var(--text-accent, #7c5cff); background: var(--text-accent, #7c5cff); color: var(--text-on-accent, #fff); }
 .connect-pick { display: inline-flex; align-items: center; gap: 4px; }
 .connect-pick-count { min-width: 1.6em; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
 .connect-use {
@@ -404,7 +525,10 @@ export const PLAY_CSS = `
 .connect-use[aria-pressed="true"] { background: var(--text-accent, #7c5cff); color: var(--text-on-accent, #fff); }
 .connect-rows, .connect-list { display: grid; gap: 8px; margin-top: 4px; font-size: var(--font-ui-small, 13px); line-height: 1.45; }
 .connect-rows-heading, .connect-row-label { color: var(--text-muted, inherit); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
-.connect-rows > .connect-row { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--background-modifier-border, #8886); border-radius: 10px; }
+.connect-rows > .connect-row { display: flex; flex-wrap: wrap; gap: 6px 20px; padding: 10px 12px; border: 1px solid var(--background-modifier-border, #8886); border-radius: 10px; }
+.connect-rows > .connect-row > * { flex: 1 1 100%; }
+.connect-rows > .connect-row > .is-short { flex: 0 1 auto; }
+.connect-rows > .connect-row > [data-connect-uses] { margin-top: 2px; }
 .connect-list { gap: 0; }
 .connect-list > .connect-row { padding: 6px 0; border-top: 1px solid var(--background-modifier-border, #8886); }
 .connect-row-name, .connect-row-part, .connect-row-value { min-width: 0; overflow-wrap: break-word; }

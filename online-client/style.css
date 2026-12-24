@@ -66,7 +66,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 /* The top of the map: the move notice, a roll's toast and your own throw, stacked so none covers another. They stand in
    front of an open sheet: on a phone it covers most of the map, and a roll made from it would land behind it. */
 .top-stack {
-  grid-row: 2; grid-column: 1; align-self: start; justify-self: center; z-index: 3; margin-top: 72px; max-width: calc(100% - 32px);
+  grid-row: 2; grid-column: 1; align-self: start; justify-self: center; z-index: 3; margin: var(--initiative-top) 0 0 var(--side); max-width: calc(100% - var(--side) - 32px);
   display: flex; flex-direction: column; align-items: center; gap: var(--gap); pointer-events: none;
 }
 .top-notes { display: flex; flex-direction: column; align-items: center; gap: var(--gap); max-width: 100%; }
@@ -76,9 +76,11 @@ button:disabled { opacity: 0.5; cursor: default; }
   margin: 0;
   padding: var(--gap); background: var(--bar); color: var(--text); border: 1px solid var(--border); border-radius: 8px; pointer-events: none;
 }
-/* The top of the table is no bar: two floating pills over the map, as Atlas's own toolbar floats over it. */
+/* The top of the table is no bar: two floating pills over the map, as Atlas's own toolbar floats over it. The GM's
+   counters stand between them, or on a line of their own where there is no room for that. */
 .top-bar {
-  grid-row: 1 / -1; grid-column: 1; align-self: start; position: relative; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--gap);
+  grid-row: 1 / -1; grid-column: 1; align-self: start; position: relative; z-index: 1; gap: var(--gap);
+  display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: start; justify-items: start;
   padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
   pointer-events: none;
 }
@@ -103,10 +105,88 @@ button:disabled { opacity: 0.5; cursor: default; }
 }
 .icon-button:hover, .icon-button[aria-expanded="true"] { background: var(--hover); }
 .icon-button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.top-actions { margin-left: auto; }
+/* A roll brought something to take on the sheet behind this button. */
+.icon-button.has-offer { position: relative; }
+.icon-button.has-offer::after { content: ""; position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .icon-button.has-offer::after { animation: offer-beat 1.6s ease-in-out 3; }
+  @keyframes offer-beat { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 28%, transparent); } }
+}
+.top-actions { justify-self: end; }
 .view-buttons {
   position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom));
   display: flex; gap: var(--gap);
+}
+
+/* The GM's counters: Fear as a row of its tokens on a dark pill of its own, whatever the page's colours, the rest as small
+   dials. Nothing here takes a finger: the map can be moved through it. */
+.counters {
+  grid-column: 1 / -1; justify-self: center; min-width: 0; max-width: 100%; pointer-events: none;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px;
+}
+.fear {
+  --violet: 265; --counter-color: hsl(calc(var(--violet) + var(--along, 0.5) * 80) 90% 68%);
+  position: relative; min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 5px 14px; color: #f4ecff;
+  border-radius: 999px; border: var(--panel-border) solid color-mix(in srgb, hsl(265 45% 38%), hsl(345 75% 48%) calc(var(--share, 0) * 100%));
+  background: linear-gradient(100deg, rgba(24, 14, 40, 0.94), color-mix(in srgb, rgba(24, 14, 40, 0.94), rgba(74, 10, 34, 0.94) calc(var(--share, 0) * 100%)));
+  box-shadow: var(--shadow);
+}
+/* The dread behind it: a glow that comes with two thirds of the Fear and breathes; only its opacity moves. */
+.fear::before {
+  content: ""; position: absolute; inset: -2px; z-index: -1; border-radius: inherit; opacity: 0; transition: opacity 600ms;
+  box-shadow: 0 0 22px 5px hsl(calc(265 + var(--share, 0) * 80) 90% 58% / 0.75);
+}
+.fear.is-high::before { opacity: 0.55; animation: fear-breath 3.6s ease-in-out infinite; }
+.fear.is-full::before { opacity: 1; animation-duration: 1.5s; }
+@keyframes fear-breath { 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .fear::before, .fear.is-full::before { animation: none; } }
+.fear-name { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.fear-tokens { flex: 0 1 auto; width: calc(var(--tokens) * 25px); min-width: 0; height: auto; overflow: visible; filter: drop-shadow(0 0 4px rgba(168, 85, 247, 0.45)); }
+.fear-token { fill: #fff; opacity: 0.16; transform-box: fill-box; transform-origin: center; transition: fill 300ms, opacity 300ms; }
+.fear-token.is-lit { opacity: 1; fill: hsl(calc(265 + var(--along) * 80) 90% 70%); }
+.fear.has-color .fear-token.is-lit { fill: var(--counter-color); }
+.fear-count { min-width: 1.1em; text-align: center; font-size: 20px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.counter-list { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.counter {
+  --counter-color: var(--accent);
+  display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 34px; padding: 2px 12px 2px 3px; font-size: 13px;
+  background: var(--card); border: var(--panel-border) solid var(--border); border-radius: 999px; box-shadow: var(--shadow);
+}
+.counter-dial { flex: none; width: 27px; height: 27px; overflow: visible; }
+.counter-name { min-width: 0; max-width: 11em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.counter-count { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The GM's colour, drawn towards the text's so a pale one still shows on a light page. */
+.counter-icon { fill: color-mix(in srgb, var(--counter-color) 72%, var(--text)); }
+.counter-track, .counter-ring { fill: none; stroke-width: 3; }
+.counter-track { stroke: var(--hover); }
+.counter-ring { stroke: color-mix(in srgb, var(--counter-color) 80%, var(--text)); transition: stroke-dasharray 400ms; }
+.counter-ring.is-empty { stroke: none; }
+.counter-wedge { fill: var(--hover); stroke: var(--card); stroke-width: 1.5; transition: fill 300ms; }
+.counter-wedge.is-filled { fill: color-mix(in srgb, var(--counter-color) 80%, var(--text)); }
+@media (max-width: 480px) {
+  /* Twelve tokens and their number say it; the word would only make them smaller. */
+  .fear-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .fear { gap: 8px; padding-inline: 12px; }
+}
+/* A sheet or the dice log open at the side: the bars and what shows at the top stand in what is left beside it. */
+@media (min-width: 721px) {
+  .table:has(> :is(.sheet-panel, .dice-log):not([hidden])) { --side: 360px; }
+  .table:has(> :is(.sheet-panel, .dice-log):not([hidden])) .top-bar { padding-left: calc(var(--side) + var(--gap)); }
+}
+/* No room there for Follow GM and Fit map beside the toolbar: above it, as on a phone. */
+@media (min-width: 721px) and (max-width: 1099px) {
+  .table:has(> :is(.sheet-panel, .dice-log):not([hidden])) .view-buttons { bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--toolbar-height) + var(--inset)); }
+}
+@media (min-width: 840px) {
+  .table:not(:has(> :is(.sheet-panel, .dice-log):not([hidden]))) .top-bar { grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); }
+  .table:not(:has(> :is(.sheet-panel, .dice-log):not([hidden]))) .counters { grid-column: 2; grid-row: 1; max-width: min(46rem, calc(100vw - 480px)); }
+  .table:not(:has(> :is(.sheet-panel, .dice-log):not([hidden]))) .top-actions { grid-column: 3; }
+}
+@media (min-width: 1300px) {
+  .table .top-bar { grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); }
+  .table .counters { grid-column: 2; grid-row: 1; max-width: min(46rem, calc(100vw - 480px)); }
+  .table .top-actions { grid-column: 3; }
+  .table:has(> :is(.sheet-panel, .dice-log):not([hidden])) .counters { max-width: min(46rem, calc(100vw - 840px)); }
 }
 
 /* The menu: a side panel, a bottom sheet on narrow screens. */
@@ -148,8 +228,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 
 .toolbar {
   grid-row: 2; grid-column: 1; align-self: end; justify-self: center; position: relative; z-index: 1;
-  display: flex; align-items: center; gap: var(--inset); padding: var(--inset); max-width: calc(100% - 32px);
-  margin-bottom: max(12px, env(safe-area-inset-bottom));
+  display: flex; align-items: center; gap: var(--inset); padding: var(--inset); max-width: calc(100% - var(--side) - 32px);
+  margin: 0 0 max(12px, env(safe-area-inset-bottom)) var(--side);
   background: var(--card); border: var(--panel-border) solid var(--border); border-radius: var(--panel-radius); box-shadow: var(--shadow);
 }
 .toolbar-item { position: relative; display: flex; align-items: center; }
@@ -219,8 +299,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 /* The dice tray floats above the toolbar, like Atlas's above its Dice button. */
 .dice-tray {
   grid-row: 2; grid-column: 1; align-self: end; justify-self: center; z-index: 2;
-  margin-bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--toolbar-height) + var(--inset));
-  display: grid; gap: var(--inset); padding: var(--inset); max-width: calc(100% - 32px);
+  margin: 0 0 calc(max(12px, env(safe-area-inset-bottom)) + var(--toolbar-height) + var(--inset)) var(--side);
+  display: grid; gap: var(--inset); padding: var(--inset); max-width: calc(100% - var(--side) - 32px);
   background: var(--card); border: var(--panel-border) solid var(--border); border-radius: var(--panel-radius); box-shadow: var(--shadow);
 }
 .dice-note { margin: 0; color: var(--muted); font-size: 13px; text-align: center; }
@@ -450,7 +530,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 
 @media (max-width: 720px) {
   .sheet-panel, .dice-log {
-    top: auto; right: 0; width: auto; max-height: 70%; border-right: 0; border-top: 1px solid var(--border); border-radius: 16px 16px 0 0;
+    top: auto; right: 0; width: auto; max-height: min(70%, calc(100% - var(--top-height) - var(--gap))); border-right: 0; border-top: 1px solid var(--border); border-radius: 16px 16px 0 0;
     padding-right: max(var(--inset), env(safe-area-inset-right));
   }
   /* Follow GM and Fit map move above the toolbar. */
@@ -492,6 +572,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .sheet-body p, .sheet-body h3, .sheet-body h4 { margin: 0; }
 .sheet-name { font-size: 18px; }
 .sheet-subtitle, .sheet-empty { color: var(--muted); font-style: italic; }
+.sheet-older { margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-weight: 600; }
 .sheet-numbers { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
 .sheet-number { display: flex; align-items: center; gap: 8px; }
 .sheet-number-name { flex: 1; color: var(--muted); }
@@ -550,13 +631,17 @@ button:disabled { opacity: 0.5; cursor: default; }
    leaves it (the row scrolls sideways past that), and the notices under the pills move down to stand below it. */
 .table {
   --atlas-player-initiative-scale: 1;
-  --initiative-top: calc(max(12px, env(safe-area-inset-top)) + var(--toolbar-height) + var(--gap));
+  /* What an open side panel takes of the left. */
+  --side: 0px;
+  /* The top bar's height with the counters in it, as the page measures it (main.mts); until then, the pills'. */
+  --top-height: calc(max(12px, env(safe-area-inset-top)) + var(--toolbar-height));
+  --initiative-top: calc(var(--top-height) + var(--gap));
   --initiative-height: calc(96px * var(--atlas-player-initiative-scale));
 }
 @media (max-width: 600px) { .table { --atlas-player-initiative-scale: 0.8; } }
 .table .initiative-panel {
-  top: var(--initiative-top); left: 50%; right: auto; width: max-content; z-index: 1;
-  max-width: calc(100% - 2 * max(12px, env(safe-area-inset-left), env(safe-area-inset-right)));
+  top: var(--initiative-top); left: calc(50% + var(--side) / 2); right: auto; width: max-content; z-index: 1;
+  max-width: calc(100% - var(--side) - 2 * max(12px, env(safe-area-inset-left), env(safe-area-inset-right)));
 }
 .table:has(.initiative-panel:not([hidden])) .top-stack { margin-top: calc(var(--initiative-top) + var(--initiative-height) + var(--gap)); }
 /* The row scrolls sideways under a finger, though the table itself takes no touch. */

@@ -2,12 +2,14 @@
  * What a player can do on Atlas's card of their token besides rolling its dice links (`cardPlay.ts`), found on the card
  * as Atlas drew it in the GM's window and marked in its markup for the page: its tracks, the Experiences to add to a
  * roll, and, on a Daggerheart hero's card, a button for each thing an ability's text says to pay, gain or roll
- * (`abilityText.ts`), its weapons' attacks and damage included. What the card's template hides from players is taken
+ * (`abilityText.ts`), its weapons' attacks and damage included, and beside an ability that has one the number the hero
+ * keeps for it (`diceText.ts`: Strange Patterns' own, the size of a Combo Die). What the card's template hides from players is taken
  * off it here, before anything is sent (`templateCards.ts`). Atlas's own words are read, never its code: labels, a
  * table's headings and the texts themselves, so any template and any homebrew written like them works.
  */
-import { abilityUses, TRAIT_NAMES, type PriceName, type TraitName } from '../../packages/atlas-host/src/sheets/abilityText';
-import { PLAY_LIMITS, type CardBonus, type CardPlay, type CardTrack, type CardUse } from '../../packages/atlas-host/src/sheets/cardPlay';
+import { abilityUses, TRAIT_NAMES, writtenDice, type PriceName, type TraitName } from '../../packages/atlas-host/src/sheets/abilityText';
+import { PLAY_LIMITS, type CardBonus, type CardKeep, type CardPlay, type CardTrack, type CardUse } from '../../packages/atlas-host/src/sheets/cardPlay';
+import { damageRulesIn, keepIn, switchIn, type AbilityKeep, type DamageRules } from '../../packages/atlas-host/src/sheets/diceText';
 import { hiddenParts, resourceBlocks, trackedFields } from '../../packages/atlas-host/src/sheets/templateCards';
 
 const all = (root: ParentNode, selector: string): HTMLElement[] => Array.from(root.querySelectorAll<HTMLElement>(selector));
@@ -220,7 +222,7 @@ function nameIn(paragraph: Paragraph): string | null {
 }
 
 const isBareBonus = (formula: string | undefined): boolean => /^\s*[+-]\s*\d+\s*$/.test(formula ?? '');
-const plainDice = (formula: string | undefined): string => (formula ?? '').replace(/\s+/g, '').replace(/^d/i, '1d').toLowerCase();
+const plainDice = (formula: string | undefined): string => writtenDice(formula ?? '');
 
 // ── Tables ───────────────────────────────────────────────────────────────
 
@@ -248,25 +250,42 @@ function tablesOf(root: Element): CardTable[] {
 
 // ── The buttons ──────────────────────────────────────────────────────────
 
-/** Gathers the card's buttons, each found again by its id. */
+/** A name as an id, told apart from the others of its kind. */
+function idIn(ids: Set<string>, name: string): string {
+  const slug = name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 60) || 'use';
+  let id = slug;
+  for (let n = 2; ids.has(id); n += 1) id = `${slug}~${n}`;
+  ids.add(id);
+  return id;
+}
+
+/** The weapon a text belongs to. */
+type OfWeapon = Pick<CardUse, 'weapon' | 'melee'>;
+
+/** Gathers the card's buttons, and the numbers kept beside them, each found again by its id. */
 class Uses {
   readonly list: CardUse[] = [];
+  readonly keeps: CardKeep[] = [];
   private readonly ids = new Set<string>();
+  private readonly keepIds = new Set<string>();
 
   constructor(private readonly hero: { traits: ReadonlyMap<TraitName, number>; spellcast: number | undefined }) {}
 
   /** The buttons of one paragraph; what the hero's card does not say the numbers of is left to the text. */
-  read(name: string, text: string): CardUse[] {
+  read(name: string, text: string, of: OfWeapon = {}): CardUse[] {
     const found: CardUse[] = [];
     const seen = new Set<string>();
     let limitId: string | null = null;
     for (const use of abilityUses(text)) {
-      const { limit, roll, damage, ...rest } = use;
+      const { limit, roll, damage, when, ...rest } = use;
       const bonus = roll ? (roll.trait === 'spellcast' ? this.hero.spellcast : this.hero.traits.get(roll.trait)) : undefined;
       const kept: Omit<CardUse, 'id' | 'name'> = {
         ...rest,
         ...(roll && bonus !== undefined ? {
-          roll: { name: roll.trait.charAt(0).toUpperCase() + roll.trait.slice(1), bonus, ...(roll.difficulty !== undefined ? { difficulty: roll.difficulty } : {}), ...(roll.reaction ? { reaction: true as const } : {}) },
+          roll: {
+            name: roll.trait.charAt(0).toUpperCase() + roll.trait.slice(1), bonus, trait: roll.trait,
+            ...(roll.difficulty !== undefined ? { difficulty: roll.difficulty } : {}), ...(roll.reaction ? { reaction: true as const } : {}), ...(roll.attack ? { attack: true as const } : {}),
+          },
         } : {}),
         ...(damage && !(damage.times === 'spellcast' && (this.hero.spellcast ?? 0) < 1) ? { damage } : {}),
       };
@@ -275,7 +294,7 @@ class Uses {
       const same = JSON.stringify([kept, limit]);
       if (seen.has(same)) continue;
       seen.add(same);
-      const added = this.add(name, kept);
+      const added = this.add(name, { ...kept, ...(when ? { when } : {}), ...of });
       if (!added) break;
       if (limit) {
         limitId ??= added.id;
@@ -288,20 +307,26 @@ class Uses {
 
   add(name: string, use: Omit<CardUse, 'id' | 'name'>): CardUse | null {
     if (this.list.length >= PLAY_LIMITS.uses) return null;
-    const slug = name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 60) || 'use';
-    let id = slug;
-    for (let n = 2; this.ids.has(id); n += 1) id = `${slug}~${n}`;
-    this.ids.add(id);
-    const added: CardUse = { id, name: cut(name), ...use };
+    const added: CardUse = { id: idIn(this.ids, name), name: cut(name), ...use };
     this.list.push(added);
+    return added;
+  }
+
+  keep(name: string, keep: AbilityKeep): CardKeep | null {
+    if (this.keeps.length >= PLAY_LIMITS.keeps) return null;
+    const added: CardKeep = { id: idIn(this.keepIds, name), name: cut(name), ...keep, label: cut(keep.label) };
+    this.keeps.push(added);
     return added;
   }
 }
 
-const does = (use: Omit<CardUse, 'id' | 'name'>): boolean => use.cost.length > 0 || use.gain.length > 0 || use.roll !== undefined || use.damage !== undefined;
+const does = (use: Omit<CardUse, 'id' | 'name'>): boolean => use.cost.length > 0 || use.gain.length > 0
+  || [use.roll, use.damage, use.again, use.next].some((what) => what !== undefined);
 
 /** Where the page puts the buttons of these uses. */
 const holder = (uses: readonly CardUse[]): HTMLElement => createSpan({ attr: { 'data-connect-uses': uses.map((use) => use.id).join(' ') } });
+/** Where the page puts a number the hero keeps. */
+const keepHolder = (keep: CardKeep): HTMLElement => createSpan({ attr: { 'data-connect-keep': keep.id } });
 
 /**
  * The dice links of a text beside its buttons: one that shows a button's own dice does what the button does (a card's
@@ -321,17 +346,40 @@ function settleLinks(nodes: readonly Node[], uses: readonly CardUse[]): void {
   }
 }
 
-function addTextUses(body: Element, name: string, uses: Uses): void {
-  for (const paragraph of paragraphsOf(body)) {
-    const found = uses.read(nameIn(paragraph) ?? name, paragraph.text);
+/** The button that needs a kept number: it looks for it on the dice, or rolls a die of that size. */
+const needsKept = (use: CardUse, as: AbilityKeep['as']): boolean => (as === 'number' ? use.when?.shows === 'kept' : as === 'die' && use.chain === true);
+
+function addTextUses(body: Element, name: string, uses: Uses, of: OfWeapon = {}): void {
+  // Words may describe a weapon of the hero's own: "It has Melee range and deals …".
+  const range = (text: string): OfWeapon => (/\bhas Melee range\b/i.test(text) ? { melee: true } : {});
+  const parts = paragraphsOf(body).map((paragraph) => ({ paragraph, found: uses.read(nameIn(paragraph) ?? name, paragraph.text, { ...range(paragraph.text), ...of }) }));
+  // What is chosen in one paragraph may be looked for in the next: the ability has one number, wherever it says so.
+  const said = keepIn(parts.map(({ paragraph }) => paragraph.text).join(' '));
+  const at = !said ? undefined : said.as === 'count' ? parts.find(({ paragraph }) => keepIn(paragraph.text) !== null) ?? parts[0]
+    : parts.find(({ found }) => found.some((use) => needsKept(use, said.as)));
+  const kept = said && at ? uses.keep((at && nameIn(at.paragraph)) ?? name, said) : null;
+  for (const part of parts) {
+    const { paragraph, found } = part;
     settleLinks(paragraph.nodes, found);
+    if (kept) for (const use of found) if (needsKept(use, kept.as)) use.keep = kept.id;
+    const changes = of.weapon === undefined ? switchIn(paragraph.text) : null;
+    const turned = changes ? uses.keep(nameIn(paragraph) ?? name, changes) : null;
+    // Put right after the text one by one, so the last goes first.
     if (found.length > 0) paragraph.after(holder(found));
+    if (turned) paragraph.after(keepHolder(turned));
+    if (kept && part === at) paragraph.after(keepHolder(kept));
   }
 }
 
-const WRITTEN_DICE = /(\d*)d(\d+)(?:\s*([+-])\s*(\d+))?/i;
+const WRITTEN_DICE = /\d*d\d+(?:\s*\+\s*\d*d\d+)*(?:\s*[+-]\s*\d+(?!d))?/i;
 /** A cell that says something, not a value on its own. */
 const SAYS_SOMETHING = 25;
+
+/** What the cells of a weapon's row say of its damage dice. */
+function rulesOfRow(texts: readonly string[]): DamageRules | undefined {
+  const found = texts.slice(1).filter((text) => text.length >= SAYS_SOMETHING).map(damageRulesIn).filter((rules) => rules !== null);
+  return found.length > 0 ? Object.assign({}, ...found) as DamageRules : undefined;
+}
 
 /** A weapon's attack and damage, by the trait and the dice its row names; and the buttons of what its cells say. */
 function addTableUses(table: CardTable, uses: Uses, bonusOf: (trait: TraitName | 'spellcast') => number | undefined): void {
@@ -341,24 +389,26 @@ function addTableUses(table: CardTable, uses: Uses, bonusOf: (trait: TraitName |
     const name = texts[0] ?? '';
     const dice = damageColumn >= 0 ? WRITTEN_DICE.exec(texts[damageColumn] ?? '') : null;
     const cell = damageColumn >= 0 ? row[damageColumn] : undefined;
+    const weapon: OfWeapon = dice && cell && name ? { weapon: cut(name), ...(texts.some((text) => text.length < SAYS_SOMETHING && /\bmelee\b/i.test(text)) ? { melee: true } : {}) } : {};
     if (dice && cell && name) {
-      const written = texts.slice(1).map((text) => /\b(spellcast|agility|strength|finesse|instinct|presence|knowledge)\b/i.exec(text)?.[1]).find(Boolean);
-      const bonus = written ? bonusOf(written.toLowerCase() as TraitName | 'spellcast') : undefined;
+      const trait = texts.slice(1).map((text) => /\b(spellcast|agility|strength|finesse|instinct|presence|knowledge)\b/i.exec(text)?.[1]).find(Boolean)?.toLowerCase() as TraitName | 'spellcast' | undefined;
+      const bonus = trait ? bonusOf(trait) : undefined;
+      const rules = rulesOfRow(texts);
       const type = /\bphy/i.test(texts[damageColumn]!) ? 'physical' as const : /\bmag/i.test(texts[damageColumn]!) ? 'magic' as const : undefined;
-      const count = Number(dice[1] || 1);
+      const written = writtenDice(dice[0]);
       const own = [
-        bonus === undefined ? null : uses.add(name, { cost: [], gain: [], roll: { name: 'Attack', bonus } }),
+        bonus === undefined ? null : uses.add(name, { cost: [], gain: [], roll: { name: 'Attack', bonus, attack: true, ...(trait ? { trait } : {}) }, ...weapon }),
         uses.add(name, {
-          cost: [], gain: [],
+          cost: [], gain: [], ...weapon,
           // Written for one die, a weapon rolls as many as the hero's Proficiency; more are written out already.
-          damage: { dice: `${count}d${dice[2]!}${dice[3] ? `${dice[3]}${dice[4]!}` : ''}`, ...(type ? { type } : {}), ...(count === 1 ? { times: 'proficiency' as const } : {}) },
+          damage: { dice: written, ...(type ? { type } : {}), ...((written.match(/\d+(?=d)/g) ?? []).every((count) => count === '1') ? { times: 'proficiency' as const } : {}), ...(rules ? { rules } : {}) },
         }),
       ].filter((use): use is CardUse => use !== null);
       settleLinks(Array.from(cell.childNodes), own);
       if (own.length > 0) cell.append(holder(own));
     }
     for (const [column, said] of row.entries()) {
-      if (said && column > 0 && said !== cell && texts[column]!.length >= SAYS_SOMETHING) addTextUses(said, name, uses);
+      if (said && column > 0 && said !== cell && texts[column]!.length >= SAYS_SOMETHING) addTextUses(said, name, uses, weapon);
     }
   }
 }
@@ -393,6 +443,7 @@ export function findPlays(root: Element, template: unknown): CardPlay | undefine
     }
     for (const table of tablesOf(root)) addTableUses(table, uses, (name) => (name === 'spellcast' ? play.spellcast : traits.get(name)));
     play.uses = uses.list;
+    if (uses.keeps.length > 0) play.keeps = uses.keeps;
   }
   return play.tracks.length + play.bonuses.length + play.uses.length > 0 ? play : undefined;
 }

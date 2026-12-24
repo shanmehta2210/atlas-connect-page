@@ -199,7 +199,7 @@ export function stockDiceApi(deps: StockDiceDeps): DiceApi {
       try {
         // Named after the player in Atlas's log and toasts through the roll's source, as a token's roll is named.
         const source = sourceOf(request);
-        const set = rollsWithSet(request.formula, request.advantage) ? deps.playersSet?.(request.mapPath ?? view.mapPath()) ?? null : null;
+        const set = !request.plain && rollsWithSet(request.formula, request.advantage) ? deps.playersSet?.(request.mapPath ?? view.mapPath()) ?? null : null;
         rolled = found.tool.rollDice(request.formula, source, undefined, {
           ...(request.advantage ? { advantage: request.advantage } : {}), setAppearance: true, ...(set ? { set } : {}),
         });

@@ -239,6 +239,10 @@ export interface PlayerText {
   italic: boolean;
   rotation: number;
   scale: number;
+  /** Atlas 0.19: its letters outlined, light on dark or dark on light; absent: plain, or on its background. */
+  outline?: true;
+  /** Atlas 0.19: where Atlas broke the text to fit its width, as places in the text; absent: the page breaks it between words. */
+  breaks?: number[];
 }
 
 export const PLAYER_DRAWING_TYPES = ['pen', 'eraser', 'line', 'rectangle', 'circle', 'icon'] as const;
@@ -286,6 +290,10 @@ export interface PlayerWidget {
   icon: string;
   /** Counters and clocks: the count; timers: the remaining seconds. */
   value: number;
+  /** The most it can show, where it has an end: a counter's maximum, a clock's wedges, a timer's full time. From an older GM none is told. */
+  most?: number;
+  /** The colour the GM gave it (`#rrggbb`), where they gave one. */
+  color?: string;
 }
 
 export interface PlayerInitiativeEntry {

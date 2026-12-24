@@ -1849,6 +1849,27 @@
         "height": 200
        }
       },
+      "texts": {
+       "tx": {
+        "x": 1100,
+        "y": 1100,
+        "text": "Beware",
+        "fontSize": 16,
+        "fontFamily": "serif",
+        "color": "#000000",
+        "backgroundColor": null,
+        "padding": 0,
+        "borderRadius": 0,
+        "opacity": 1,
+        "width": null,
+        "height": null,
+        "align": "center",
+        "bold": false,
+        "italic": false,
+        "rotation": 0,
+        "scale": 1
+       }
+      },
       "drawings": {
        "d1": {
         "type": "pen",

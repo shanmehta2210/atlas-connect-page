@@ -10,12 +10,16 @@ Left out of this copy: the pictures in `docs/media` and the GitHub workflows.
 ## What is changed
 
 - **On a phone:** the toolbar's menus stay inside the screen, and the line and the shape button no longer offer the same tools. An area marked with a finger stays until it is taken away.
-- **Dice:** one tap rolls Hope and Fear in a Daggerheart game, with advantage or disadvantage; dice have the colours and names of their set. Players roll Hope and Fear while the GM's own dice stay as the collection has them. The GM's log names who rolled. A player's roll with Fear raises the GM's counter called "Fear" by one, to twelve at most; a reaction roll does not.
+- **Dice:** one tap rolls Hope and Fear in a Daggerheart game, with advantage or disadvantage; dice have the colours and names of their set. Players roll Hope and Fear while the GM's own dice stay as the collection has them. The GM's log names who rolled. A player's roll with Fear raises the GM's counter called "Fear" by one, to twelve at most; a reaction roll does not. A roll with disadvantage is thrown on the screen like any other.
+- **Fear and countdowns:** the counters, clocks and timers the GM shows to players are always on their screen, also while a sheet is open: a counter called "Fear" as twelve skulls lighting up, the others as wedges, a ring or a number. Only the GM changes them.
 - **Doors:** players see doors and can open and close one while a token of theirs stands beside it. Locked doors stay shut, and a secret door is never told to a player.
 - **Light:** light, darkness and torches look as they do in Atlas, and a moving light moves for players too.
-- **Sheets:** Atlas's card keeps its columns in every browser, shows the hero's picture, leaves out what its template hides from players, and a roll made from it shows in front of the sheet.
+- **Sheets:** Atlas's card keeps its columns in every browser, shows the hero's picture, leaves out what its template hides from players, and lays out tables with texts or buttons as one box a row; a roll made from it shows in front of the sheet. A page older than the GM's Connect still shows the sheet and rolls from it, and asks to be reloaded.
 - **Playing from the sheet:** players tick the boxes and change the numbers of their own token (Hit Points, Stress, Hope), with − and + beside them, and the GM's Atlas has it at once. On a Daggerheart sheet, Experiences are switched on for the next roll and paid for, and abilities and weapons have buttons that take their cost, roll, and give what they bring; a limit such as "once per rest" lasts until the sheet shows the rest.
+- **Numbers on the dice:** an ability that asks for a number ("choose a number between 1 and 12") has it picked on the sheet, and a roll that shows it offers what the ability gives. Read from an ability's own words in the same way: dice rolled again, damage dice that are rolled again or bring another one, dice rolled one after the other until one is lower, a die rolled after an attack, the Fear Die's number added to the next damage. The damage after a critical attack is a critical hit's. A Fear undone by rolling again goes back from the GM's counter.
 - **From map to map:** while hosting, one of Atlas's campaigns is played (setting "Campaign to play"), so tokens marked as player characters keep their values on every map.
+- **Lines and texts on the map:** dashed and dotted lines, arrowheads, outlined and wrapped texts and Atlas's own fonts look as they do in Atlas. One that is only partly in view is sent, and the dark or the fog covers the rest of it, as in Atlas's own player window; one wholly out of view is never sent.
+- **Coming back:** a player who joins again from the same browser under a new name keeps the place and is called by the new name. With the name of someone who is in the session already, the GM is asked and can give them that player's place.
 
 The original README follows.
 
@@ -25,7 +29,7 @@ The original README follows.
 
 **Compatible with Atlas VTT 0.15.0 to 0.23.0.** Needs Atlas VTT 0.15 or later. With Tabletop for Atlas VTT, it needs Tabletop 1.9.0 (the same fusion release).
 
-**Atlas VTT 0.16's drawings and texts:** a drawing or text you hide from your players in Atlas is never sent to them (the scene, a cutscene, a split party, a shared map). Filled shapes (solid or soft, with their holes), lines of no width and stamps by any pin symbol, turned, reach players as Atlas draws them; dashed lines, arrowheads and a text's outline look not yet.
+**Atlas VTT 0.16's drawings and texts:** a drawing or text you hide from your players in Atlas is never sent to them (the scene, a cutscene, a split party, a shared map). Filled shapes (solid or soft, with their holes), lines of no width and stamps by any pin symbol, turned, reach players as Atlas draws them, dashed lines, arrowheads and a text's outline too.
 
 Connect for Atlas VTT is a community extension. It is not made, endorsed or supported by Atlas VTT or Atlas Online. Support: [issues](https://github.com/evolJoaoBento/atlas-vtt-connect/issues).
 

@@ -19,7 +19,8 @@ export function tokenBounds(token: { x: number; y: number; size: number }, gridS
 
 /**
  * A text's estimated box, centred on its position like `TextRenderer` draws it.
- * A rotated text gets a square of the box's diagonal, which holds it at any angle.
+ * A rotated text gets a square of the box's diagonal, which holds it at any angle. A text with a width of its own is
+ * wrapped to it (Atlas 0.19): as many lines as Atlas broke it into, or one more than its letters would fill.
  */
 export function textBounds(text: TextElement): WorldBounds {
   const fontSize = positiveOr(text.fontSize, DEFAULT_FONT_SIZE);
@@ -28,9 +29,17 @@ export function textBounds(text: TextElement): WorldBounds {
   const padding = hasBackground ? Math.max(0, finiteOr(text.padding, 0)) || 8 : Math.max(0, finiteOr(text.padding, 0));
   const scale = positiveOr(text.scale, 1);
   const lines = textOr(text.text, '').split('\n');
-  const longest = lines.reduce((max, line) => Math.max(max, line.length), 1);
-  const width = (Math.max(positiveOrNull(text.width) ?? 0, longest * fontSize * TEXT_CHAR_WIDTH) + 2 * padding) * scale;
-  const height = (Math.max(positiveOrNull(text.height) ?? 0, lines.length * fontSize * TEXT_LINE_HEIGHT) + 2 * padding) * scale;
+  const glyph = fontSize * TEXT_CHAR_WIDTH;
+  const longest = lines.reduce((max, line) => Math.max(max, line.length), 1) * glyph;
+  const wrap = positiveOrNull(text.width);
+  const { breaks } = text as { breaks?: unknown };
+  const wrapped = wrap === null || longest <= wrap ? lines.length
+    : Array.isArray(breaks) && breaks.length > 0 ? lines.length + breaks.length
+      : lines.reduce((count, line) => count + (line.length * glyph <= wrap ? 1 : Math.ceil((line.length * glyph) / Math.max(wrap, glyph)) + 1), 0);
+  // The widest word may stand out of a narrow width.
+  const word = wrap === null ? 0 : lines.reduce((max, line) => Math.max(max, ...line.split(/\s/).map((each) => each.length)), 1) * glyph;
+  const width = ((wrap === null ? longest : Math.max(wrap, Math.min(longest, word))) + 2 * padding) * scale;
+  const height = (Math.max(positiveOrNull(text.height) ?? 0, wrapped * fontSize * TEXT_LINE_HEIGHT) + 2 * padding) * scale;
   const rotated = finiteOr(text.rotation, 0) % 360 !== 0;
   const boxWidth = rotated ? Math.hypot(width, height) : width;
   const boxHeight = rotated ? boxWidth : height;

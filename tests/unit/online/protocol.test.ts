@@ -116,7 +116,7 @@ describe('online protocol', () => {
   });
 
   it('names what players may send: a resync, a token move, a dice roll, a laser, a roll from their sheet and what they mark or use on it, a ping, a template, a pin they open, the 3D board and their phone in AR and its survey of the table', () => {
-    expect([...PLAYER_MESSAGE_TYPES].sort()).toEqual(['ar-survey', 'ar-view', 'board-request', 'cutscene-ready', 'dice-result', 'dice-roll', 'laser', 'map-door', 'map-ping', 'map-spell', 'map-template', 'note-request', 'player-color', 'scene-resync', 'sheet-play', 'sheet-roll', 'token-move']);
+    expect([...PLAYER_MESSAGE_TYPES].sort()).toEqual(['ar-survey', 'ar-view', 'board-request', 'cutscene-ready', 'dice-result', 'dice-roll', 'font-request', 'laser', 'map-door', 'map-ping', 'map-spell', 'map-template', 'note-request', 'player-color', 'scene-resync', 'sheet-play', 'sheet-roll', 'token-move']);
   });
 
   it('takes what a player does on their sheet and its answers only as they are written, and a reason it does not know as none', () => {
@@ -130,6 +130,18 @@ describe('online protocol', () => {
     ]) expect(decode(bad)).toEqual({ kind: 'invalid', reason: `bad-${bad.type}` });
     expect(decode({ type: 'sheet-refused', refusal: { reason: 'asleep' }, seq: 1 })).toMatchObject({ kind: 'message', message: { refusal: { reason: 'no' } } });
     expect(decode({ type: 'sheet-refused', refusal: { reason: 'short', of: 'hope' } })).toMatchObject({ kind: 'message', message: { refusal: { reason: 'short', of: 'hope' } } });
+  });
+
+  it('keeps a sheet when a newer GM lets things be done on it that this page cannot read, without those', () => {
+    const card = { html: '<p>Anna</p>', css: '', variables: {}, rolls: [{ formula: '+1', text: '+1', label: 'Agility' }] };
+    const hero = { tokenId: 'hero', name: 'Anna', resources: [], sheet: null };
+    const known = { tracks: [], bonuses: [], uses: [{ id: 'dive', name: 'Deep Dive', cost: [], gain: [] }] };
+    const received = (play: unknown, state: unknown, more: object = {}) => decodeControl(JSON.stringify({ v: 1, type: 'token-sheets', entries: [{ ...hero, ...more, card: { ...card, play }, state }] }));
+    expect(received(known, { marks: {} })).toMatchObject({ kind: 'message', message: { entries: [{ card: { play: known }, state: { marks: {} } }] } });
+    for (const [play, state] of [[{ ...known, uses: [{ id: 'dive', name: 'Deep Dive', cost: 'a song', gain: [] }] }, { marks: {} }], [known, { marks: 'many' }], ['all', undefined]]) {
+      expect(received(play, state)).toEqual({ kind: 'message', message: { v: 1, type: 'token-sheets', entries: [{ ...hero, card: { ...card, unread: true } }] } });
+    }
+    expect(received('all', undefined, { name: 5 })).toEqual({ kind: 'invalid', reason: 'bad-token-sheets' });
   });
 
   describe('dice-result and the dice offer', () => {

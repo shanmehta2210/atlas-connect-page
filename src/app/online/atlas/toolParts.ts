@@ -10,6 +10,7 @@ import { SheetHost } from '../tools/SheetHost';
 import { PingRelay } from '../tools/PingRelay';
 import { MeasureHost } from '../tools/MeasureHost';
 import { DoorHost } from '../tools/DoorHost';
+import type { HeroNumbers } from '../../../connect/heroNumbers';
 import type { StockDoors } from '../../../connect/stockDoors';
 import type { StockFear } from '../../../connect/stockFear';
 import type { StockMeasures } from '../../../connect/stockMeasures';
@@ -97,11 +98,12 @@ export interface StatblockSource {
 /**
  * Players' own sheets over Atlas's rules (the resources of each map's collection) and the stat blocks tokens link;
  * without a stat block source they carry numbers only. What players mark on them is written through `values` (a stock
- * Atlas's store; null where this Atlas has none, and a sheet is then only read and rolled from).
+ * Atlas's store; null where this Atlas has none, and a sheet is then only read and rolled from). `kept`: where the
+ * numbers heroes keep beside their abilities are.
  */
-export function sheetHostPart(atlas: Pick<AtlasExtension, 'rules'>, statblocks: StatblockSource | null, values: StockValues | null = null): NonNullable<OptionalParts['sheets']> {
-  return ({ session, projection, control, rollFor, notify }) => new SheetHost({
-    session, projection, control, values, notify,
+export function sheetHostPart(atlas: Pick<AtlasExtension, 'rules'>, statblocks: StatblockSource | null, values: StockValues | null = null, kept: HeroNumbers | null = null): NonNullable<OptionalParts['sheets']> {
+  return ({ session, projection, control, rollFor, rolls, notify }) => new SheetHost({
+    session, projection, control, values, kept, notify, rolls: rolls ?? null,
     resources: (mapPath) => atlas.rules.forMap(mapPath).resources,
     readStatblock: (token) => statblocks?.read(token) ?? null,
     ...(statblocks?.card ? { readCard: (token: Character) => statblocks.card?.(token) ?? null } : {}),

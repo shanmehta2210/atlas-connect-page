@@ -221,7 +221,8 @@ describe('projectForPlayers', () => {
     expect(scene.pins).toEqual([]);
     expect(Object.keys(scene.measurement.snapGrid!).sort()).toEqual(['offsetX', 'offsetY', 'size', 'type']);
     expect(scene.initiative?.entries[0]).not.toHaveProperty('stress');
-    expect(keysOf(scene.widgets).has('color')).toBe(false);
+    // The widget's colour is what players see of it in Atlas's own window too.
+    expect(Object.keys(scene.widgets[0]!).sort()).toEqual(['color', 'icon', 'id', 'label', 'type', 'value']);
   });
 
   it('projects messy map data into messages players accept', () => {

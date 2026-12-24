@@ -39,13 +39,15 @@ describe("what an ability's words say it does", () => {
 
   it('reads rolls with their trait and difficulty, and which are reactions', () => {
     expect(only('Make a Spellcast Roll (14) to lift the gate.').roll).toEqual({ trait: 'spellcast', difficulty: 14 });
-    expect(only('Make a Strength Roll against the door.').roll).toEqual({ trait: 'strength' });
+    expect(only('Make a Strength Roll to hold the door.').roll).toEqual({ trait: 'strength' });
+    expect(only('Make a Spellcast Roll against a target within Far range.').roll).toEqual({ trait: 'spellcast', attack: true });
     expect(only('Make a Finesse Reaction Roll (11) to keep your hat.').roll).toEqual({ trait: 'finesse', difficulty: 11, reaction: true });
   });
 
   it('reads damage, how many dice it has, and what else is rolled', () => {
     expect(only('On a success, deal d8+2 magic damage using your Proficiency.').damage).toEqual({ dice: '1d8+2', type: 'magic', times: 'proficiency' });
     expect(only('On a success, the wave deals 2d10 physical damage.').damage).toEqual({ dice: '2d10', type: 'physical' });
+    expect(only('Your oar has Melee range, and deals d8 + d6 physical damage using your Proficiency.').damage).toEqual({ dice: '1d8+1d6', type: 'physical', times: 'proficiency' });
     expect(only('Spend any number of Hope and roll a number of d6s equal to the Hope spent. The target takes that much magic damage.')).toMatchObject({
       cost: [{ of: 'hope', any: true }], damage: { dice: '1d6', times: 'spent' },
     });
@@ -55,7 +57,7 @@ describe("what an ability's words say it does", () => {
   it('knows a price that brings advantage, and one paid for an Experience in place of a Hope', () => {
     expect(only('Spend a Hope to gain advantage on a roll about boats.').advantage).toBe(true);
     expect(only('When you Utilize an Experience at sea, you can mark a Stress instead of spending a Hope. If you do, triple your Experience modifier.')).toEqual({
-      cost: [{ of: 'stress', amount: 1 }], gain: [], experience: 3,
+      cost: [{ of: 'stress', amount: 1 }], gain: [], experience: 3, when: { after: 'experience' },
     });
   });
 

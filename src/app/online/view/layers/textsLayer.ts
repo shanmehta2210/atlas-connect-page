@@ -1,7 +1,8 @@
 /**
  * Atlas's map texts, as `TextRenderer` draws them: centred on their position, rotated
- * and scaled, with an optional background grown by its padding (`textBoxLayout`). Text
- * reaches the surface only through `text`, never as markup.
+ * and scaled, with an optional background grown by its padding (`textBoxLayout`) or an outline, and
+ * wrapped to its own width where it has one (`textLook.ts`). Text reaches the surface only through
+ * `text`, never as markup.
  */
 import {
   TEXT_LINE_SPACING, textBackground, textFontStyle, textFontWeight, textRotation, textScale,
@@ -10,6 +11,7 @@ import type { PlayerText } from '../../scene/sceneTypes';
 import { intersects } from '../camera';
 import type { ViewSurface } from '../ViewSurface';
 import type { PlayerLayer } from './layerTypes';
+import { textLines, textOutline } from './textLook';
 
 /** Measured line widths are kept between frames; the store is emptied when it grows past this. */
 const MAX_MEASURED = 5000;
@@ -21,8 +23,10 @@ export function textFont(text: PlayerText): string {
   return `${style}${weight}${text.fontSize}px ${text.fontFamily}`;
 }
 
-export function createTextsLayer(): PlayerLayer {
+/** `fonts`: how many fonts have arrived so far; widths measured in the browser's stand-in for one are measured again. */
+export function createTextsLayer(options: { fonts?: () => number } = {}): PlayerLayer {
   const widths = new Map<string, number>();
+  let arrived = 0;
   const measure = (surface: ViewSurface, line: string, font: string): number => {
     const key = `${font}\n${line}`;
     let width = widths.get(key);
@@ -35,10 +39,12 @@ export function createTextsLayer(): PlayerLayer {
   };
   return {
     draw(surface, frame): void {
+      const now = options.fonts?.() ?? 0;
+      if (now !== arrived) { arrived = now; widths.clear(); }
       for (const text of Object.values(frame.scene.texts)) {
         const font = textFont(text);
-        const lines = text.text.split('\n');
-        const width = lines.reduce((widest, line) => Math.max(widest, measure(surface, line, font)), 0);
+        const lines = textLines(text, (part) => measure(surface, part, font));
+        const width = text.width ?? lines.reduce((widest, line) => Math.max(widest, measure(surface, line, font)), 0);
         const lineHeight = text.fontSize * TEXT_LINE_SPACING;
         const height = lines.length * lineHeight;
         const box = { x: -width / 2, y: -height / 2, width, height };
@@ -54,9 +60,10 @@ export function createTextsLayer(): PlayerLayer {
           if (background.radius) surface.roundRect(background.x, background.y, background.width, background.height, background.radius, style);
           else surface.rect(background.x, background.y, background.width, background.height, style);
         }
+        const outline = textOutline(text, text.fontSize * scale * frame.zoom);
         const x = text.align === 'left' ? box.x : text.align === 'right' ? box.x + box.width : 0;
         lines.forEach((line, index) => {
-          surface.text(line, x, box.y + lineHeight * (index + 0.5), { font, color: text.color, align: text.align });
+          surface.text(line, x, box.y + lineHeight * (index + 0.5), { font, color: text.color, align: text.align, ...(outline ? { outline } : {}) });
         });
         surface.pop();
       }

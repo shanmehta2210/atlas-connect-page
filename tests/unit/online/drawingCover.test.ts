@@ -24,12 +24,11 @@ function project(drawings: Record<string, DrawingStroke>, fog: Record<string, Fo
 }
 
 describe("a box the GM covers part of the map with (Atlas 0.16's fills)", () => {
-  it('is sent while any part of it is out of the fog (players see the part the fog does not cover); a line half in the fog is not', () => {
+  it('is sent while any part of it is out of the fog (players see the part the fog does not cover), as a line is; one wholly under it is not', () => {
     // The fog covers all but the map's left half: the box straddles its edge.
     const fog = fogOf(fogRect('all', 0, 0, 1000, 800), fogRect('left', 0, 0, 200, 800, true));
     const sent = project({ box: drawing('box', { fill: 'solid', width: 0 }), line: drawing('line', {}) }, fog);
-    expect(Object.keys(sent)).toEqual(['box']);
-    // A box wholly under the fog is not sent.
+    expect(Object.keys(sent)).toEqual(['box', 'line']);
     expect(project({ box: drawing('box', { fill: 'solid', points: ring(400, 400, 100) }) }, fog)).toEqual({});
   });
 

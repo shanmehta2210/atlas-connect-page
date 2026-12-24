@@ -882,7 +882,8 @@ describe('SceneHub', () => {
 
     it('with no assignments every player gets exactly what SceneBroadcaster sent', async () => {
       const recorded = JSON.parse(readFileSync('tests/unit/online/fixtures/broadcasterStream.json', 'utf8')) as Streams;
-      // The recording predates the numbers bars carry for hover and selection: they are left out of the comparison.
+      // The recording predates the numbers bars carry for hover and selection: they are left out of the comparison. It was
+      // changed in one place since: the text in the hole of the fog, which fills some of it, is sent (`seenParts.ts`).
       const streams = withoutBarNumbers(await recordFlows(hubOf, tabs));
       // Live all along: the same messages, in the same order, with the same seq.
       expect(streams.edits).toEqual(recorded.edits);

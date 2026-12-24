@@ -1,7 +1,7 @@
 /**
  * Atlas's drawings: ink in its order and icon stamps, as `DrawingRenderer` draws them; from Atlas 0.16, a closed
  * drawing's fill (its holes cut out, by the nonzero rule Atlas fills with) under its line, a line of no width as none,
- * stamps by a pin symbol and turned. A drawing on the map's layer (`layer: 'map'`) lies under the grid and the tokens:
+ * stamps by a pin symbol and turned; from 0.19, lines in dashes or dots and with arrowheads (`lineLook.ts`). A drawing on the map's layer (`layer: 'map'`) lies under the grid and the tokens:
  * the map layer draws it (`drawMapDrawings`), this one the rest.
  * Eraser records are skipped: Atlas's eraser splits or deletes strokes in the store (0.16 reads none).
  */
@@ -12,6 +12,15 @@ import { intersects } from '../camera';
 import { pinIcons } from '../../../../../packages/atlas-shared/src/index';
 import type { ViewSurface } from '../ViewSurface';
 import type { LayerFrame, PlayerLayer } from './layerTypes';
+import { lineLook, type LineLook } from './lineLook';
+
+/** A line's pieces are worked out once per record, not on every frame. */
+const looks = new WeakMap<PlayerDrawing, LineLook>();
+const lookOf = (drawing: PlayerDrawing): LineLook => {
+  let look = looks.get(drawing);
+  if (!look) looks.set(drawing, (look = lineLook(drawing)));
+  return look;
+};
 
 /** Twice a ring's signed area (its winding: the sign). */
 const winding = (ring: readonly ScenePoint[]): number => {
@@ -46,8 +55,13 @@ export function drawDrawing(surface: ViewSurface, drawing: PlayerDrawing): void 
     surface.paths([drawing.points, ...holes], true, { fill: drawing.color, alpha: drawing.opacity * (drawing.fill === 'soft' ? 0.25 : 1) });
   }
   if (!(drawing.width > 0)) return;
-  if (drawing.points.length === 1) surface.circle(first.x, first.y, drawing.width / 2, { fill: drawing.color, alpha: drawing.opacity });
-  else surface.paths([drawing.points], false, { stroke: drawing.color, lineWidth: drawing.width, alpha: drawing.opacity, round: true });
+  const fill = { fill: drawing.color, alpha: drawing.opacity };
+  if (drawing.points.length === 1) { surface.circle(first.x, first.y, drawing.width / 2, fill); return; }
+  const { pieces, heads } = lookOf(drawing);
+  for (const piece of pieces) if (piece.length === 1) surface.circle(piece[0]!.x, piece[0]!.y, drawing.width / 2, fill);
+  const lines = pieces.filter((piece) => piece.length > 1);
+  if (lines.length > 0) surface.paths(lines, false, { stroke: drawing.color, lineWidth: drawing.width, alpha: drawing.opacity, round: true });
+  if (heads.length > 0) surface.paths(heads, true, fill);
 }
 
 /** The drawings of one place (the map's layer, or above the tokens), in their order, as far as the view shows them. */

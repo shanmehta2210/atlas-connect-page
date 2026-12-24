@@ -85,10 +85,18 @@ describe('fog projection', () => {
 });
 
 describe('text and drawing projection', () => {
-  it('drops texts any part of which may be under fog, also those peeking out of it, and keeps those wholly revealed (F-POS)', () => {
+  it('keeps texts and lines some of which is out of the fog, and drops those wholly under it, however near its edge', () => {
     const coverage = fogBlock(0, 0, 1000, 1000).within(MAP);
-    const texts = projectTexts({ hidden: text(), peeking: text({ x: 990 }), clear: text({ x: 1500 }) }, coverage);
-    expect(Object.keys(texts)).toEqual(['clear']);
+    const words = { text: 'The old mill', fontSize: 20 };
+    const texts = projectTexts({ hidden: text(words), near: text({ ...words, x: 940 }), peeking: text({ ...words, x: 990 }), clear: text({ ...words, x: 1500 }) }, coverage);
+    expect(Object.keys(texts)).toEqual(['peeking', 'clear']);
+    // Written upwards, the same words reach out of it from below and not from the side.
+    const upright = { ...words, rotation: 90 };
+    expect(Object.keys(projectTexts({ side: text({ ...upright, x: 985, y: 500 }), below: text({ ...upright, x: 500, y: 985 }) }, coverage))).toEqual(['below']);
+    const line = (points: Array<[number, number]>): DrawingStroke => ({ id: 'd', kind: 'drawing', timestamp: 1, type: 'pen', points: points.map(([x, y]) => ({ x, y })), color: '#000000', width: 4, opacity: 1 });
+    // An angle round the corner of what is seen: the box around it reaches there, its line does not.
+    const drawings = projectDrawings({ out: line([[500, 500], [1200, 500]]), around: line([[900, 990], [990, 990], [990, 900]]), under: line([[100, 100], [400, 100]]) }, coverage, createProjectionMemo());
+    expect(Object.keys(drawings)).toEqual(['out']);
   });
 
   it('fills in values older map files lack', () => {
@@ -124,9 +132,9 @@ describe('widget projection', () => {
   it('lists the visible widgets in order with their current values', () => {
     const widgets = projectWidgets({ widgets: { settings, values: { torches: 4, clock: 2 } } }, ALL_ON);
     expect(widgets).toEqual([
-      { id: 'clock', type: 'clock', label: 'Doom', icon: 'flame', value: 2 },
+      { id: 'clock', type: 'clock', label: 'Doom', icon: 'flame', value: 2, most: 6 },
       { id: 'torches', type: 'counter', label: 'Torches', icon: 'flame', value: 4 },
-      { id: 'timer', type: 'timer', label: 'Torch', icon: 'flame', value: 300 },
+      { id: 'timer', type: 'timer', label: 'Torch', icon: 'flame', value: 300, most: 3600 },
     ]);
   });
 

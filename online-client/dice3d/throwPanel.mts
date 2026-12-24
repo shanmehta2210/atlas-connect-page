@@ -25,6 +25,8 @@ export interface PageThrow {
   style: ThrowStyle;
   /** The player asked for reduced motion: the dice lie on their faces at once. */
   reduced: boolean;
+  /** What the roll is for; its formula heads it otherwise. */
+  title?: string;
   /** Told once the dice lie still and the result shows. */
   landed?: () => void;
 }
@@ -58,7 +60,8 @@ export class ThrowPanel {
     this.root.setAttribute('role', 'group');
     this.root.setAttribute('aria-label', 'Your roll');
     const header = element('div', 'dice-throw-header');
-    header.append(element('span', 'dice-throw-label', result.formula));
+    // A roll from the sheet is headed by what it is for; the formula stands below while the dice fly.
+    header.append(element('span', 'dice-throw-label', roll.title ?? result.formula));
     const close = element('button', 'icon-button dice-throw-close', '×');
     close.type = 'button';
     close.setAttribute('aria-label', 'Hide roll');

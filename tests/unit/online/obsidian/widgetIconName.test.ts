@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { atlasWidgets, widgetIconName } from '../../../../src/app/online/obsidian/convertPanels';
+import { atlasWidgets } from '../../../../src/app/online/obsidian/convertPanels';
+import { widgetIconName } from '../../../../src/app/types/widgetIconNames';
 
 describe('received widget icon names', () => {
   it('map the legacy names as Atlas does and pass every other name through for Atlas to resolve when it draws', () => {

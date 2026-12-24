@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sceneWorldBounds } from '../../../src/app/online/preview/previewLayout';
 import { MAX_GRID_HEXES, fogShapes, gridLines } from '../../../src/app/online/preview/previewShapes';
-import { initiativeLines, playerLines, widgetLines } from '../../../src/app/online/preview/sceneSummary';
+import { initiativeLines, playerLines } from '../../../src/app/online/preview/sceneSummary';
 import type { PlayerGrid } from '../../../src/app/online/scene/sceneTypes';
 import { fogRect, playerScene } from './sceneFixtures';
 
@@ -60,14 +60,6 @@ describe('scene summary', () => {
       { playerId: 'a', name: 'Anna', connected: true },
       { playerId: 'b', name: 'Bob', connected: false },
     ])).toEqual(['Anna', 'Bob (away)']);
-  });
-
-  it('lists widgets with their values', () => {
-    expect(widgetLines([
-      { id: 'a', type: 'counter', label: 'Torches', icon: 'flame', value: 3 },
-      { id: 'b', type: 'timer', label: 'Torch', icon: 'hourglass', value: 125 },
-      { id: 'c', type: 'clock', label: '', icon: 'clock', value: 2 },
-    ])).toEqual(['Torches: 3', 'Torch: 02:05', 'clock: 2']);
   });
 
   it('lists initiative with the round, the active turn, names and the HP share (the window shows no numbers)', () => {

@@ -1,16 +1,8 @@
-/** Widgets and initiative as the lines the join page lists beside its preview. */
+/** Players and initiative as the lines the join page lists beside its preview. */
 import { SIDE_LABELS, sidesInOrder } from '@atlas-vtt/shared/rules';
-import { formatTimerTime } from '../../utils/timerWidget';
 import type { PresencePlayer } from '../protocol';
 import { listedSide } from '../scene/initiativeSides';
-import type { PlayerInitiative, PlayerInitiativeEntry, PlayerSideRow, PlayerToken, PlayerWidget } from '../scene/sceneTypes';
-
-export function widgetLines(widgets: readonly PlayerWidget[]): string[] {
-  return widgets.map((widget) => {
-    const value = widget.type === 'timer' ? formatTimerTime(widget.value) : String(widget.value);
-    return `${widget.label || widget.type}: ${value}`;
-  });
-}
+import type { PlayerInitiative, PlayerInitiativeEntry, PlayerSideRow, PlayerToken } from '../scene/sceneTypes';
 
 /** A list row: its text, and how full the bar after it is (0 to 1) where the player window draws one. */
 export interface ListRow {

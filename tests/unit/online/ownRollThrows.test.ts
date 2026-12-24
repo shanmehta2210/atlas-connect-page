@@ -47,6 +47,32 @@ describe("the join page's own rolls", () => {
     expect(landed).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }));
   });
 
+  it('throws the die of a disadvantage and of an advantage with the others, in colours of their own', async () => {
+    const t = setup();
+    const duality = [{ die: 'd12', value: 2, color: '#ffffff', colorName: 'Hope' }, { die: 'd12', value: 8, color: '#000000', colorName: 'Fear' }];
+    t.throws.handle(own('a', { formula: '1d12+1d12+1', dice: [...duality, { die: 'd6', value: 6, negative: true }], modifier: 1, total: 5, advantage: 'disadvantage' }));
+    t.throws.handle(own('b', { formula: '1d12+1d12+1', dice: [...duality, { die: 'd6', value: 5 }], modifier: 1, total: 16, advantage: 'advantage' }));
+    t.throws.handle(own('c', { formula: '1d20+1d4', dice: [{ die: 'd20', value: 17 }, { die: 'd4', value: 3 }], modifier: 0, total: 20, advantage: 'advantage' }));
+    await flush();
+    const scenes = t.throwRoll.mock.calls.map(([, roll]) => roll);
+    expect(scenes.map(({ scene }) => scene.faces)).toEqual([[2, 8, 6], [2, 8, 5], [17, 3]]);
+    expect(scenes.map(({ scene }) => scene.plan.map((die) => die.tint))).toEqual([['#ffffff', '#000000', '#b23a48'], ['#ffffff', '#000000', '#3c9a5f'], [undefined, undefined]]);
+    // The result is the roll as it was: the die taken off is still told so.
+    expect(scenes[0]!.result.rolls[2]).toMatchObject({ value: 6, negative: true });
+    expect(t.fallback).not.toHaveBeenCalled();
+  });
+
+  it('throws a die rolled again as it lies now, one left out in grey, names what the roll was for, and adds up only what counts', async () => {
+    const t = setup();
+    const hope = { die: 'd12', color: '#ffffff', colorName: 'Hope' };
+    t.throws.handle(own('a', { formula: '1d12+1d12+1', dice: [{ ...hope, value: 2, rerolled: true }, { ...hope, value: 11 }, { die: 'd12', value: 8, color: '#000000', colorName: 'Fear' }], modifier: 1, total: 20, ability: 'Agility (Second Wind)' }));
+    t.throws.handle(own('b', { formula: '3d10', dice: [{ die: 'd10', value: 5 }, { die: 'd10', value: 2, dropped: true }, { die: 'd10', value: 9 }], modifier: 0, total: 14, ability: 'Great Oar damage' }));
+    await flush();
+    const [again, extra] = t.throwRoll.mock.calls.map(([, roll]) => roll);
+    expect([again!.scene.faces, again!.title, again!.result.rolls.map(({ value }) => value)]).toEqual([[11, 8], 'Agility (Second Wind)', [11, 8]]);
+    expect([extra!.scene.faces, extra!.scene.plan.map((die) => die.tint), extra!.result.rolls.map(({ value }) => value)]).toEqual([[5, 2, 9], [undefined, '#7d828a', undefined], [5, 9]]);
+  });
+
   it('throws fast dice at double speed', async () => {
     const t = setup('fast');
     t.throws.handle(own('a'));

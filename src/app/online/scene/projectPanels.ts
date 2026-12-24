@@ -5,7 +5,7 @@
 import { DEFAULT_INITIATIVE_RULES } from '@atlas-vtt/shared/rules';
 import { listedBySides, sideOf } from '../../../../packages/atlas-shared/src/index';
 import type { AssetIds } from './sceneContracts';
-import type { InitiativeRules, ResourceDefinition, SceneSnapshot, TokenEntity } from '@atlas-vtt/api-types';
+import type { AnyWidget, InitiativeRules, ResourceDefinition, SceneSnapshot, TokenEntity } from '@atlas-vtt/api-types';
 import { isSteppedWidget, readCounterValue } from '../../utils/counterWidget';
 import { isWidgetOn } from '../../utils/widgetActivation';
 import { finiteOr, oneOf, textOr, textOrNull } from './coerce';
@@ -96,7 +96,15 @@ export function projectWidgets(state: WidgetState, rules: PlayerViewRules): Play
       label: textOr(widget.label, ''),
       icon: textOr(widget.icon, ''),
       value: finiteOr(isSteppedWidget(widget) ? readCounterValue({ widgetValues: state.widgets.values }, widget) : widget.value, 0),
+      ...endOf(widget),
+      ...(typeof widget.color === 'string' && /^#[\da-f]{6}$/i.test(widget.color) ? { color: widget.color } : {}),
     }));
+}
+
+/** Where a widget ends: what its count is out of. */
+function endOf(widget: AnyWidget): Pick<PlayerWidget, 'most'> {
+  const most = finiteOr(widget.type === 'clock' ? widget.segments : widget.type === 'timer' ? widget.duration : widget.max, 0);
+  return most > 0 ? { most } : {};
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;

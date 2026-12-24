@@ -114,6 +114,8 @@ export interface MapViewOptions {
   note?: NoteViewOptions;
   /** Asks the GM for the note of a pin of the scene shown; false when it cannot go. */
   requestNote?: (pinId: string) => boolean;
+  /** How many fonts of the GM's texts have arrived so far (`textFonts.mts`). */
+  fonts?: () => number;
   /** Asks the GM to open or shut a door of the scene shown; false when it cannot go. Without it doors are only shown. */
   sendDoor?(doorId: string, open: boolean): boolean;
 }
@@ -170,7 +172,7 @@ export class MapView {
       camera: this.camera,
       images: options.images,
       ...(options.models ? { models: options.models } : {}),
-      layers: createSceneLayers(options.minis ? { minis: options.minis } : {}),
+      layers: createSceneLayers({ ...(options.minis ? { minis: options.minis } : {}), ...(options.fonts ? { fonts: options.fonts } : {}) }),
       // Atlas's weather over the map, under the fog; no cost while the scene has none.
       weather: createWeatherLayer({ invalidate: () => this.renderer.invalidate() }),
       // The areas the GM's walls cut, under the fog (Atlas lays their bodies under its lighting); no cost while the scene tells no cut.

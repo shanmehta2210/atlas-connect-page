@@ -45,6 +45,8 @@ export interface SheetCard {
   rolls: CardRoll[];
   /** What a player can mark, add to a roll and use on it, each found in the markup by its `data-connect-*` name. */
   play?: CardPlay;
+  /** Set by a page that is older than the GM's Connect and cannot read what can be done on the card: it left that out (`decodeControl`). */
+  unread?: true;
 }
 
 type Rec = Record<string, unknown>;
@@ -58,7 +60,7 @@ export function isSheetCard(value: unknown): value is SheetCard {
     && Array.isArray(value.rolls) && value.rolls.length <= CARD_LIMITS.rolls
     && value.rolls.every((roll) => isObject(roll) && isText(roll.formula, CARD_LIMITS.formula) && isText(roll.text, CARD_LIMITS.rollText)
       && isText(roll.label, CARD_LIMITS.label))
-    && (value.play === undefined || isCardPlay(value.play));
+    && (value.play === undefined || isCardPlay(value.play)) && (value.unread === undefined || value.unread === true);
 }
 
 /** The formula of the card's roll `index`, when its text is what the player clicked; null otherwise. */

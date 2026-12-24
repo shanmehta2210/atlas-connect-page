@@ -64,7 +64,7 @@ describe.each(HUB_PATHS)('DiceHost, $atlas', ({ tabs }) => {
   describe("the GM's Fear", () => {
     /** Players' dice are a Hope and a Fear die, as the stock dice name them; `set` says what they show. */
     const dualityWorld = async (raise: () => boolean = () => true) => {
-      const fear = { raise: vi.fn((_viewId: string | null) => raise()) };
+      const fear = { raise: vi.fn((_viewId: string | null) => raise()), lower: vi.fn((_viewId: string | null) => true) };
       let shown = { hope: 3, fear: 9 };
       const roll = vi.fn((request: DiceRollRequest): DiceRollResult => {
         const [hope, dread] = rollFormula('2d12').rolls;
@@ -104,6 +104,53 @@ describe.each(HUB_PATHS)('DiceHost, $atlas', ({ tabs }) => {
       t.w.finish();
     });
 
+    it('goes back when the roll that raised it is rolled again and comes with Hope, and up when it is the other way round', async () => {
+      const t = await dualityWorld();
+      const dice = t.w.dice as Required<typeof t.w.dice>;
+      const again = (roll?: string) => dice.rollAgain(t.player, { of: 'hope', ...(roll ? { roll } : {}) }, { abilityName: 'Second Wind' });
+      expect(again()).toBe('none');
+      t.set(1, 6);
+      dice.rollFor(t.player, '2d12', { abilityName: 'Agility', from: { tokenId: 'hero' } });
+      expect([t.fear.raise.mock.calls.length, t.fear.lower.mock.calls.length]).toEqual([1, 0]);
+      const first = t.w.logged.at(-1)!;
+      expect(again('another')).toBe('none');
+      // Dice rolled again are rolled here: they show an 11, and later a 2.
+      let shows = 11;
+      const chance = vi.spyOn(crypto, 'getRandomValues').mockImplementation((into) => { (into as unknown as Uint32Array)[0] = shows - 1; return into; });
+      expect(again(first.id)).toBe('done');
+      expect(t.fear.lower.mock.calls).toEqual([[t.w.view]]);
+      const news = t.w.logs(t.a).filter((log) => !log.replay).flatMap((log) => log.entries).at(-1)!;
+      expect(news).toMatchObject({ mine: true, name: 'A: Agility (Second Wind)', ability: 'Agility (Second Wind)', from: { tokenId: 'hero', again: first.id } });
+      expect(news.dice[0]).toMatchObject({ value: 1, colorName: 'Hope', rerolled: true });
+      expect(news.dice[1]).toMatchObject({ value: 11, colorName: 'Hope' });
+      // Rolled again, it is still the same roll for what looks back at it.
+      expect(dice.lastCheck(t.player)).toEqual({ id: news.id, root: first.id, hope: 11, fear: 6 });
+      shows = 2;
+      vi.advanceTimersByTime(1000);
+      expect(again(news.id)).toBe('done');
+      expect([t.fear.raise.mock.calls.length, t.fear.lower.mock.calls.length]).toEqual([2, 1]);
+      chance.mockRestore();
+      t.w.finish();
+    });
+
+    it('is taken back once by an ability that spares the GM one, and only from a roll with Fear', async () => {
+      const t = await dualityWorld();
+      const dice = t.w.dice as Required<typeof t.w.dice>;
+      expect(dice.calm(t.player)).toBe(false);
+      dice.rollFor(t.player, '2d12');
+      expect([dice.calm(t.player), dice.calm(t.player)]).toEqual([true, true]);
+      expect(t.fear.lower).toHaveBeenCalledOnce();
+      t.set(9, 3);
+      vi.advanceTimersByTime(1000);
+      dice.rollFor(t.player, '2d12');
+      expect(dice.calm(t.player)).toBe(false);
+      vi.advanceTimersByTime(1000);
+      t.set(3, 9);
+      dice.rollFor(t.player, '2d12', { reaction: true });
+      expect(dice.calm(t.player)).toBe(false);
+      t.w.finish();
+    });
+
     it('does not spoil the roll where it cannot be raised', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const t = await dualityWorld(() => { throw new Error('no store'); });
@@ -124,6 +171,34 @@ describe.each(HUB_PATHS)('DiceHost, $atlas', ({ tabs }) => {
     expect(w.logged[0]).toMatchObject({ formula: 'd20+2', rolledBy: 'A', total: 13 });
     // Nothing is stored: a player's roll stays in the live log, out of the map file's.
     expect(persistableDiceLog(w.logged)).toEqual([]);
+    w.finish();
+  });
+
+  it("rolls damage whose dice have rules of their own itself, into the same log, and plain dice through Atlas", async () => {
+    const w = toolsWorld();
+    w.present();
+    const a = await w.join('A');
+    const player = w.gm.getPlayers()[0]!;
+    const dice = w.dice as Required<typeof w.dice>;
+    const from = { tokenId: 'hero', use: 'oar' };
+    const rolled = dice.rollDice(player, { count: 2, sides: 6, added: [{ value: 3 }], rules: { ones: 6 } }, { abilityName: 'Oar damage', plain: true, from });
+    expect(rolled?.shown).toHaveLength(2);
+    expect(w.logged.at(-1)).toMatchObject({ rolledBy: 'A', source: { type: 'statblock', abilityName: 'Oar damage' }, rolls: [{ die: 'd6' }, { die: 'd6' }] });
+    expect(dice.rollDice(player, { count: 1, sides: 8, added: [{ value: 1 }], rules: {} }, { abilityName: 'Net damage', plain: true, from })).toEqual({ shown: [] });
+    expect(w.logged.at(-1)).toMatchObject({ formula: '1d8+1' });
+    // As many a second as any roll of theirs.
+    expect([dice.rollDice(player, { count: 1, sides: 6, added: [], rules: { ones: 6 } }, {}), dice.rollChain(player, 4, {})]).toEqual([null, null]);
+    vi.advanceTimersByTime(1000);
+    const total = dice.rollChain(player, 4, { abilityName: 'Wave' })!;
+    const chain = w.logged.at(-1)!;
+    expect([chain.total, chain.rolls.reduce((sum, die) => sum + die.value, 0)]).toEqual([total, total]);
+    const values = chain.rolls.map((die) => die.value);
+    expect(values.slice(0, -1).every((value, at) => at === 0 || value >= values[at - 1]!)).toBe(true);
+    // The player reads what each was for on their sheet; nobody else does.
+    const b = await w.join('B');
+    const replayed = (player: typeof a) => w.logs(player).filter((log) => log.replay).at(-1)!.entries;
+    expect(replayed(b).every((entry) => entry.from === undefined && entry.mine === undefined)).toBe(true);
+    expect(w.logs(a).filter((log) => !log.replay).flatMap((log) => log.entries).map((entry) => entry.from)).toEqual([from, from, undefined]);
     w.finish();
   });
 

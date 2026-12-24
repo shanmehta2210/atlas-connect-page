@@ -68,12 +68,49 @@ describe('what a player can do on a card', () => {
     const card = root(...HERO, gear);
     const play = findPlays(card, TEMPLATE)!;
     expect(play.uses).toEqual([
-      { id: 'harpoon', name: 'Harpoon', cost: [], gain: [], roll: { name: 'Attack', bonus: 1 } },
-      { id: 'harpoon~2', name: 'Harpoon', cost: [], gain: [], damage: { dice: '1d8+2', type: 'physical', times: 'proficiency' } },
-      { id: 'barbed', name: 'Barbed', cost: [{ of: 'stress', amount: 1 }], gain: [] },
+      { id: 'harpoon', name: 'Harpoon', weapon: 'Harpoon', cost: [], gain: [], roll: { name: 'Attack', bonus: 1, attack: true, trait: 'finesse' } },
+      { id: 'harpoon~2', name: 'Harpoon', weapon: 'Harpoon', cost: [], gain: [], damage: { dice: '1d8+2', type: 'physical', times: 'proficiency' } },
+      { id: 'barbed', name: 'Barbed', weapon: 'Harpoon', cost: [{ of: 'stress', amount: 1 }], gain: [] },
     ]);
     expect(card.querySelector('td a')?.getAttribute('data-connect-use')).toBe('harpoon~2');
     expect(card.querySelector('td [data-formula]')).toBeNull();
+  });
+
+  it('reads how the dice of a weapon behave, in Melee or not, and each size of them', () => {
+    const gear = table(['Weapon', 'Trait & Range', 'Damage', 'Feature'],
+      ['Oar', 'Strength / Melee', 'd8+d6 phy', 'Splintered: When you roll a 1 on a damage die, it deals 6 damage instead.'],
+      ['Net', 'Finesse / Close', '2d4+1 phy', 'Tangled: After you make an attack, roll a d6. On a result of 1, you must mark a Stress to fold it.']);
+    const card = root(...HERO, gear);
+    const [attack, damage, , net, tangled] = findPlays(card, TEMPLATE)!.uses;
+    expect([attack, damage]).toEqual([
+      expect.objectContaining({ weapon: 'Oar', melee: true, roll: expect.objectContaining({ trait: 'strength', attack: true }) }),
+      expect.objectContaining({ weapon: 'Oar', melee: true, damage: { dice: '1d8+1d6', type: 'physical', times: 'proficiency', rules: { ones: 6 } } }),
+    ]);
+    // Dice written out by the number are the weapon's own, whatever the hero's Proficiency.
+    expect(net?.damage).toEqual({ dice: '2d4+1', type: 'physical' });
+    expect(tangled).toMatchObject({
+      name: 'Tangled', weapon: 'Net', when: { after: 'attack' }, damage: { dice: '1d6', other: true },
+      results: [{ least: 1, most: 1, text: 'You must mark a Stress to fold it.', options: [{ cost: [{ of: 'stress', amount: 1 }], gain: [] }] }],
+    });
+  });
+
+  it('puts the number a hero keeps beside the ability that looks for it, a switch beside one that changes their damage', () => {
+    const card = root(...HERO,
+      ability('Lucky Shell', 'Choose a number between 1 and 12. When you roll that number on a Duality Die, gain a Hope or clear a Stress.</p><p>You can change this number when you take a long rest.'),
+      ability('Salt Eater', 'When you roll your damage dice at sea, you can reroll any 1s or 2s.'), ability('Quiet Tide', 'Mark a Stress to breathe.'));
+    const play = findPlays(card, TEMPLATE)!;
+    expect(play.keeps).toEqual([
+      expect.objectContaining({ id: 'lucky-shell', name: 'Lucky Shell', as: 'number', least: 1, most: 12 }),
+      expect.objectContaining({ id: 'salt-eater', name: 'Salt Eater', as: 'switch', rules: { again: 2 } }),
+    ]);
+    expect(play.uses.filter((use) => use.name === 'Lucky Shell')).toEqual([
+      expect.objectContaining({ keep: 'lucky-shell', gain: [{ of: 'hope', amount: 1 }], when: { after: 'duality', die: 'either', shows: 'kept' } }),
+      expect.objectContaining({ keep: 'lucky-shell', gain: [{ of: 'stress', amount: 1 }] }),
+    ]);
+    const holders = [...card.querySelectorAll('[data-connect-keep]')];
+    expect(holders.map((holder) => holder.getAttribute('data-connect-keep'))).toEqual(['lucky-shell', 'salt-eater']);
+    // Its number stands before its buttons.
+    expect(holders[0]!.nextElementSibling?.getAttribute('data-connect-uses')).toBe('lucky-shell lucky-shell~2');
   });
 
   it('gives a card of another game its boxes and switches, and no buttons of rules it does not have', () => {

@@ -4,6 +4,7 @@ import type { Deps } from '../OnlineSessionService';
 import { liveLighting } from '../scene/sceneLighting';
 import type { DiceLookSource } from '../scene/sceneSources';
 import { presentedSource } from './presentedSource';
+import type { HeroNumbers } from '../../../connect/heroNumbers';
 import type { StockMeasures } from '../../../connect/stockMeasures';
 import type { StockDoors } from '../../../connect/stockDoors';
 import type { StockFear } from '../../../connect/stockFear';
@@ -28,6 +29,8 @@ export interface OptionalNamespaces {
   sceneTabs?: boolean;
   /** Reads the stat blocks tokens link, for players' own sheets; without it sheets carry numbers only. */
   statblocks?: StatblockSource;
+  /** Where the numbers heroes keep beside their abilities are; without it they hold for the session. */
+  heroes?: HeroNumbers;
 }
 
 export type AtlasSessionDeps = Pick<Deps,
@@ -65,7 +68,7 @@ export function diceLookSource(atlas: Pick<AtlasExtension, 'rules' | 'on'>, dice
  * Without `lighting` a scene saved lit shows players only the dark map, and the GM is told (`noLightingCapability`).
  * Without `scene-tabs` there is no split party: every player follows the presented scene.
  */
-export function sessionDeps(atlas: SessionAtlas, { dice, lasers, lighting, tokens, sceneTabs, statblocks }: OptionalNamespaces): AtlasSessionDeps {
+export function sessionDeps(atlas: SessionAtlas, { dice, lasers, lighting, tokens, sceneTabs, statblocks, heroes }: OptionalNamespaces): AtlasSessionDeps {
   const diceLooks = diceLookSource(atlas, dice);
   const diceRules = offeredRulesOf(atlas);
   const movementFor = (atlas.rules as MovementRulesApi).movementFor;
@@ -86,7 +89,7 @@ export function sessionDeps(atlas: SessionAtlas, { dice, lasers, lighting, token
     ...(diceLooks ? { diceLook: diceLooks } : {}),
     ...(tokens ? { tokenControl: tokenControlPart(tokens, () => movesOnTurn(atlas.settings), (p) => atlas.rules.forMap(p).resources) } : {}),
     // A stock Atlas's store keeps what players mark on their sheets (`stockAtlas.ts`); the extension API has no such namespace.
-    ...(tokens ? { sheets: sheetHostPart(atlas, statblocks ?? null, (atlas as { values?: StockValues }).values ?? null) } : {}),
+    ...(tokens ? { sheets: sheetHostPart(atlas, statblocks ?? null, (atlas as { values?: StockValues }).values ?? null, heroes ?? null) } : {}),
     // Players' physical rolls are judged by the rules the board offer tells them.
     // A stock Atlas's own counter of Fear goes up with their rolls (`stockAtlas.ts`); the extension API has no such namespace.
     ...(dice ? { dice: diceHostPart(dice, diceRules, () => gmRollsShared(atlas.settings), (atlas as { fear?: StockFear }).fear ?? null), diceRules } : {}),

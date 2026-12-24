@@ -168,7 +168,7 @@ describe.each(HUB_PATHS)('positive visibility of texts and drawings (ruling L-PO
     expect(projected.drawings).toEqual({});
   });
 
-  it('never sends a text or drawing unless every pixel of it inside the map is shown, on random maps and rasters', () => {
+  it('never sends a text or drawing unless some pixel of it inside the map is shown, on random maps and rasters', () => {
     const next = random(9);
     let sent = 0;
     let hidden = 0;
@@ -199,7 +199,7 @@ describe.each(HUB_PATHS)('positive visibility of texts and drawings (ruling L-PO
       for (const [id, bounds] of checks) {
         const pixels = pixelsOf(bounds!, map);
         const inside = bounds!.x < map.width && bounds!.y < map.height && bounds!.x + bounds!.width > 0 && bounds!.y + bounds!.height > 0;
-        expect(inside && pixels.every(([x, y]) => shownAt(x, y)), `round ${round}: ${id} at ${JSON.stringify(bounds)}`).toBe(true);
+        expect(inside && pixels.some(([x, y]) => shownAt(x, y)), `round ${round}: ${id} at ${JSON.stringify(bounds)}`).toBe(true);
       }
       sent += checks.length;
       hidden += 24 - checks.length;

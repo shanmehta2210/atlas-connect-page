@@ -128,6 +128,7 @@ describe('the sheet drawer', () => {
     const hero = (state: CardState = { marks: {} }): TokenSheet => ({
       ...entry('a', 'Anna'), state, card: { html, css: '', variables: {}, rolls: [{ formula: '+1', text: '+1', label: 'Agility' }, { formula: '1d6', text: 'd6', label: 'Oar' }], play: PLAY },
     });
+    let rolls = 0;
     const played = (state?: CardState) => {
       const t = setup();
       t.view.receive([hero(state)]);
@@ -139,9 +140,19 @@ describe('the sheet drawer', () => {
         ...t, root, seen, marked: (key: string) => root().querySelectorAll(`[data-connect-track="${key}"] .is-marked`).length,
         tap: (label: string) => root().querySelector<HTMLElement>(`[aria-label^="${label}"]`)!.click(), roll: (index: number) => root().querySelector<HTMLElement>(`[data-connect-roll="${index}"]`)!.click(),
         press: (text: string) => [...bar().querySelectorAll('button')].find((button) => button.textContent === text)!.click(),
-        rolled: (hope: number, fear: number) => t.view.ownRoll({ id: 'r', name: 'Anna', formula: '', modifier: 0, total: 0, mine: true, at: 0, dice: [{ die: 'd12', value: hope, colorName: 'Hope' }, { die: 'd12', value: fear, colorName: 'Fear' }] } as DiceLogEntry),
+        rolled: (hope: number, fear: number, from: object = {}) => t.view.ownRoll({ id: `r${(rolls += 1)}`, name: 'Anna', formula: '', modifier: 0, total: 0, mine: true, at: 0, from: { tokenId: 'a', ...from }, dice: [{ die: 'd12', value: hope, colorName: 'Hope' }, { die: 'd12', value: fear, colorName: 'Fear' }] } as DiceLogEntry),
       };
     };
+
+    it('says that the page is the older one where it could not read what can be done, and still rolls', () => {
+      const t = setup();
+      t.view.receive([{ ...entry('a', 'Anna'), card: { html, css: '', variables: {}, rolls: hero().card!.rolls, unread: true } }]);
+      t.toggleButton.click();
+      expect(t.body.querySelector('.sheet-older')?.textContent).toBe('This page is older than your GM\u2019s Connect. Reload it to play from this sheet.');
+      t.body.querySelector('.sheet-card')!.shadowRoot!.querySelector<HTMLElement>('[data-connect-roll="0"]')!.click();
+      expect(t.onRoll).toHaveBeenLastCalledWith('a', { kind: 'card', index: 0, text: '+1' });
+      expect(played().body.querySelector('.sheet-older')).toBeNull();
+    });
 
     it('shows a tick at once, keeps it once the GM has it, and takes it back where the GM did not', () => {
       const t = played();
@@ -237,7 +248,7 @@ describe('the sheet drawer', () => {
       expect([t.seen('[aria-pressed="true"]'), t.view.addedText]).toEqual([['Normal', 'Reaction'], 'reaction roll']);
       t.roll(0);
       expect(t.onRoll).toHaveBeenLastCalledWith('a', { kind: 'card', index: 0, text: '+1', reaction: true });
-      t.rolled(9, 4);
+      t.rolled(9, 4, { reaction: true });
       expect([t.seen('.take'), t.seen('[aria-pressed="true"]')]).toEqual([[], ['Normal']]);
       t.roll(0);
       expect(t.onRoll).toHaveBeenLastCalledWith('a', { kind: 'card', index: 0, text: '+1' });
@@ -258,8 +269,8 @@ describe('the sheet drawer', () => {
     it('offers what a critical success brings, and its damage', () => {
       const t = played({ marks: { hope: 1, stress: 2 } });
       t.rolled(7, 7);
-      expect([t.seen('.take'), t.seen('.words')]).toEqual([['Gain a Hope and clear a Stress'], ['Critical success']]);
-      t.press('Critical damage');
+      expect([t.seen('.take'), t.seen('.words')]).toEqual([['Gain a Hope and clear a Stress'], ['Critical success', 'Next damage roll']]);
+      t.press('Critical');
       t.tap('Spear');
       expect(t.onPlay.mock.lastCall?.[1]).toEqual({ kind: 'use', use: 'spear', critical: true });
       t.press('Gain a Hope and clear a Stress');

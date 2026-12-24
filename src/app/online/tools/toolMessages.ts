@@ -7,6 +7,7 @@ import { SCENE_RANGES } from '../scene/sceneLimits';
 import type { ScenePoint } from '../scene/sceneTypes';
 import { isSceneId } from '../scene/sceneValidation';
 import { dieTagOf } from './diceTags';
+import { isRollFrom, type RollFrom } from '../../../../packages/atlas-host/src/sheets/cardPlay';
 import { isSheetRollRef, type SheetRollRef } from '../../../../packages/atlas-host/src/sheets/sheets';
 
 export const DICE_LIMITS = {
@@ -80,6 +81,8 @@ export interface DiceLogEntry {
   ability?: string;
   /** Rolled with advantage or disadvantage, as Atlas's toast tags it. */
   advantage?: 'advantage' | 'disadvantage';
+  /** Sent only to the player who rolled it, for a roll of their sheet: what it was for. */
+  from?: RollFrom;
 }
 
 /** Someone's laser as a player receives it: new points of it, and whether it was let go. */
@@ -315,8 +318,9 @@ export function cleanSceneLabel(value: unknown): string | undefined {
 }
 
 /**
- * Drops what is not well-formed in received entries, in place (the entries are fresh from JSON): a die's tag, and the
- * entry's scene label. `isDiceLogEntry` never looks at either, so a bad one is dropped and never refuses the roll.
+ * Drops what is not well-formed in received entries, in place (the entries are fresh from JSON): a die's tag, the
+ * entry's scene label, and what it was for. `isDiceLogEntry` never looks at them, so a bad one is dropped and never
+ * refuses the roll.
  */
 export function cleanLoggedEntries(entries: readonly DiceLogEntry[]): void {
   for (const entry of entries) {
@@ -325,10 +329,11 @@ export function cleanLoggedEntries(entries: readonly DiceLogEntry[]): void {
       if (label === undefined) delete entry.scene;
       else entry.scene = label;
     }
+    if ('from' in entry && !isRollFrom(entry.from)) delete entry.from;
     entry.dice.forEach((die, index) => {
       if (!('color' in die) && !('colorName' in die)) return;
-      const { die: kind, value, negative, exploded } = die;
-      entry.dice[index] = { die: kind, value, ...(negative && { negative }), ...(exploded && { exploded }), ...dieTagOf(die) };
+      const { color: _color, colorName: _colorName, ...rest } = die;
+      entry.dice[index] = { ...rest, ...dieTagOf(die) };
     });
   }
 }

@@ -2,6 +2,7 @@ import type { Plugin } from 'obsidian';
 import { DEFAULT_ONLINE_SETTINGS, resolveOnlineSettings, validStoredTable, type OnlineSettings, type StoredTable } from '../app/online/onlineSettings';
 import type { KeyValueStore } from '../app/online/sharing/identity/deviceKeys';
 import { FORK_TABLE_KEY_STORAGE } from './migrateLocalStores';
+import { heroNumbers, readNumbers, type HeroNumbers, type StoredNumbers } from './heroNumbers';
 import { readTableMarks, retired, storedTableMarks, type TableMarks } from './tableMarks';
 
 /**
@@ -32,6 +33,8 @@ interface StoredData {
   /** Table key marks (`tableMarks.ts`): ids only. */
   forkTableKeyTaken?: string;
   retiredTableIds?: string[];
+  /** The numbers heroes keep beside their abilities (`heroNumbers.ts`). */
+  heroes?: StoredNumbers;
 }
 
 /** The player page the fork shipped before Connect had its own; also matched without the trailing slash. */
@@ -74,6 +77,9 @@ export class ConnectSettingsStore {
   private fileTable: StoredTable | null = null;
   private notKeptShown = false;
   private marks: TableMarks = { forkTableKeyTaken: null, retiredTableIds: [] };
+  private numbers: StoredNumbers = {};
+  /** The numbers heroes keep beside their abilities. */
+  heroes: HeroNumbers = heroNumbers();
 
   private constructor(
     private readonly plugin: DataPlugin, private readonly local: KeyValueStore, private online: OnlineSettings,
@@ -105,6 +111,11 @@ export class ConnectSettingsStore {
     online.table = kept ?? synced;
     const store = new ConnectSettingsStore(plugin, local, online, data.migratedFromFork === 1, listOf(data.forkSteps, isForkStep), listOf(data.forkOwnKeys, isSettingKey), notify);
     store.marks = marks;
+    store.numbers = readNumbers(data.heroes);
+    store.heroes = heroNumbers(store.numbers, (numbers) => {
+      store.numbers = numbers;
+      store.scheduleSave();
+    });
     store.fileTable = synced;
     const inFile = typeof data.online === 'object' && data.online !== null && 'table' in data.online;
     if (!kept && synced) {
@@ -268,6 +279,7 @@ export class ConnectSettingsStore {
       ...(this.steps.size > 0 ? { forkSteps: [...this.steps] } : {}),
       ...(this.changed.size > 0 ? { forkOwnKeys: [...this.changed] } : {}),
       ...storedTableMarks(this.marks),
+      ...(Object.keys(this.numbers).length > 0 ? { heroes: this.numbers } : {}),
     };
     try {
       this.unsaved = true;

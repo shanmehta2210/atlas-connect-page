@@ -23,5 +23,9 @@ export const sameNameWarning = (name: string, notMet = false): string => (notMet
 export const otherClientWarning = (name: string, connected: boolean): string => (connected
   ? `${name} is already connected from another browser or device. Allowing adds a second ${name}.`
   : `Not the browser or device ${name} used before. Allowing gives them ${name}'s place and tokens.`);
+/** A join from a browser that was in the session under another name (`GmSession`'s `knownAs`). */
+export const knownAsNote = (before: string): string => `The same browser joined as ${before} before.`;
+/** A player who came back under another name. */
+export const renamedNotice = (before: string, name: string): string => `${before} is back, as ${name}.`;
 export const linkToLabel =(name: string): string => `Link to ${name}`;
 export const PEOPLE_LABEL = 'People';

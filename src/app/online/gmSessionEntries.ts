@@ -31,6 +31,9 @@ export function earlierOf(entries: Iterable<Entry>, name: string): Entry | null 
 /** The player as the GM's UI sees them: a waiting one says whether their name is taken, and by whom. */
 export function playerView(entries: ReadonlyMap<string, Entry>, entry: Entry): SessionPlayer {
   const player: SessionPlayer = { ...entry.player };
+  if (entry.player.status !== 'pending') return player;
+  const before = [...entries.values()].find((other) => other !== entry && other.playerKey === entry.playerKey);
+  if (before) player.knownAs = before.player.name;
   const earlier = entry.player.status === 'pending' && entry.earlier ? entries.get(entry.earlier) : undefined;
   if (earlier && earlier.player.status !== 'pending') player.sameNameAs = earlier.player.status === 'gone' ? 'disconnected' : 'connected';
   return player;
@@ -40,6 +43,21 @@ export function playerView(entries: ReadonlyMap<string, Entry>, entry: Entry): S
 export function sameDevice(entries: Iterable<Entry>, device: DeviceProof | undefined): Entry | null {
   if (!device) return null;
   return [...entries].find((entry) => entry.player.status === 'gone' && entry.player.personId && entry.device?.key === device.key && entry.device.table === device.table) ?? null;
+}
+
+/**
+ * The entry a browser comes back to by its session key: the one of the name it gives now, else the one it was last. Null
+ * when that name is another player's in the session: it asks for their place then, which the GM decides as for any other
+ * browser.
+ */
+export function returningEntry(entries: Iterable<Entry>, playerKey: string, name: string): Entry | null | undefined {
+  const all = [...entries];
+  const own = all.filter((entry) => entry.playerKey === playerKey);
+  const named = own.find((entry) => sameName(entry.player.name, name));
+  // A request still waiting stays the one the GM is asked about, under the name they were told.
+  const settled = own.filter((entry) => entry.player.status !== 'pending').sort((a, b) => b.lastPong - a.lastPong)[0];
+  if (named || !settled) return named ?? own[0];
+  return earlierOf(all, name) ? null : settled;
 }
 
 /** Per connection, before and after it joins. */

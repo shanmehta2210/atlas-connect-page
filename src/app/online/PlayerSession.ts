@@ -14,6 +14,7 @@ import type { DiceLogEntry, OfferedDiceRules, PhysicalRoll, PlayerLaser } from '
 import type { AdvantageSide, SheetRefused, SheetRollRef, SheetStateChange, TokenSheet } from '../../../packages/atlas-host/src/sheets/sheets';
 import type { SheetPlay } from '../../../packages/atlas-host/src/sheets/cardPlay';
 import type { PinNoteAnswer } from './tools/pinNotes';
+import type { FontFaceFile } from './tools/textFonts';
 import type { DoorRefused } from './tools/doors';
 import type { PlayerPing } from './tools/pings';
 import type { MapTemplate } from './tools/templates';
@@ -106,6 +107,8 @@ export interface PlayerSessionOptions {
   color?(): string | null;
   /** The GM's answer to a pin this player opened: its note, or null when it cannot be read. */
   onPinNote?(answer: PinNoteAnswer): void;
+  /** A font of the GM's map texts that was asked for (`requestFont`). */
+  onFont?(face: FontFaceFile): void;
   /** A door this player wanted open or shut stays as it is. */
   onDoorRefused?(refused: DoorRefused): void;
   /** Whether the GM can send the scene for Tabletop's 3D board (`board-offer`); `dice` when it also takes thrown dice (`diceResults`), with its rules (null for the default). */
@@ -263,6 +266,13 @@ export class PlayerSession {
     const scene = this.inbox.scene;
     if (this.finished || this.state.status !== 'admitted' || !this.link || !scene) return false;
     this.link.send('control', encodeControl({ v: 1, type: 'map-door', sceneId: scene.sceneId, doorId, open }));
+    return true;
+  }
+
+  /** Asks the GM for a font of their map texts; false when it cannot go. */
+  requestFont(family: string): boolean {
+    if (this.finished || this.state.status !== 'admitted' || !this.link) return false;
+    this.link.send('control', encodeControl({ v: 1, type: 'font-request', family }));
     return true;
   }
 
@@ -485,6 +495,9 @@ export class PlayerSession {
         break;
       case 'door-refused':
         this.options.onDoorRefused?.({ sceneId: message.sceneId, doorId: message.doorId, ...(message.reason ? { reason: message.reason } : {}) });
+        break;
+      case 'font':
+        this.options.onFont?.({ family: message.family, data: message.data, ...(message.weight ? { weight: message.weight } : {}), ...(message.style ? { style: message.style } : {}) });
         break;
       case 'pin-note':
         this.options.onPinNote?.({ sceneId: message.sceneId, pinId: message.pinId, note: message.note });
