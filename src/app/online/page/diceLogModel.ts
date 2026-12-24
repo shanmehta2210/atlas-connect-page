@@ -45,6 +45,11 @@ export function ownRolls(fresh: readonly DiceLogEntry[]): DiceLogEntry[] {
   return fresh.filter((entry) => entry.mine).reverse();
 }
 
+/** The new rolls a page throws as dice, oldest first: the player's own, and the GM's they are shown. */
+export function thrownRolls(fresh: readonly DiceLogEntry[]): DiceLogEntry[] {
+  return fresh.filter((entry) => entry.mine || entry.gm).reverse();
+}
+
 export class PlayerDiceLog {
   private list: readonly DiceLogEntry[] = [];
   private latest: DiceLogEntry | null = null;
@@ -71,7 +76,7 @@ export class PlayerDiceLog {
     const merged = mergeDiceLog(this.list, entries, replay);
     if (merged.list === this.list) return;
     this.list = merged.list;
-    const thrown = new Set(ownRolls(merged.fresh).filter((entry) => this.options.onOwnRoll?.(entry) === true));
+    const thrown = new Set(thrownRolls(merged.fresh).filter((entry) => this.options.onOwnRoll?.(entry) === true));
     if (merged.newest && !thrown.has(merged.newest) && !this.open) this.showToast(merged.newest);
     this.options.onChange();
   }

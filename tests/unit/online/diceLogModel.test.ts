@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DICE_TOAST_MS, dieExtreme, dieMarks, entryRolls, mergeDiceLog, ownRolls, PlayerDiceLog } from '../../../src/app/online/page/diceLogModel';
+import { DICE_TOAST_MS, dieExtreme, dieMarks, entryRolls, mergeDiceLog, ownRolls, thrownRolls, PlayerDiceLog } from '../../../src/app/online/page/diceLogModel';
 import type { DiceLogEntry } from '../../../src/app/online/tools/toolMessages';
 
 const entry = (id: string): DiceLogEntry => ({ id, name: 'Anna', formula: 'd20', dice: [{ die: 'd20', value: 20 }], modifier: 0, total: 20, at: 0 });
@@ -63,6 +63,7 @@ describe('the join page dice log', () => {
     const mine = (id: string): DiceLogEntry => ({ ...entry(id), mine: true });
     expect(mergeDiceLog([], [mine('b'), mine('a')], true).fresh).toEqual([]);
     const merged = mergeDiceLog([mine('a')], [mine('c'), entry('x'), mine('b'), mine('a')], false);
+    expect(thrownRolls(merged.fresh).map(({ id }) => id)).toEqual(['b', 'c']);
     expect(ownRolls(merged.fresh).map(({ id }) => id)).toEqual(['b', 'c']);
   });
 

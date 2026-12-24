@@ -73,7 +73,7 @@ export class ConnectSettingTab extends PluginSettingTab {
   private rows(): SettingRow[] {
     const notice = this.sharingNotice();
     return [
-      ...(sessionCheck.open ? [this.checkRow()] : []), this.signalingRow(), this.addressRow(), this.keyRow(), this.relayRow(), this.pageRow(), this.tableKeyRow(), this.campaignRow(),
+      ...(sessionCheck.open ? [this.checkRow()] : []), this.signalingRow(), this.addressRow(), this.keyRow(), this.relayRow(), this.pageRow(), this.nameRow(), this.tableKeyRow(), this.campaignRow(),
       ...(notice ? [this.sharingRow(notice)] : []), this.propertiesRow(), this.imagesRow(), this.logRow(),
     ];
   }
@@ -219,6 +219,20 @@ export class ConnectSettingTab extends PluginSettingTab {
             if (url && !isHttpUrl(url)) new Notice("That isn't a web address; the player page was not changed.");
           });
         });
+      },
+    };
+  }
+
+  private nameRow(): SettingRow {
+    return {
+      name: 'Table name',
+      desc: "What players see your table called, in their menu. Left empty it is your vault's name. A new name shows from the next session on.",
+      aliases: ['name', 'title', 'vault', 'campaign'],
+      render: (setting) => {
+        setting.setClass(WRAP_CLASS).setClass(BELOW_CLASS).addText((text) => text
+          .setPlaceholder(this.app.vault.getName())
+          .setValue(this.settings.get().tableName)
+          .onChange((tableName) => this.settings.set({ tableName: tableName.trim().slice(0, 60) })));
       },
     };
   }

@@ -21,7 +21,7 @@ import {
 import type { CardRest } from '../packages/atlas-host/src/sheets/restMoves';
 import { dualityOutcome } from '../src/app/online/page/dualityRoll';
 import { isRestOffer, placeOfOffer, restOffers } from '../src/app/online/page/restOffers';
-import { damageText, nothingText, rollOffers, withLanded, type LandedRoll, type RollOffer } from '../src/app/online/page/rollOffers';
+import { damageText, nothingText, rollOffers, withLanded, withPast, type LandedRoll, type RollOffer } from '../src/app/online/page/rollOffers';
 import type { PlayerScene } from '../src/app/online/scene/sceneTypes';
 import { conditionRows, type ConditionRow } from '../src/app/online/view/tokenHover';
 import { toolIconUrl, type ToolIconName } from '../src/app/online/page/toolIcons';
@@ -139,6 +139,8 @@ export class SheetView {
   /** What the hero is under, as the map shows it on their token. */
   private readonly conditions: HTMLElement;
   private conditionsDrawn = '';
+  /** The condition whose text is open, by its label. */
+  private reading: string | null = null;
   private scene: PlayerScene | null = null;
 
   constructor(private readonly options: SheetViewOptions) {
@@ -256,7 +258,7 @@ export class SheetView {
     const play = sheet?.card?.play;
     if (!sheet || !play) return;
     const going = this.goingOf(sheet.tokenId);
-    going.landed = withLanded(play, going.landed, entry);
+    going.landed = withLanded(play, going.landed, withPast(play, this.stateOf(sheet), entry));
     // A Hope taken for a roll is not there again when one of its dice was rolled anew.
     if (from?.again !== undefined && going.gone.has(`${from.again}/outcome`)) going.gone.add(`${entry.id}/outcome`);
     const outcome = dualityOutcome(entry.dice);
@@ -514,15 +516,34 @@ export class SheetView {
     const play = entry?.card?.play;
     const stress = play?.duality ? trackFor(play, 'stress') : undefined;
     const full = entry !== undefined && stress !== undefined && stress.max > 0 && payable(stress, this.stateOf(entry)) === 0 && !rows.some(({ label }) => /^vulnerable\b/i.test(label));
-    const drawn = JSON.stringify([rows, full]);
+    const drawn = JSON.stringify([rows, full, entry?.vulnerable]);
     if (drawn === this.conditionsDrawn) return;
     this.conditionsDrawn = drawn;
     this.conditions.hidden = rows.length === 0 && !full;
-    this.conditions.replaceChildren(...rows.map((row) => {
-      const chip = this.el('span', 'sheet-condition');
-      chip.append(conditionBadge(this.options.body.ownerDocument, row), this.el('span', '', row.label));
-      return chip;
-    }), ...(full ? [this.el('span', 'sheet-condition is-hint', STRESS_FULL)] : []));
+    const vulnerable = full ? entry?.vulnerable : undefined;
+    this.conditions.replaceChildren(
+      ...rows.map((row) => this.conditionChip('sheet-condition', [conditionBadge(this.options.body.ownerDocument, row), this.el('span', '', row.label)], row.label, row.text)),
+      ...(full ? [this.conditionChip('sheet-condition is-hint', [STRESS_FULL], STRESS_FULL, vulnerable)] : []),
+    );
+    const read = [...rows, ...(full ? [{ label: STRESS_FULL, text: vulnerable }] : [])].find(({ label, text }) => label === this.reading && text);
+    if (!read?.text) return;
+    this.conditions.append(this.el('p', 'sheet-condition-text', read.text));
+  }
+
+  /** A condition on the sheet: a button that opens what it does, where the GM's note says so. */
+  private conditionChip(cls: string, parts: Array<Node | string>, label: string, text: string | undefined): HTMLElement {
+    const chip = this.el(text ? 'button' : 'span', cls);
+    chip.append(...parts);
+    if (!text) return chip;
+    chip.setAttribute('type', 'button');
+    chip.setAttribute('aria-expanded', String(this.reading === label));
+    chip.addEventListener('click', () => {
+      this.reading = this.reading === label ? null : label;
+      this.conditionsDrawn = '';
+      this.showConditions();
+      [...this.conditions.querySelectorAll('button')].find(({ textContent }) => textContent === label)?.focus({ preventScroll: true });
+    });
+    return chip;
   }
 
   /** Shows the values and what is switched on, on the card as it stands, and the bar. */
@@ -549,6 +570,8 @@ export class SheetView {
       return vital;
     }));
     this.showHead();
+    // Not while a tick is on its way: the GM may still refuse it.
+    if (going.marks.length === 0) going.landed = going.landed.map((roll) => withPast(play, this.stateOf(entry), roll));
     const offers = this.offersOf(entry, play);
     this.bar.show({
       side: going.side, reaction: play.duality ? going.reacts : null, added: bonusesText(play, [...going.armed], going.boost), critical: going.critical, message: this.message, boons: now.state?.boons ?? [],

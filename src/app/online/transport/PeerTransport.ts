@@ -2,7 +2,8 @@ import { Peer, type DataConnection } from 'peerjs';
 import { randomId } from '../ids';
 import { FLUSH_CAP_MS, Inbox, listen, PeerJsLink } from './peerLink';
 import { asError, peerHostId, peerOptions, TransportFailure, type PeerServerOptions } from './peerOptions';
-import { PLAYER_BLOCKED, type Channel, type ClientTransport, type HostTransport, type PeerLink, type TransportError } from './types';
+import { reachOut, shareNetwork } from './sameNetwork';
+import { PLAYER_BLOCKED, SAME_NETWORK, type Channel, type ClientTransport, type HostTransport, type PeerLink, type TransportError } from './types';
 
 export type { PeerServerOptions };
 export { FLUSH_CAP_MS, FLUSH_GRACE_MS, FLUSH_POLL_MS } from './peerLink';
@@ -32,6 +33,12 @@ export async function createPeerHost(options: PeerServerOptions): Promise<HostTr
     if ((error as TransportError).code === 'unavailable-id') return openHost(options);
     throw error;
   }
+}
+
+/** Whether a connection that did not open was one between two devices of the same network. */
+function nearby(connection: DataConnection | undefined): boolean {
+  const pc: RTCPeerConnection | null | undefined = connection?.peerConnection;
+  return pc ? shareNetwork(pc) : false;
 }
 
 /** The connections a player has opened so far, until both channels are up. */
@@ -81,9 +88,10 @@ function openHost(options: PeerServerOptions): Promise<HostTransport> {
     /** Nothing came of a knock: where not even one of its channels opened, a network between the two blocks them. */
     const giveUp = (linkId: string): void => {
       const half = halves.get(linkId);
+      const near = Object.values(half?.arrived ?? {}).some(nearby);
       dropHalf(linkId);
       if (half?.opened.size !== 0 || closed) return;
-      errorListeners.forEach((cb) => cb(new TransportFailure(PLAYER_BLOCKED, 'A player could not get through')));
+      errorListeners.forEach((cb) => cb(new TransportFailure(near ? SAME_NETWORK : PLAYER_BLOCKED, 'A player could not get through')));
     };
 
     peer.on('open', () => {
@@ -172,6 +180,8 @@ function openHost(options: PeerServerOptions): Promise<HostTransport> {
       }
       pair.arrived[label] = connection;
       listen(connection, label, pair.inbox);
+      const pc: RTCPeerConnection | null | undefined = connection.peerConnection;
+      if (pc && options.neighbours) reachOut(pc, options.neighbours);
       connection.on('close', () => { if (halves.get(linkId) === pair) dropHalf(linkId); });
       connection.on('open', () => {
         if (halves.get(linkId) !== pair) return;
@@ -207,7 +217,7 @@ export function createPeerClient(options: PeerServerOptions): ClientTransport {
         reject(error);
       };
       // Bounds every path: silent signaling server, or data connections that never open.
-      const timer = window.setTimeout(() => fail(new TransportFailure('timeout', 'Timed out connecting to the GM')), LINK_OPEN_TIMEOUT_MS);
+      const timer = window.setTimeout(() => fail(new TransportFailure(connections.some(nearby) ? SAME_NETWORK : 'timeout', 'Timed out connecting to the GM')), LINK_OPEN_TIMEOUT_MS);
       peer.on('error', (error: unknown) => fail(asError(error)));
       peer.on('open', () => {
         if (settled) return;

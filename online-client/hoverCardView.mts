@@ -1,7 +1,7 @@
 // online-client/hoverCardView.mts
 /**
  * The card beside a hovered token, as Atlas's `ConditionHoverPanel` draws it: one row per condition with the same badge
- * as on the token (without its number) and its name, "Frightened 2", on Atlas's elevated surface, a constant size on
+ * as on the token (without its number) and its name, "Frightened 2", with what it does under it where the GM's note says so, on Atlas's elevated surface, a constant size on
  * screen, 8 px right of the token's ring and centred on it; it fades in over 100 ms while it slides 4 px out of the
  * token and grows from 0.97. A readable pin's title shows by the pointer instead. Placed in the window's coordinates
  * (`position: fixed`) and kept inside it; it never takes input. Text only, never markup: names come from the GM's
@@ -117,6 +117,11 @@ export class HoverCardView {
     label.className = 'hover-card-label';
     label.textContent = row.label;
     element.append(conditionBadge(doc, row), label);
+    if (!row.text) return element;
+    const text = doc.createElement('p');
+    text.className = 'hover-card-text';
+    text.textContent = row.text;
+    element.append(text);
     return element;
   }
 }

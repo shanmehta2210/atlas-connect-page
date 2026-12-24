@@ -36,9 +36,10 @@ import { HostIdentity } from './sharing/people/hostIdentity';
 import { IdentityDesk } from './sharing/people/IdentityDesk';
 import type { PeopleBook } from './sharing/people/PeopleBook';
 import type { PeerServerOptions } from './transport/PeerTransport';
-import { PLAYER_BLOCKED, type HostTransport } from './transport/types';
+import { PLAYER_BLOCKED, SAME_NETWORK, type HostTransport } from './transport/types';
 import type { JoinRequestInfo } from './ui/joinRequestNotice';
 import { showRestNotice } from './ui/restNotice';
+import type { TableNote } from './tools/SheetPlays';
 import type { AskRests } from './tools/SheetRests';
 import type { EditTokenSectionSpec } from './gm-ui/editTokenSection';
 import type { PlayerRollExtras, PlayerRolls, SheetRollLabels } from './tools/DiceHost';
@@ -49,6 +50,7 @@ const BAD_PAGE_URL = "The player page address in Connect for Atlas VTT's setting
 const RELAY_TOO_LONG = 'Your relay (TURN) settings are too long for a join link — remove some.';
 const BLOCKED_TEXT = "Someone could not get in: their network lets no direct connection to you through. A relay lets them in: Connect's settings, relay (TURN) servers.";
 const BLOCKED_WITH_RELAY_TEXT = "Someone could not get in, not even through your relay. Check it in Connect's settings, relay (TURN) servers.";
+const BLOCKED_NEAR_TEXT = "Someone on your own Wi-Fi could not get in: this computer's firewall or your router keeps their device away. On mobile data they get in.";
 /** The GM is told of players who cannot get in this often at most. */
 const BLOCKED_NOTICE_MS = 60_000;
 
@@ -87,7 +89,15 @@ export interface OptionalParts {
     /** Names players' physical sheet rolls from the sheets part. */
     useSheets?: (sheets: SheetRollLabels | null) => void;
     useBoard?: (offered: () => boolean) => void;
+    /** The GM's own rolls players were not shown, and what shows them one. */
+    isPrivate?: (rollId: string) => boolean;
+    show?: (rollId: string) => boolean;
+    lastPrivate?: () => string | null;
   };
+  /** Writes in the GM's table log what a player's hero did that no roll shows. */
+  tableLog?: (note: TableNote) => void;
+  /** What the GM's note says a condition does; null where it says nothing. */
+  conditionText?: (name: string) => string | null;
   /** The dice rules players' physical rolls are judged by; with `dice`, the board offer tells players the GM takes them. */
   diceRules?: (mapPath: string | null) => OfferedDiceRules;
   /**
@@ -100,6 +110,8 @@ export interface OptionalParts {
     /** The dice part's rolls that no formula says, and those that change a player's last one. */
     rolls?: PlayerRolls;
     notify: (message: string) => void;
+    log?: (note: TableNote) => void;
+    conditionText?: (name: string) => string | null;
     /** Asks the GM whether heroes may rest. */
     askRests?: AskRests;
   }) => HostedPart & Partial<SheetRollLabels>;
@@ -154,6 +166,8 @@ export interface HostedSession {
   readonly templates: { clear(): void; hasAny(): boolean } | null;
   /** Which scene each player sees, and the split party's assignments. */
   readonly scenes: SceneHub;
+  /** The GM's own rolls players were not shown; null without dice. */
+  readonly privateRolls: { has(rollId: string): boolean; show(rollId: string): boolean; last(): string | null } | null;
   stop(): void;
 }
 
@@ -221,14 +235,14 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
   let blockedAt = -Infinity;
   const stopErrors = host.onError((error) => {
     if (!env.isCurrent()) return;
-    if (error.code !== PLAYER_BLOCKED) {
+    if (error.code !== PLAYER_BLOCKED && error.code !== SAME_NETWORK) {
       onlineSessionStore.setState({ error: error.message });
       return;
     }
     // Their browser tries again when they do: told once in a while, not for every try.
     if (performance.now() - blockedAt < BLOCKED_NOTICE_MS) return;
     blockedAt = performance.now();
-    new Notice(online.turnServers.length > 0 ? BLOCKED_WITH_RELAY_TEXT : BLOCKED_TEXT, 20_000);
+    new Notice(error.code === SAME_NETWORK ? BLOCKED_NEAR_TEXT : online.turnServers.length > 0 ? BLOCKED_WITH_RELAY_TEXT : BLOCKED_TEXT, 20_000);
   });
   session.start();
   const notify = (message: string): void => { new Notice(message); };
@@ -292,7 +306,7 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
   const fonts = env.fonts?.(context) ?? null;
   const rollFor = dice?.rollFor ? (player: SessionPlayer, formula: string, extras?: PlayerRollExtras): number | null => dice.rollFor?.(player, formula, extras) ?? null : null;
   const rolls = dice && 'rollDice' in dice ? dice as PlayerRolls : null;
-  const sheets = tokenControl && env.sheets ? env.sheets({ ...context, control: tokenControl.control, notify, askRests: showRestNotice, ...(rollFor ? { rollFor } : {}), ...(rolls ? { rolls } : {}) }) : null;
+  const sheets = tokenControl && env.sheets ? env.sheets({ ...context, control: tokenControl.control, notify, ...(env.tableLog ? { log: env.tableLog } : {}), ...(env.conditionText ? { conditionText: env.conditionText } : {}), askRests: showRestNotice, ...(rollFor ? { rollFor } : {}), ...(rolls ? { rolls } : {}) }) : null;
   // Players' physical sheet rolls are named from the GM's own copy of their sheets.
   dice?.useSheets?.(sheets && typeof sheets.rollLabel === 'function' ? { rollLabel: sheets.rollLabel.bind(sheets) } : null);
   const given = (list: Array<HostedPart | null>): HostedPart[] => list.filter((part): part is HostedPart => part !== null);
@@ -350,5 +364,6 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
   return {
     session, requests, table, hostId: host.id, joinUrl, linkError: linkWorks ? null : RELAY_TOO_LONG, tokenControl: tokenControl?.control ?? null, templates,
     scenes: hub, stop,
+    privateRolls: dice ? { has: (id) => dice.isPrivate?.(id) ?? false, show: (id) => dice.show?.(id) ?? false, last: () => dice.lastPrivate?.() ?? null } : null,
   };
 }

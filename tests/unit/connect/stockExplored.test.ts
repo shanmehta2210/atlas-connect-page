@@ -34,6 +34,17 @@ describe('explored memory on a stock Atlas', () => {
       expect(shown(left, { all: true, regions: [] } as never)).toBe(shown(null, { all: true, regions: [] } as never));
     });
 
+    it('marks what is shown only from memory, not what a token looks at, on coarser cells too', () => {
+      const all = image(64, 61, () => true);
+      for (const cells of [384, 40]) {
+        const { cols, cellSize, dark, past } = darknessRaster({ sight: sightAt as never, ambient: { ambient: 0 }, reaches: [] }, map, cells, all);
+        const at = (x: number, y: number): number => Math.floor(y / cellSize) * cols + Math.floor(x / cellSize);
+        // In sight without light it is shown from memory all the same, but is no past: a light there would show.
+        expect([dark[at(500, 500)], past![at(500, 500)], dark[at(100, 100)], past![at(100, 100)]]).toEqual([0, 0, 0, 1]);
+      }
+      expect(darknessRaster({ sight: sightAt as never, ambient: BRIGHT, reaches: [] }, map, 384, null).past).toBeUndefined();
+    });
+
     it('counts a texel explored from more than half coverage on', () => {
       const faint = { width: 1, height: 1, coverage: Uint8Array.of(127) };
       const strong = { width: 1, height: 1, coverage: Uint8Array.of(128) };

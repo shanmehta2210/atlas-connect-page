@@ -11,10 +11,17 @@ const { EXPOSURE, HALO, LIGHT_CEILING, LIGHT_LEVELS, lightFade } = lightingConst
 
 /** The pictures' long side, in pixels, at most: light has nothing finer to show than the edge of a shadow, which this leaves a little soft, as a flame does. */
 export const LIGHT_PICTURE_SIDE = 512;
-/** Floor and tokens that players are shown are never darker than this (linear light), however little falls on them: they can still be made out. */
-export const LEAST_LIGHT = 0.05;
-/** The same where they are shown floor that no light falls on: seen in the dark, or remembered. */
+/**
+ * Floor the party remembers, as strongly as this (linear light) and with this share of its colours gone, so it reads at once as not seen now. Atlas shows
+ * it at 0.07 and all grey; the GM asked for a little more of both. Floor in sight is never darker, so a light fades into what is remembered around it.
+ */
+export const REMEMBERED = { light: 0.15, greyed: 0.5 } as const;
+/** Tokens and floor in sight are never darker than this where the party keeps no memory: they can still be made out. */
+const LEAST_LIGHT = 0.02;
+/** Floor in sight that no light falls on, where a sense sees in the dark. */
 export const LEAST_BEYOND = 0.25;
+/** How bright a colour is to the eye, per channel (Atlas's `LUMA`). */
+const LUMA = [0.2126, 0.7152, 0.0722] as const;
 /** The display's own curve, near enough: colours are blended as the screen shows them, so light is laid on as its own colour there. */
 const GAMMA = 2.2;
 /** How much brighter than itself `ViewSurface.light` can make a dark tone at the most (a soft light of white on a tone of a fifth). */
@@ -32,6 +39,22 @@ export interface LightPicture {
   dim: Uint8ClampedArray;
   /** RGBA: how much brighter than itself it gets, from mid-grey (not at all) to white; null when nowhere. */
   lift: Uint8ClampedArray | null;
+  /** RGBA: a grey whose alpha is the share of its colours the map loses; null when nowhere. */
+  wash: Uint8ClampedArray | null;
+  /** The light itself, linear and exposed, red, green and blue; the fourth is how bright the strongest lamp would be at its bright level (`floorPainter.ts`). */
+  light: Float32Array;
+  /** The ambient light in it, as the eye takes it; per pixel where zones have their own. */
+  ambient: number;
+  ambients: Float32Array | null;
+}
+
+/** Light as the eye takes it, all three channels together. */
+const luma = (red: number, green: number, blue: number): number => red * LUMA[0] + green * LUMA[1] + blue * LUMA[2];
+
+/** What the three pictures hold where the floor is only remembered, as colours to fill them with. */
+export function rememberedLook(): { dim: string; lift: string; wash: string } {
+  const tone = displayTones().dim[toneOf(REMEMBERED.light)]!;
+  return { dim: `rgb(${tone}, ${tone}, ${tone})`, lift: `rgb(${NO_LIFT}, ${NO_LIFT}, ${NO_LIFT})`, wash: `rgba(128, 128, 128, ${REMEMBERED.greyed})` };
 }
 
 /** How much of a lamp's light is left `distance` from it (Atlas's light map): its bright and dim level with a soft knee between, the glow, the fade. */
@@ -55,9 +78,10 @@ export function lightPicture(light: PlayerLight, lamps: Iterable<PlayerLamp>, ma
   const height = Math.max(1, Math.round(map.height * scale));
   const sheet: Sheet = { width, height, scale, left: width, top: height, right: 0, bottom: 0 };
   const values = addUp(lamps, sheet);
-  addAmbient(values, light, sheet);
+  const ambients = addAmbient(values, light, sheet);
   soften(values, sheet);
-  return developed(values, sheet, light.ambient, light.beyond === true ? LEAST_BEYOND : LEAST_LIGHT);
+  const least = light.beyond === true ? LEAST_BEYOND : light.past ? REMEMBERED.light : LEAST_LIGHT;
+  return { ...developed(values, sheet, light.ambient, least), light: values, ambient: luma(...light.ambient), ambients };
 }
 
 /** A picture in the making: its size, the pixels per world pixel, and the part of it that has more than the ambient light (`right` and `bottom` past it). */
@@ -71,12 +95,10 @@ interface Sheet {
   bottom: number;
 }
 
-/** The lamps' light in every pixel, linear and exposed, red, green and blue. */
+/** The lamps' light in every pixel, linear and exposed: red, green, blue, and what the strongest gives at its bright level. */
 function addUp(lamps: Iterable<PlayerLamp>, sheet: Sheet): Float32Array {
   const { width, height, scale } = sheet;
-  const sum = new Float32Array(width * height * 3);
-  const strongest = new Float32Array(width * height);
-  const all = new Float32Array(width * height);
+  const sum = new Float32Array(width * height * 4);
   // Most lamps of a map are of a few kinds: those of one kind fall off alike.
   const kinds = new Map<string, Float32Array>();
   for (const lamp of lamps) {
@@ -87,44 +109,54 @@ function addUp(lamps: Iterable<PlayerLamp>, sheet: Sheet): Float32Array {
     const falloff = kinds.get(kind) ?? falloffOf(lamp);
     kinds.set(kind, falloff);
     const perSquare = FALLOFF_SAMPLES / (reach * reach);
-    const strength = Math.max(red, green, blue);
+    const strength = luma(red, green, blue);
     eachSpan(lamp.reach, sheet, (row, from, to) => {
       const dy = (row + 0.5) / scale - lamp.y;
       for (let col = from; col < to; col++) {
         const dx = (col + 0.5) / scale - lamp.x;
         const sample = (dx * dx + dy * dy) * perSquare;
         if (sample >= FALLOFF_SAMPLES) continue;
-        const level = falloff[sample | 0]!;
-        const at = row * width + col;
-        sum[at * 3] = sum[at * 3]! + red * level;
-        sum[at * 3 + 1] = sum[at * 3 + 1]! + green * level;
-        sum[at * 3 + 2] = sum[at * 3 + 2]! + blue * level;
-        const own = level * strength;
-        all[at] = all[at]! + own;
-        if (own > strongest[at]!) strongest[at] = own;
+        const level = falloff[(sample | 0) * 2]!;
+        const at = (row * width + col) * 4;
+        sum[at] = sum[at]! + red * level;
+        sum[at + 1] = sum[at + 1]! + green * level;
+        sum[at + 2] = sum[at + 2]! + blue * level;
+        const own = falloff[(sample | 0) * 2 + 1]! * strength;
+        if (own > sum[at + 3]!) sum[at + 3] = own;
       }
     });
   }
   for (let row = sheet.top; row < sheet.bottom; row++) {
     for (let at = row * width + sheet.left; at < row * width + sheet.right; at++) {
-      if (!(all[at]! > strongest[at]!)) continue;
-      const share = easedShare(strongest[at]!, all[at]!);
-      sum[at * 3] = sum[at * 3]! * share;
-      sum[at * 3 + 1] = sum[at * 3 + 1]! * share;
-      sum[at * 3 + 2] = sum[at * 3 + 2]! * share;
+      const all = luma(sum[at * 4]!, sum[at * 4 + 1]!, sum[at * 4 + 2]!);
+      const strongest = sum[at * 4 + 3]!;
+      if (!(all > strongest)) continue;
+      const share = easedShare(strongest, all);
+      sum[at * 4] = sum[at * 4]! * share;
+      sum[at * 4 + 1] = sum[at * 4 + 1]! * share;
+      sum[at * 4 + 2] = sum[at * 4 + 2]! * share;
     }
   }
   return sum;
 }
 
-/** A lamp's level from its middle to the end of its reach, evenly over the square of the distance: no roots to take per pixel. */
+/**
+ * A lamp's level from its middle to the end of its reach, evenly over the square of the distance: no roots to take per pixel. Each with what it would be at
+ * the lamp's bright level, by which Atlas tones it and measures lamps against each other.
+ */
 function falloffOf(lamp: PlayerLamp): Float32Array {
-  const { breadth = 0 } = lamp;
-  return Float32Array.from({ length: FALLOFF_SAMPLES + 1 }, (_, at) => lampLevel(lamp, Math.max(0, Math.sqrt(at / FALLOFF_SAMPLES) * (breadth + lamp.dim) - breadth)));
+  const { bright, dim, breadth = 0 } = lamp;
+  const levels = new Float32Array((FALLOFF_SAMPLES + 1) * 2);
+  for (let at = 0; at <= FALLOFF_SAMPLES; at++) {
+    const distance = Math.max(0, Math.sqrt(at / FALLOFF_SAMPLES) * (breadth + dim) - breadth);
+    levels[at * 2] = lampLevel(lamp, distance);
+    levels[at * 2 + 1] = Math.max(levels[at * 2]!, LIGHT_LEVELS.bright * lightFade(bright, dim, distance));
+  }
+  return levels;
 }
 
-/** The ambient light under the lamps', each zone its own, a later zone over an earlier; only where the picture has more than the scene's. */
-function addAmbient(values: Float32Array, light: PlayerLight, sheet: Sheet): void {
+/** The ambient light under the lamps', each zone its own, a later zone over an earlier. Answers with it alone, as the eye takes it, where there are zones. */
+function addAmbient(values: Float32Array, light: PlayerLight, sheet: Sheet): Float32Array | null {
   const { width } = sheet;
   const zones = light.zones ?? [];
   const zoneAt = zones.length > 0 ? new Uint8Array(width * sheet.height) : null;
@@ -135,14 +167,17 @@ function addAmbient(values: Float32Array, light: PlayerLight, sheet: Sheet): voi
   sheet.right = Math.min(width, sheet.right + 1);
   sheet.bottom = Math.min(sheet.height, sheet.bottom + 1);
   const ambient = [light.ambient, ...zones.map((zone) => zone.ambient)];
-  for (let row = sheet.top; row < sheet.bottom; row++) {
-    for (let at = row * width + sheet.left; at < row * width + sheet.right; at++) {
-      const own = ambient[zoneAt ? zoneAt[at]! : 0]!;
-      values[at * 3] = values[at * 3]! + own[0];
-      values[at * 3 + 1] = values[at * 3 + 1]! + own[1];
-      values[at * 3 + 2] = values[at * 3 + 2]! + own[2];
-    }
+  const lumas = ambient.map((own) => luma(...own));
+  const alone = zoneAt ? new Float32Array(width * sheet.height) : null;
+  for (let at = 0; at < width * sheet.height; at++) {
+    const zone = zoneAt ? zoneAt[at]! : 0;
+    const own = ambient[zone]!;
+    values[at * 4] = values[at * 4]! + own[0];
+    values[at * 4 + 1] = values[at * 4 + 1]! + own[1];
+    values[at * 4 + 2] = values[at * 4 + 2]! + own[2];
+    if (alone) alone[at] = lumas[zone]!;
   }
+  return alone;
 }
 
 /** Every run of pixels, `from` up to `to`, whose middles lie inside an outline of flat world `x, y`, row by row; the sheet's lit part grows by them. */
@@ -180,24 +215,24 @@ function eachSpan(outline: readonly number[], sheet: Sheet, visit: (row: number,
 
 /** Each pixel with half of its neighbours', along and then across: a shadow's edge has no steps left. Row by row both times, as they lie in memory. */
 function soften(values: Float32Array, { width, left, top, right, bottom }: Sheet): void {
-  const length = (right - left) * 3;
+  const length = (right - left) * 4;
   if (length <= 0) return;
   for (let row = top; row < bottom; row++) {
-    const start = (row * width + left) * 3;
-    for (let channel = 0; channel < 3; channel++) {
+    const start = (row * width + left) * 4;
+    for (let channel = 0; channel < 4; channel++) {
       let before = values[start + channel]!;
-      for (let at = start + channel; at < start + length; at += 3) {
+      for (let at = start + channel; at < start + length; at += 4) {
         const own = values[at]!;
-        const after = at + 3 < start + length ? values[at + 3]! : own;
+        const after = at + 4 < start + length ? values[at + 4]! : own;
         values[at] = (before + 2 * own + after) / 4;
         before = own;
       }
     }
   }
-  const above = values.slice((top * width + left) * 3, (top * width + left) * 3 + length);
+  const above = values.slice((top * width + left) * 4, (top * width + left) * 4 + length);
   for (let row = top; row < bottom; row++) {
-    const start = (row * width + left) * 3;
-    const below = row + 1 < bottom ? width * 3 : 0;
+    const start = (row * width + left) * 4;
+    const below = row + 1 < bottom ? width * 4 : 0;
     for (let place = 0; place < length; place++) {
       const own = values[start + place]!;
       values[start + place] = (above[place]! + 2 * own + values[start + place + below]!) / 4;
@@ -206,14 +241,16 @@ function soften(values: Float32Array, { width, left, top, right, bottom }: Sheet
   }
 }
 
-/** Linear light as the two pictures, nowhere darker than `least`: raised as a whole, so a dark floor keeps the colour of its light. */
-function developed(light: Float32Array, { width, height, left, top, right, bottom }: Sheet, ambient: readonly number[], least: number): LightPicture {
+/** Linear light as the pictures, nowhere darker than `least`: what a light lacks of it is made up in grey, as Atlas fades a light into the memory beneath. */
+function developed(light: Float32Array, { width, height, left, top, right, bottom }: Sheet, ambient: readonly number[], least: number): Pick<LightPicture, 'width' | 'height' | 'dim' | 'lift' | 'wash'> {
   const tones = displayTones();
   const dim = new Uint8ClampedArray(width * height * 4);
   const lift = new Uint8ClampedArray(width * height * 4);
+  const wash = new Uint8ClampedArray(width * height * 4);
   let lifted = false;
+  let washed = false;
   const pixel = (red: number, green: number, blue: number, out: number): void => {
-    const raise = Math.max(0, least - Math.max(red, green, blue));
+    const raise = Math.max(0, least - luma(red, green, blue));
     const r = toneOf(red + raise);
     const g = toneOf(green + raise);
     const b = toneOf(blue + raise);
@@ -226,17 +263,20 @@ function developed(light: Float32Array, { width, height, left, top, right, botto
     lift[out + 2] = tones.lift[b]!;
     lift[out + 3] = 255;
     lifted ||= Math.max(r, g, b) > tones.plain;
+    wash[out] = wash[out + 1] = wash[out + 2] = 128;
+    wash[out + 3] = raise > 0 ? 255 * REMEMBERED.greyed * (raise / least) : 0;
+    washed ||= raise > 0;
   };
   // The ambient light everywhere first, one pixel of it copied to all.
   pixel(ambient[0]!, ambient[1]!, ambient[2]!, 0);
-  for (const picture of [dim, lift]) {
+  for (const picture of [dim, lift, wash]) {
     const pixels = new Uint32Array(picture.buffer);
     pixels.fill(pixels[0]!);
   }
   for (let row = top; row < bottom; row++) {
-    for (let at = row * width + left; at < row * width + right; at++) pixel(light[at * 3]!, light[at * 3 + 1]!, light[at * 3 + 2]!, at * 4);
+    for (let at = row * width + left; at < row * width + right; at++) pixel(light[at * 4]!, light[at * 4 + 1]!, light[at * 4 + 2]!, at * 4);
   }
-  return { width, height, dim, lift: lifted ? lift : null };
+  return { width, height, dim, lift: lifted ? lift : null, wash: washed ? wash : null };
 }
 
 /** The sample of the display's curve for a strength of light. */

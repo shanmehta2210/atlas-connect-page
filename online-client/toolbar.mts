@@ -35,6 +35,8 @@ export interface PageToolbarOptions {
   /** Tests pass their own; the page measures rendered widths and reads the bar's style. */
   measure?: (element: HTMLElement) => number;
   layout?: () => ToolbarFitLayout;
+  /** The width the bar's place has just now, between open side panels; the whole table's by default. */
+  room?: () => number;
 }
 
 /** What the player's colour is for: everything of theirs others see, not the laser alone. */
@@ -483,7 +485,7 @@ export class PageToolbar {
     const px = (value: string): number => Number.parseFloat(value) || 0;
     return {
       // The board's buttons stay in the bar: the tools fit in what they leave.
-      available: (root.parentElement?.clientWidth ?? window.innerWidth) - 2 * GUTTER - this.groupWidth(px(style.columnGap)),
+      available: (this.options.room?.() ?? root.parentElement?.clientWidth ?? window.innerWidth) - 2 * GUTTER - this.groupWidth(px(style.columnGap)),
       chrome: px(style.paddingLeft) + px(style.paddingRight) + px(style.borderLeftWidth) + px(style.borderRightWidth),
       gap: px(style.columnGap),
       overflowButtonWidth: this.moreWidth || this.measureOf(this.moreButton),

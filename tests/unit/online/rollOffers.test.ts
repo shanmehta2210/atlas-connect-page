@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CardPlay, CardState, RollFrom } from '../../../packages/atlas-host/src/sheets/cardPlay';
-import { damageText, nothingText, rollOffers, withLanded, type LandedRoll } from '../../../src/app/online/page/rollOffers';
+import { damageText, nothingText, rollOffers, withLanded, withPast, type LandedRoll } from '../../../src/app/online/page/rollOffers';
 
 const STRESS = { of: 'stress', amount: 1 } as const;
 const HOPE = { of: 'hope', amount: 1 } as const;
@@ -41,6 +41,16 @@ describe('what a roll brings', () => {
     expect(read(state(2, 3), check(5, 5))).toEqual(['Critical success [Gain a Hope and clear a Stress]']);
     expect(read(state(6, 3), check(5, 5))).toEqual(['Critical success [Clear a Stress]']);
     expect([read(state(6, 0), check(5, 5)), read(state(2, 3), check(4, 9)), read(state(2, 3), check(5, 5, { reaction: true }))]).toEqual([[], [], []]);
+  });
+
+  it('is lost where the hero had no room for it while the roll lay there, whatever they spend later', () => {
+    const roll = withPast(PLAY, state(6, 3), check(5, 5));
+    expect(read(state(5, 3), roll)).toEqual(['Critical success [Clear a Stress]']);
+    expect(read(state(5, 1), withPast(PLAY, state(5, 0), roll))).toEqual([]);
+    const lucky = withPast(PLAY, state(6, 3, { shell: 7 }), check(4, 7));
+    expect(read(state(2, 3, { shell: 7 }), lucky)).toEqual(['Lucky Shell: a 7 on the Fear Die [Clear a Stress]']);
+    const kept = check(9, 4);
+    expect(withPast(PLAY, state(5, 3), kept)).toBe(kept);
   });
 
   it("is the benefit of the hero's number on either die, once where both show it", () => {

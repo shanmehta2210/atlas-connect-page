@@ -42,6 +42,7 @@ export const doorRefusedText = (reason?: DoorRefusal): string => (reason ? DOOR_
 
 const DENIED_TEXT = 'The GM did not let you in.';
 const UNREACHABLE_TEXT = "Your network and your GM's could not connect. Try another network (mobile data in place of Wi-Fi, or the other way round) and turn off a VPN. If it stays like this, ask your GM to add a relay in Connect's settings.";
+const SAME_NETWORK_TEXT = "You are on the same Wi-Fi as your GM, and something there keeps your device away from theirs: the firewall of the GM's computer, or the router. Turn Wi-Fi off and use mobile data, then open the link again. A VPN on either side can be the cause too.";
 const NOT_OPEN_TEXT = 'This link is not open just now. Your GM may have started again: ask for the newest link.';
 const REASONS: Record<string, string> = {
   denied: DENIED_TEXT,
@@ -51,6 +52,7 @@ const REASONS: Record<string, string> = {
   ended: 'The session ended.',
   replaced: 'You joined from another tab.',
   unreachable: UNREACHABLE_TEXT,
+  'same-network': SAME_NETWORK_TEXT,
   'not-open': NOT_OPEN_TEXT,
   'connection-lost': 'Lost the connection to your GM.',
 };

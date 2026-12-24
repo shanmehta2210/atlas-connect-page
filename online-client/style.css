@@ -7,6 +7,25 @@
 @media (prefers-color-scheme: dark) {
   :root { --bg: #161719; --card: #202124; --text: #e8e8ea; --muted: #a0a4ab; --border: #33363b; --bar: rgba(32, 33, 36, 0.92); }
 }
+/* The themes of the menu's "Colours" (`themeStore.ts`); without one the page is light or dark as the device is. A tile in the menu wears its own theme. */
+:root[data-theme="light"], .theme[data-theme="light"] {
+  color-scheme: light; --bg: #f6f6f7; --card: #fff; --text: #1f2328; --muted: #5a6068; --accent: #7c5cff; --border: #d8dbe0; --bar: rgba(255, 255, 255, 0.92);
+}
+:root[data-theme="parchment"], .theme[data-theme="parchment"] {
+  color-scheme: light; --bg: #eee1c5; --card: #f8f0de; --text: #38291a; --muted: #76603f; --accent: #a04a1e; --border: #d9c7a0; --bar: rgba(248, 240, 222, 0.94);
+}
+:root[data-theme="dark"], .theme[data-theme="dark"] {
+  color-scheme: dark; --bg: #161719; --card: #202124; --text: #e8e8ea; --muted: #a0a4ab; --accent: #7c5cff; --border: #33363b; --bar: rgba(32, 33, 36, 0.92);
+}
+:root[data-theme="midnight"], .theme[data-theme="midnight"] {
+  color-scheme: dark; --bg: #0d1020; --card: #151930; --text: #e6e8f7; --muted: #9ca3c9; --accent: #7a74f2; --border: #2b3157; --bar: rgba(21, 25, 48, 0.93);
+}
+:root[data-theme="ember"], .theme[data-theme="ember"] {
+  color-scheme: dark; --bg: #170f0d; --card: #221714; --text: #f4e7e0; --muted: #baa196; --accent: #d9572f; --border: #422d27; --bar: rgba(34, 23, 20, 0.93);
+}
+:root[data-theme="grove"], .theme[data-theme="grove"] {
+  color-scheme: dark; --bg: #0d1511; --card: #14211b; --text: #e2eee6; --muted: #98ad9f; --accent: #2b9470; --border: #274035; --bar: rgba(20, 33, 27, 0.93);
+}
 /* Obsidian's colours as this page has them, for Atlas's stat block cards (`cardView.mts`): a card takes these over the GM's. */
 :root {
   --background-primary: var(--card); --background-primary-alt: var(--bg); --background-secondary: var(--bg);
@@ -58,8 +77,8 @@ button:disabled { opacity: 0.5; cursor: default; }
   /* A pinch or double-tap that starts on the bar or a button must not zoom the page. */
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
-/* The map fills the window; the top pills float over its corners. */
-#map { grid-row: 1 / -1; grid-column: 1; display: block; width: 100%; height: 100%; touch-action: none; cursor: default; }
+/* The map fills what the open panels leave; the top pills float over its corners. */
+#map { grid-row: 1 / -1; grid-column: 1; display: block; width: calc(100% - var(--side) - var(--end)); height: 100%; margin-left: var(--side); touch-action: none; cursor: default; }
 /* A grab hand over the player's own tokens; grabbing while a token or the map is dragged. */
 #map.can-grab { cursor: grab; }
 #map.can-open { cursor: pointer; }
@@ -68,7 +87,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 /* The top of the map: the move notice, a roll's toast and your own throw, stacked so none covers another. They stand in
    front of an open sheet: on a phone it covers most of the map, and a roll made from it would land behind it. */
 .top-stack {
-  grid-row: 2; grid-column: 1; align-self: start; justify-self: center; z-index: 3; margin: var(--initiative-top) 0 0 var(--side); max-width: calc(100% - var(--side) - 32px);
+  grid-row: 2; grid-column: 1; align-self: start; justify-self: center; z-index: 3; margin: var(--initiative-top) var(--end) 0 var(--side); max-width: calc(100% - var(--side) - var(--end) - 32px);
   display: flex; flex-direction: column; align-items: center; gap: var(--gap); pointer-events: none;
 }
 .top-notes { display: flex; flex-direction: column; align-items: center; gap: var(--gap); max-width: 100%; }
@@ -78,24 +97,30 @@ button:disabled { opacity: 0.5; cursor: default; }
   margin: 0;
   padding: var(--gap); background: var(--bar); color: var(--text); border: 1px solid var(--border); border-radius: 8px; pointer-events: none;
 }
-/* The top of the table is no bar: two floating pills over the map, as Atlas's own toolbar floats over it. The GM's
-   counters stand between them, or on a line of their own where there is no room for that. */
+/* The top of the table is no bar: the GM's counters float over the map, and above them the connection while there is something to say about it (else
+   it is in the menu, with the table's name). All that is pressed is at the bottom, beside the toolbar: how the map is looked at on the left, the log, the
+   sheet and the menu on the right; over it where there is no room beside it. */
 .top-bar {
-  grid-row: 1 / -1; grid-column: 1; align-self: start; position: relative; z-index: 1; gap: var(--gap);
-  display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: start; justify-items: start;
+  grid-row: 1 / -1; grid-column: 1; align-self: start; z-index: 1; gap: var(--gap);
+  display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center;
   padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
-  pointer-events: none;
+  margin: 0 var(--end) 0 var(--side); pointer-events: none;
 }
 .top-pill {
   pointer-events: auto; display: flex; align-items: center; gap: var(--inset); min-width: 0; padding: var(--inset);
   background: var(--card); border: var(--panel-border) solid var(--border); border-radius: var(--panel-radius); box-shadow: var(--shadow);
 }
-.top-info { padding-inline: 16px; min-height: calc(var(--tool-size) + 2 * var(--inset) + 2 * var(--panel-border)); }
+.top-info { padding: 6px 16px; }
+.top-info:has(.connection[data-state="ok"]):has(.image-progress[hidden]), .top-info .connection[data-state="ok"] { display: none; }
 .session-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
 /* Connection is a dot and a word before the name: quiet, as Atlas's own status text. */
 .connection { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
-.connection::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #d29922; }
-.connection[data-state="ok"]::before { background: #3fb950; }
+.connection::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #3fb950; }
+/* A wheel while it is being tried again. */
+.connection[data-state="wait"]::before {
+  box-sizing: border-box; width: 14px; height: 14px; background: none; border: 2px solid color-mix(in srgb, #d29922 35%, transparent); border-top-color: #d29922;
+  animation: loader-spin 800ms linear infinite;
+}
 .reconnect-button { padding: 2px 10px; font-size: 12px; border-radius: 999px; }
 .reconnect-button[hidden], .rejoin-button[hidden] { display: none; }
 .rejoin-button { margin-top: 12px; }
@@ -114,9 +139,11 @@ button:disabled { opacity: 0.5; cursor: default; }
   .icon-button.has-offer::after { animation: offer-beat 1.6s ease-in-out 3; }
   @keyframes offer-beat { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 28%, transparent); } }
 }
-.top-actions { justify-self: end; }
+.top-actions { position: absolute; right: calc(var(--end) + max(12px, env(safe-area-inset-right))); bottom: max(12px, env(safe-area-inset-bottom)); }
+/* Their icons are for where there is no room for their words. */
+.view-buttons .tool-icon { display: none; }
 .view-buttons {
-  position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom));
+  position: absolute; left: calc(var(--side) + max(12px, env(safe-area-inset-left))); bottom: max(12px, env(safe-area-inset-bottom));
   display: flex; gap: var(--gap);
 }
 
@@ -139,9 +166,29 @@ button:disabled { opacity: 0.5; cursor: default; }
   box-shadow: 0 0 22px 5px hsl(calc(265 + var(--share, 0) * 80) 90% 58% / 0.75);
 }
 .fear.is-high::before { opacity: 0.55; animation: fear-breath 3.6s ease-in-out infinite; }
-.fear.is-full::before { opacity: 1; animation-duration: 1.5s; }
 @keyframes fear-breath { 50% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .fear::before, .fear.is-full::before { animation: none; } }
+/* All of it: a heart beats. The glow and the number go with it, a ring leaves the bar at each beat, embers run along the tokens
+   and the edges of the map darken red. */
+.fear.is-full { --beat: 1.7s; border-color: hsl(350 95% 62%); }
+.fear.is-full::before { opacity: 0.35; box-shadow: 0 0 34px 10px hsl(348 95% 55% / 0.85), 0 0 90px 24px hsl(335 90% 42% / 0.55); animation: fear-heart var(--beat) ease-in-out infinite; }
+.fear.is-full::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; border: 2px solid hsl(348 95% 65%); opacity: 0; animation: fear-ring var(--beat) ease-out infinite; }
+.fear.is-full .fear-count { animation: fear-number var(--beat) ease-in-out infinite; }
+.fear.is-full .fear-token { animation: fear-ember 2.4s ease-in-out infinite; animation-delay: calc(var(--along) * 1.5s); }
+.table::before {
+  content: ""; position: absolute; inset: 0 var(--end) 0 var(--side); z-index: 0; pointer-events: none; opacity: 0; transition: opacity 900ms;
+  box-shadow: inset 0 0 min(22vw, 200px) 12px hsl(345 95% 26% / 0.9);
+}
+.table:has(.fear.is-full)::before { opacity: 0.3; animation: fear-arrives 1.6s ease-out, fear-edges 5.1s ease-in-out 1.6s infinite; }
+@keyframes fear-heart { 0%, 48%, 100% { opacity: 0.35; } 10% { opacity: 1; } 20% { opacity: 0.5; } 30% { opacity: 0.95; } }
+@keyframes fear-ring { 0%, 6% { opacity: 0; transform: none; } 12% { opacity: 0.9; } 70%, 100% { opacity: 0; transform: scale(1.12, 1.9); } }
+@keyframes fear-number { 0%, 48%, 100% { transform: none; } 10% { transform: scale(1.22); } 20% { transform: scale(1.04); } 30% { transform: scale(1.16); } }
+@keyframes fear-ember { 0%, 30%, 100% { transform: none; opacity: 0.82; } 12% { transform: translateY(-2px) scale(1.2); opacity: 1; } }
+@keyframes fear-arrives { 0% { opacity: 0; } 14% { opacity: 1; } 30% { opacity: 0.4; } 46% { opacity: 1; } 100% { opacity: 0.3; } }
+@keyframes fear-edges { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) {
+  .fear::before, .fear::after, .fear.is-full::before, .fear.is-full::after, .fear.is-full .fear-count, .fear.is-full .fear-token, .table:has(.fear.is-full)::before { animation: none; }
+  .fear.is-full::before { opacity: 0.8; }
+}
 .fear-name { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
 .fear-tokens { flex: 0 1 auto; width: calc(var(--tokens) * 25px); min-width: 0; height: auto; overflow: visible; filter: drop-shadow(0 0 4px rgba(168, 85, 247, 0.45)); }
 .fear-token { fill: #fff; opacity: 0.16; transform-box: fill-box; transform-origin: center; transition: fill 300ms, opacity 300ms; }
@@ -170,33 +217,23 @@ button:disabled { opacity: 0.5; cursor: default; }
   .fear-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .fear { gap: 8px; padding-inline: 12px; }
 }
-/* A sheet or the dice log open at the side: the bars and what shows at the top stand in what is left beside it. */
-@media (min-width: 721px) {
-  .table:has(> :is(.sheet-panel, .dice-log):not([hidden])) { --side: 360px; }
-  .table:has(> :is(.sheet-panel, .dice-log):not([hidden])) .top-bar { padding-left: calc(var(--side) + var(--gap)); }
+/* The toolbar in the middle leaves the buttons beside it their place (`BESIDE_TOOLBAR`). */
+.table.is-wide .toolbar { max-width: calc(var(--room) - 480px); }
+/* No room beside the toolbar: a row of its own over it, with Follow GM and Fit map as their icons. */
+.table:not(.is-wide) :is(.top-actions, .view-buttons) { bottom: var(--row-bottom); }
+.table:not(.is-wide) .view-buttons > button {
+  width: var(--toolbar-height); height: var(--toolbar-height); padding: 0; display: grid; place-items: center; border-radius: var(--panel-radius); box-shadow: var(--shadow);
 }
-/* No room there for Follow GM and Fit map beside the toolbar: above it, as on a phone. */
-@media (min-width: 721px) and (max-width: 1099px) {
-  .table:has(> :is(.sheet-panel, .dice-log):not([hidden])) .view-buttons { bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--toolbar-height) + var(--inset)); }
-}
-@media (min-width: 840px) {
-  .table:not(:has(> :is(.sheet-panel, .dice-log):not([hidden]))) .top-bar { grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); }
-  .table:not(:has(> :is(.sheet-panel, .dice-log):not([hidden]))) .counters { grid-column: 2; grid-row: 1; max-width: min(46rem, calc(100vw - 480px)); }
-  .table:not(:has(> :is(.sheet-panel, .dice-log):not([hidden]))) .top-actions { grid-column: 3; }
-}
-@media (min-width: 1300px) {
-  .table .top-bar { grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); }
-  .table .counters { grid-column: 2; grid-row: 1; max-width: min(46rem, calc(100vw - 480px)); }
-  .table .top-actions { grid-column: 3; }
-  .table:has(> :is(.sheet-panel, .dice-log):not([hidden])) .counters { max-width: min(46rem, calc(100vw - 840px)); }
-}
+.table:not(.is-wide) .view-buttons .tool-icon { display: block; width: 20px; height: 20px; }
+.table:not(.is-wide) .view-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.table:not(.is-wide) .dice-tray { margin-bottom: calc(var(--row-bottom) + var(--toolbar-height) + var(--inset)); }
 
 /* The menu: a side panel, a bottom sheet on narrow screens. */
 .menu {
   position: absolute; top: 0; right: 0; bottom: 0; width: min(320px, 100%); overflow-y: auto;
   display: grid; align-content: start; gap: 12px;
   padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) 12px;
-  background: var(--card); border-left: 1px solid var(--border); z-index: 2; touch-action: pan-y;
+  border-left: 1px solid var(--border); z-index: 2; touch-action: pan-y;
 }
 .menu-header { display: flex; align-items: center; gap: 12px; }
 .menu ul, .menu ol { margin: 0; padding: 12px; list-style-position: inside; border: 1px solid var(--border); border-radius: 12px; }
@@ -230,8 +267,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 
 .toolbar {
   grid-row: 2; grid-column: 1; align-self: end; justify-self: center; position: relative; z-index: 1;
-  display: flex; align-items: center; gap: var(--inset); padding: var(--inset); max-width: calc(100% - var(--side) - 32px);
-  margin: 0 0 max(12px, env(safe-area-inset-bottom)) var(--side);
+  display: flex; align-items: center; gap: var(--inset); padding: var(--inset); max-width: calc(100% - var(--side) - var(--end) - 32px);
+  margin: 0 var(--end) max(12px, env(safe-area-inset-bottom)) var(--side);
   background: var(--card); border: var(--panel-border) solid var(--border); border-radius: var(--panel-radius); box-shadow: var(--shadow);
 }
 .toolbar-item { position: relative; display: flex; align-items: center; }
@@ -301,8 +338,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 /* The dice tray floats above the toolbar, like Atlas's above its Dice button. */
 .dice-tray {
   grid-row: 2; grid-column: 1; align-self: end; justify-self: center; z-index: 2;
-  margin: 0 0 calc(max(12px, env(safe-area-inset-bottom)) + var(--toolbar-height) + var(--inset)) var(--side);
-  display: grid; gap: var(--inset); padding: var(--inset); max-width: calc(100% - var(--side) - 32px);
+  margin: 0 var(--end) calc(max(12px, env(safe-area-inset-bottom)) + var(--toolbar-height) + var(--inset)) var(--side);
+  display: grid; gap: var(--inset); padding: var(--inset); max-width: calc(100% - var(--side) - var(--end) - 32px);
   background: var(--card); border: var(--panel-border) solid var(--border); border-radius: var(--panel-radius); box-shadow: var(--shadow);
 }
 .dice-note { margin: 0; color: var(--muted); font-size: 13px; text-align: center; }
@@ -334,7 +371,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 /* Pencil drawings lie in the surface; the dark scheme inverts the graphite, as Atlas's dark theme does. */
 .die-face { position: relative; display: block; width: 32px; height: 32px; }
 .die-face__art { display: block; width: 32px; height: 32px; mix-blend-mode: multiply; -webkit-user-drag: none; user-select: none; }
-@media (prefers-color-scheme: dark) { .die-face__art { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; } }
+body.theme-dark .die-face__art { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
 .die-face--percentile > .die-face__art { position: absolute; width: 24px; height: 24px; }
 .die-face--percentile > .die-face__art:first-child { top: 0; left: 0; opacity: 0.7; }
 .die-face--percentile > .die-face__art:last-child { right: 0; bottom: 0; }
@@ -362,8 +399,14 @@ button:disabled { opacity: 0.5; cursor: default; }
   position: absolute; top: 0; left: 0; bottom: 0; z-index: 2; width: min(360px, 100%); overflow-y: auto; touch-action: pan-y;
   display: grid; align-content: start; gap: var(--inset);
   padding: max(var(--inset), env(safe-area-inset-top)) var(--inset) max(var(--inset), env(safe-area-inset-bottom)) max(var(--inset), env(safe-area-inset-left));
-  background: var(--card); border-right: 1px solid var(--border); scrollbar-width: thin;
+  border-right: 1px solid var(--border); scrollbar-width: thin;
 }
+/* The paper: a breath of the accent from two corners, and on the sheet and the menu a faint sigil at the foot, still while the writing passes over it. */
+.sheet-panel, .dice-log, .menu {
+  --paper: radial-gradient(120% 60% at 100% 100%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 70%), radial-gradient(90% 45% at 0% 45%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 70%);
+  background: var(--paper), var(--card);
+}
+.sheet-panel, .menu { --sigil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120' fill='none' stroke='%23888' stroke-width='.5' stroke-opacity='.17' stroke-linejoin='round'%3E%3Ccircle cx='60' cy='60' r='57'/%3E%3Ccircle cx='60' cy='60' r='54'/%3E%3Ccircle cx='60' cy='60' r='48'/%3E%3Ccircle cx='60' cy='60' r='11'/%3E%3Cpath d='M60 16L82 98.1L21.9 38L104 60L21.9 82L82 21.9L60 104L38 21.9L98.1 82L16 60L98.1 38L38 98.1ZM60 12L60 6M84 18.4L87 13.2M101.6 36L106.8 33M108 60L114 60M101.6 84L106.8 87M84 101.6L87 106.8M60 108L60 114M36 101.6L33 106.8M18.4 84L13.2 87M12 60L6 60M18.4 36L13.2 33M36 18.4L33 13.2'/%3E%3C/svg%3E") center calc(100% + 90px) / 330px no-repeat; background: var(--sigil), var(--paper), var(--card); }
 /* A column, not a grid: its head stays in sight over everything below it, not only over its own row. */
 .sheet-panel { --sheet-head: 48px; display: flex; flex-direction: column; padding-top: 0; }
 .sheet-panel > * { flex: none; }
@@ -382,6 +425,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .sheet-vital[data-of="hp"] { --vital: #dc4457; }
 .sheet-vital[data-of="stress"] { --vital: #7c5cff; }
 .sheet-vital[data-of="armor"] { --vital: #4f86b5; }
+.menu-title { margin: 0 0 -6px; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+.menu-header h2 { flex: 1; }
 .sheet-header h2, .dice-log-header h2 { flex: 1; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
 .dice-log-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--inset); }
 .dice-log-empty { margin: 0; padding: 24px; color: var(--muted); text-align: center; }
@@ -543,10 +588,15 @@ button:disabled { opacity: 0.5; cursor: default; }
 .segmented-option { flex: 1; min-height: 36px; padding: 0 8px; background: transparent; color: var(--text); font-weight: 500; border-radius: 8px; }
 .segmented-option[aria-pressed="true"] { background: var(--accent); color: #fff; }
 
+/* The themes in the menu, each in its own colours: its paper, its writing and its accent as a line below. */
+.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; }
+.theme { min-height: 42px; padding: 0 6px; background: linear-gradient(var(--accent), var(--accent)) center calc(100% - 6px) / 22px 3px no-repeat, var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 10px; font-size: 13px; font-weight: 600; line-height: 1; padding-bottom: 8px; }
+.theme[aria-pressed="true"] { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+
 /* Your dice in the menu: which die, then its colour. */
 .dice-look-die { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; }
 .dice-look-die svg { flex: none; width: 24px; height: 24px; }
-.dice-look-body { fill: var(--die); stroke: var(--border); stroke-width: 0.8; }
+.dice-look-body { fill: var(--die); stroke: color-mix(in srgb, var(--text) 30%, transparent); stroke-width: 0.8; }
 .dice-look-edges { fill: none; stroke: var(--ink); stroke-width: 1; stroke-linejoin: round; opacity: 0.55; }
 .dice-look-colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 8px; }
 .dice-look-color { position: relative; box-sizing: border-box; display: block; width: 36px; height: 36px; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--die); cursor: pointer; }
@@ -557,6 +607,15 @@ button:disabled { opacity: 0.5; cursor: default; }
 .dice-look-reset { justify-self: start; }
 .dice-look-reset[hidden] { display: none; }
 
+/* The sheet and the log beside each other, or one above the other where that would leave too little of the map. */
+@media (min-width: 721px) {
+  .table:has(> .sheet-panel:not([hidden])) > .dice-log { left: 360px; width: 300px; }
+}
+@media (min-width: 721px) and (max-width: 1139px) {
+  .table:has(> .dice-log:not([hidden])) > .sheet-panel { bottom: 40%; }
+  .table:has(> .sheet-panel:not([hidden])) > .dice-log { top: 60%; left: 0; width: 360px; border-top: 1px solid var(--border); }
+}
+
 /* The Dice log button sits beside Menu. */
 .icon-button + .icon-button { margin-left: 0; }
 .icon-button .tool-icon { width: 20px; height: 20px; }
@@ -566,9 +625,18 @@ button:disabled { opacity: 0.5; cursor: default; }
     top: auto; right: 0; width: auto; max-height: min(70%, calc(100% - var(--top-height) - var(--gap))); border-right: 0; border-top: 1px solid var(--border); border-radius: 16px 16px 0 0;
     padding-right: max(var(--inset), env(safe-area-inset-right));
   }
-  /* Follow GM and Fit map move above the toolbar. */
-  .view-buttons { bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--toolbar-height) + var(--inset)); }
+  /* A panel open: the three buttons are the tabs under it, over the toolbar's place. */
+  .table.has-panel .top-actions.top-actions {
+    left: 0; right: 0; bottom: 0; z-index: 1; justify-self: stretch; justify-content: space-evenly; padding: 6px var(--inset) max(6px, env(safe-area-inset-bottom));
+    border-width: 1px 0 0; border-radius: 0; box-shadow: none;
+  }
+  .table.has-panel .top-actions .icon-button { flex: 1; max-width: 120px; }
+  .table.has-panel :is(.toolbar, .dice-tray, .view-buttons) { visibility: hidden; }
+  .table .menu, .table .sheet-panel, .table .dice-log { bottom: calc(var(--tool-size) + 13px + max(0px, env(safe-area-inset-bottom) - 6px)); padding-bottom: var(--inset); }
 }
+/* The table's name and how the page is connected, at the head of the menu. */
+.menu-session { display: flex; align-items: center; gap: 10px; margin: 0; }
+.menu-session strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; }
 
 /* The card beside a hovered token, as Atlas's ConditionHoverPanel draws it: its elevated surface (radius 12, a 1.5 px
    border in the text colour at 0.18, a soft three-layer shadow), 8 px padding and gap, one row per condition, 13 px at
@@ -588,6 +656,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .hover-card-row { display: flex; align-items: center; gap: 8px; }
 .hover-card-badge { flex: none; width: 20px; height: 20px; margin: -2px; }
 .hover-card-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hover-card-row:has(.hover-card-text) { flex-wrap: wrap; row-gap: 2px; }
+.hover-card-text { flex: 1 0 100%; margin: 0; font-size: 12px; line-height: 1.4; color: var(--muted); white-space: pre-line; }
 .hover-card-title { font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .hover-card { transition: none; } }
 
@@ -604,6 +674,11 @@ button:disabled { opacity: 0.5; cursor: default; }
 .sheet-conditions { display: flex; flex-wrap: wrap; gap: 6px; }
 .sheet-conditions[hidden] { display: none; }
 .sheet-condition { display: inline-flex; align-items: center; gap: 7px; min-height: 28px; padding: 2px 11px 2px 5px; border: 1px solid var(--border); border-radius: 99px; font-size: 13px; font-weight: 600; }
+button.sheet-condition { background: none; color: inherit; font-family: inherit; cursor: pointer; text-align: start; }
+button.sheet-condition::after { content: ''; width: 6px; height: 6px; margin: -3px 2px 0 1px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+button.sheet-condition[aria-expanded='true'] { border-color: var(--accent); }
+button.sheet-condition[aria-expanded='true']::after { margin-top: 3px; transform: rotate(225deg); }
+.sheet-condition-text { flex: 1 0 100%; margin: 2px 0 4px; padding: 8px 11px; border-radius: 9px; background: color-mix(in srgb, var(--text) 6%, transparent); font-size: 13.5px; line-height: 1.45; white-space: pre-line; }
 .sheet-condition.is-hint { padding-inline-start: 11px; border-color: #d97706; }
 /* What a card's own rules say stays inside: none of them lays it over the map or the buttons. */
 .sheet-body, .hover-card { contain: layout paint; }
@@ -670,17 +745,19 @@ button:disabled { opacity: 0.5; cursor: default; }
    leaves it (the row scrolls sideways past that), and the notices under the pills move down to stand below it. */
 .table {
   --atlas-player-initiative-scale: 1;
-  /* What an open side panel takes of the left. */
-  --side: 0px;
+  /* What open side panels take of the left and of the right, and the room between them (`tableLayout.mts`). */
+  --side: 0px; --end: 0px; --room: 100vw;
   /* The top bar's height with the counters in it, as the page measures it (main.mts); until then, the pills'. */
   --top-height: calc(max(12px, env(safe-area-inset-top)) + var(--toolbar-height));
   --initiative-top: calc(var(--top-height) + var(--gap));
   --initiative-height: calc(96px * var(--atlas-player-initiative-scale));
+  /* Where the row of buttons over the toolbar stands, when there is one. */
+  --row-bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--toolbar-height) + var(--inset));
 }
 @media (max-width: 600px) { .table { --atlas-player-initiative-scale: 0.8; } }
 .table .initiative-panel {
-  top: var(--initiative-top); left: calc(50% + var(--side) / 2); right: auto; width: max-content; z-index: 1;
-  max-width: calc(100% - var(--side) - 2 * max(12px, env(safe-area-inset-left), env(safe-area-inset-right)));
+  top: var(--initiative-top); left: calc(50% + (var(--side) - var(--end)) / 2); right: auto; width: max-content; z-index: 1;
+  max-width: calc(100% - var(--side) - var(--end) - 2 * max(12px, env(safe-area-inset-left), env(safe-area-inset-right)));
 }
 .table:has(.initiative-panel:not([hidden])) .top-stack { margin-top: calc(var(--initiative-top) + var(--initiative-height) + var(--gap)); }
 /* The row scrolls sideways under a finger, though the table itself takes no touch. */

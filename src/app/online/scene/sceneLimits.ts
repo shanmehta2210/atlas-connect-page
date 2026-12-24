@@ -32,6 +32,8 @@ export const SCENE_LIMITS = {
   conditions: 64,
   /** Longest condition name players get. */
   conditionName: 64,
+  /** What a condition does: a few sentences. */
+  conditionText: 600,
   /** Readable pins players get of one scene. */
   pins: 200,
   /** Doors players get of one scene. */
@@ -39,6 +41,8 @@ export const SCENE_LIMITS = {
   /** Lamps players get of one scene, and the corners of one lamp's reach or of one ambient zone: together well under a message. */
   lamps: 64,
   lampCorners: 128,
+  /** Corners of the outline of what players only remember (`PlayerLight.past`). */
+  pastCorners: 1_500,
   lightZones: 32,
   pinLabel: 8,
   pinTitle: 120,

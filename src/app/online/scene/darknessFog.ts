@@ -46,6 +46,14 @@ export function darknessOf(raster: DarknessGrid): Darkness {
   }
 }
 
+/** The outline of the marked cells of `raster` as one ring of at most `most` corners (drawn coarser until it is), filled as the darkness is; empty for none. */
+export function outlineWithin(raster: DarknessGrid, most: number): ScenePoint[] {
+  for (let grid = raster; ; grid = coarser(grid)) {
+    const points = outline(grid);
+    if (points.length <= most) return points;
+  }
+}
+
 /** Half as many cells each way; a cell is dark when any of the cells it holds is. */
 function coarser(grid: DarknessGrid): DarknessGrid {
   const cols = Math.ceil(grid.cols / 2);

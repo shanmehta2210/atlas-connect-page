@@ -1,12 +1,12 @@
 # Privacy and network use
 
-*This is the document of a changed copy of Atlas VTT Connect (December 2026). It differs from the original where the copy does: the player page's address, what players see of texts and drawings, playing from the character sheet, the camera, and where relay logins are kept.*
+*This is the document of a changed copy of Atlas VTT Connect (December 2026). It differs from the original where the copy does: the player page's address, what players see of texts and drawings, playing from the character sheet, the camera, connecting inside your own network, and where relay logins are kept.*
 
 Atlas VTT Connect is an independent plugin, not made by or affiliated with the Atlas VTT author. It does nothing on the network until you start an online session, join one, or share or pull something. This file says what then leaves your computer, who receives it, and what stays in your vault.
 
 - No accounts, no telemetry, no analytics, no ads.
 - No code is downloaded or executed from the internet, and the plugin does not update itself.
-- Connect does not read or write files outside your vault. What it keeps on the device is in Obsidian's own storage and settings (see [What stays on your device](#what-stays-on-your-device)).
+- Connect does not read or write files outside your vault, with one exception: on Linux it reads the system's own list of devices in your network (`/proc/net/arp`) while a player on your own Wi-Fi is trying to connect (see below). What it keeps on the device is in Obsidian's own storage and settings (see [What stays on your device](#what-stays-on-your-device)).
 
 ## Hosts Connect talks to
 
@@ -16,6 +16,7 @@ While a session you started runs, or while you join one:
 - **A STUN server.** `stun.l.google.com:19302`, to find your public address. It sees IP addresses, and no game data.
 - **Relay (TURN) servers**, only the ones you add. A relay forwards traffic that is still encrypted between you and a player; it sees both IP addresses and how much is sent. The **Check** button beside the setting asks each relay for an address and sends nothing else.
 - **Your players, directly.** Data between you and your players is encrypted from one end to the other. A direct connection means that you and each player can see the other's IP address, and anyone who opens the join link while the session runs can learn yours before you let them in: give the link only to people you know. Who is at the other end is vouched for by the signalling server alone, so a server run with ill intent could place itself between you and a player.
+- **Devices in your own network**, only while a player who is behind the same router as you is connecting. Their browser hides where in the network their device is, so your computer sends the first packets of that connection to the devices it has just heard from there (on Linux; at most 48 tries). They carry nothing but the connection's own check, which only the player's browser can answer, and nothing about those devices is kept or sent on.
 - **Web pictures in a hero's own note.** If the note of a hero a player controls shows a picture from the internet, Obsidian loads it as the card is drawn, as it does when you open the note. The picture's address is not sent on.
 
 Stopping the session, or closing Obsidian, ends all of it.
@@ -53,7 +54,7 @@ Players also receive:
 - the ids of their own tokens, with the sheet of each: Atlas's card of the token's note as your template draws it, without the fields the template hides, its values as exact numbers, and what is changed on it during play;
 - the fonts a text on the map is written in, where Atlas brings them;
 - the name of the session, which is your vault's name unless you change it, and the name of an image or note you show them;
-- for each token they receive, what your player window shows of it: its name on a nameplate and in the initiative list (when the collection's rules show them), its conditions with their values (including "invisible" on a token they can see), its rotation and its ring colour;
+- for each token they receive, what your player window shows of it: its name on a nameplate and in the initiative list (when the collection's rules show them), its conditions with their values (including "invisible" on a token they can see), what your note `Conditions` says of those conditions (and, to the player of a Daggerheart hero, of being Vulnerable), its rotation and its ring colour;
 - the grid's size, type and offset for snapping, also while the grid itself is hidden from players;
 - your fog of war as the shapes you painted and erased, not as a picture, so the page can tell where each stroke went.
 
@@ -61,9 +62,9 @@ Players can move the tokens you assign to them under **Controlled by**. For each
 
 ### Dice and lasers
 
-While a session runs, players receive every dice roll Atlas makes: the formula, each die (and whether it was rolled for an exploding die or subtracts), the total, whether it was a critical success or failure by your collection's dice rules, and who rolled it. That is the player's name, or a statblock token's name only to players who can see that token with its name on their own scene (everyone else reads "GM"), or "GM". While more than one scene is in use, a player's roll also carries the name of the roller's scene, as its tab is named, to every player, including players on other scenes. Only the player who made a roll receives it marked as their own. Players' rolls use your collection's dice rules. The join page keeps the player's **Roll display** choice in that browser.
+While a session runs, players receive every dice roll a player makes, and yours only while Atlas's own setting "Show my rolls to players" is on or where you choose **Show players** for one: the formula, each die (and whether it was rolled for an exploding die or subtracts), the total, whether it was a critical success or failure by your collection's dice rules, and who rolled it. That is the player's name, or a statblock token's name only to players who can see that token with its name on their own scene (everyone else reads "GM"), or "GM". While more than one scene is in use, a player's roll also carries the name of the roller's scene, as its tab is named, to every player, including players on other scenes. Only the player who made a roll receives it marked as their own. Players' rolls use your collection's dice rules. The join page keeps the player's **Roll display** choice in that browser.
 
-Players' measurements and drag rulers stay on their device. Their lasers go to the other players on the same scene, and to you while you have that scene open; their dice rolls go to everyone in the session. Lasers are not stored. Players' rolls show in your dice log for as long as the map stays open, and are not saved into your map files.
+Players' measurements and drag rulers stay on their device. Their lasers go to the other players on the same scene, and to you while you have that scene open; their dice rolls go to everyone in the session. Lasers are not stored. Players' rolls show in your dice log, and so does what their heroes use without dice ("Second Wind"). Atlas keeps the last 20 lines of that log with the map.
 
 ## Joining a session from Obsidian
 

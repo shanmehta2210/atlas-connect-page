@@ -143,6 +143,8 @@ export class OnlineSessionService {
         ...(deps.dice ? { dice: deps.dice } : {}),
         ...(deps.diceRules ? { diceRules: deps.diceRules } : {}),
         ...(deps.sheets ? { sheets: deps.sheets } : {}),
+        ...(deps.tableLog ? { tableLog: deps.tableLog } : {}),
+        ...(deps.conditionText ? { conditionText: deps.conditionText } : {}),
         ...(deps.pings ? { pings: deps.pings } : {}),
         ...(deps.doors ? { doors: deps.doors } : {}),
         ...(deps.templates ? { templates: deps.templates } : {}),
@@ -155,7 +157,8 @@ export class OnlineSessionService {
         ...(deps.resourceShows ? { resourceShows: deps.resourceShows } : {}),
         ...(deps.people ? { people: deps.people } : {}),
         settings: this.settings,
-        vaultName: this.app.vault.getName(),
+        // What players read it is called: the GM's own name for it, or the vault's.
+        vaultName: this.settings.get().tableName?.trim() || this.app.vault.getName(),
         createHost: deps.createHost ?? createPeerHost,
         loadTable: deps.table ?? ((): Promise<TableIdentity | null> => ensureTableIdentity(this.settings, this.identityCrypto)),
         identityCrypto: this.identityCrypto,
@@ -205,6 +208,14 @@ export class OnlineSessionService {
     // A handout belongs to the session: the next one starts without it.
     handouts.show(null);
     resetOnlineSessionStore();
+  }
+
+  /** Whether players were not shown this roll of the GM's. */
+  isPrivateRoll(rollId: string): boolean { return this.hosted?.privateRolls?.has(rollId) ?? false; }
+  hasPrivateRoll(): boolean { return (this.hosted?.privateRolls?.last() ?? null) !== null; }
+  /** Shows players a roll of the GM's they were not shown; without an id the last one. False where there is none. */
+  showRoll(rollId = this.hosted?.privateRolls?.last() ?? null): boolean {
+    return rollId !== null && (this.hosted?.privateRolls?.show(rollId) ?? false);
   }
 
   /** Takes every player's lasting template off every scene. */

@@ -29,7 +29,7 @@ import type { HeroNumbers } from '../../../connect/heroNumbers';
 import type { StockValues } from '../../../connect/stockValues';
 import type { PlayerRollExtras, PlayerRolls } from './DiceHost';
 import type { GearChange, GearDone } from '../../../connect/heroGear';
-import { SheetPlays, type AskedGear, type PlayedToken } from './SheetPlays';
+import { SheetPlays, type AskedGear, type PlayedToken, type TableNote } from './SheetPlays';
 import type { AskRests } from './SheetRests';
 import { combinedSide, writtenSide } from '../../../../packages/atlas-shared/src/index';
 import { buildPlayerSheet } from '../../../../packages/atlas-host/src/sheets/templateSheets';
@@ -70,6 +70,10 @@ export interface SheetHostOptions {
   changeGear?(token: Character, change: GearChange): Promise<GearDone | null>;
   /** Tells the GM what a player used that no roll shows. */
   notify?(message: string): void;
+  /** Writes the same in the GM's table log, where it stays. */
+  log?(note: TableNote): void;
+  /** What the GM's note says a condition does; null where it says nothing. */
+  conditionText?(name: string): string | null;
   /** Asks the GM whether heroes may rest. */
   askRests?: AskRests | null;
   now?: () => number;
@@ -170,6 +174,7 @@ export class SheetHost implements SessionHandler {
       values: options.values ?? null, rolls: options.rolls ?? null, kept: options.kept ?? null,
       ...(options.rollFor ? { rollFor: (player, formula, extras) => options.rollFor!(player, formula, extras) } : {}),
       ...(options.notify ? { notify: (message) => options.notify!(message) } : {}),
+      ...(options.log ? { log: (note) => options.log!(note) } : {}),
       askRests: options.askRests ?? null,
       tokenNow: (playerId, tokenId) => {
         const token = this.playedToken(playerId, tokenId);
@@ -455,13 +460,15 @@ export class SheetHost implements SessionHandler {
     if (!scene) return null;
     const definitions = this.options.resources(scene.mapPath || null);
     const entries: TokenSheet[] = [];
+    // A hero whose Stress is full is Vulnerable without the GM marking it: their page says so, and what that does.
+    const vulnerable = this.options.conditionText?.('Vulnerable')?.slice(0, SHEET_LIMITS.vulnerable);
     for (const tokenId of controlled) {
       const token = scene.snapshot.objects.tokens[tokenId];
       if (!Object.hasOwn(scene.shown, tokenId) || !isCharacter(token)) continue;
       const card = this.cardOf(token);
       const state = card?.play ? this.plays.stateOf(this.playedOf(tokenId, token, card.play, scene)) : null;
       entries.push({
-        tokenId, name: displayName(token), resources: resourcesOf(token, definitions), sheet: this.sheetOf(token), ...(card ? { card } : {}), ...(state ? { state } : {}),
+        tokenId, name: displayName(token), resources: resourcesOf(token, definitions), sheet: this.sheetOf(token), ...(card ? { card } : {}), ...(state ? { state } : {}), ...(vulnerable && card?.play?.duality ? { vulnerable } : {}),
       });
       if (entries.length >= SHEET_LIMITS.tokens) break;
     }

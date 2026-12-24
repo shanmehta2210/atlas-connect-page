@@ -42,15 +42,20 @@ describe('canvas surface', () => {
     Object.assign(canvas, { cloneNode: () => canvas });
     Object.assign((canvas as unknown as { getContext(): object }).getContext(), { canvas });
     const surface = createCanvasSurface(canvas)!;
-    const [dim, lift] = [surface.createLayer(4, 4)!, surface.createLayer(4, 4)!];
+    const [dim, lift, wash] = [surface.createLayer(4, 4)!, surface.createLayer(4, 4)!, surface.createLayer(4, 4)!];
     calls.length = 0;
-    surface.light(dim, lift, 0, 0, 100, 80);
+    surface.light({ dim, lift, wash }, 0, 0, 100, 80);
     const blends = calls.filter((call) => call.startsWith('globalCompositeOperation') || /^(drawImage|fillRect|save|restore)/.test(call));
-    expect(blends).toEqual(['save()', 'globalCompositeOperation=multiply', 'drawImage(object,0,0,100,80)', 'globalCompositeOperation=soft-light', 'drawImage(object,0,0,100,80)',
+    expect(blends).toEqual(['save()', 'globalCompositeOperation=saturation', 'drawImage(object,0,0,100,80)', 'globalCompositeOperation=multiply', 'drawImage(object,0,0,100,80)', 'globalCompositeOperation=soft-light', 'drawImage(object,0,0,100,80)',
       'globalCompositeOperation=color-burn', 'fillRect(0,0,100,80)', 'restore()']);
     calls.length = 0;
-    surface.light(dim, null, 0, 0, 100, 80);
+    surface.light({ dim, lift: null, wash: null }, 0, 0, 100, 80);
+    expect(calls).not.toContain('globalCompositeOperation=saturation');
     expect(calls).not.toContain('globalCompositeOperation=soft-light');
+    // Over a floor that was painted lit: its two pictures, and nothing else.
+    calls.length = 0;
+    surface.shade({ shade: canvas, lift: canvas }, 0, 0, 100, 80);
+    expect(calls.filter((call) => call.startsWith('globalCompositeOperation') || call.startsWith('drawImage'))).toEqual(['globalCompositeOperation=multiply', 'drawImage(object,0,0,100,80)', 'globalCompositeOperation=soft-light', 'drawImage(object,0,0,100,80)']);
   });
 
   it('sizes the canvas and fills the background', () => {

@@ -8,7 +8,7 @@ import { byteLength, MESSAGE_BUDGET_BYTES } from '../../../src/app/online/scene/
 import type { PlayerLamp } from '../../../src/app/online/scene/sceneTypes';
 import { isPlayerLamp, isPlayerSceneBody, isScenePatchBody } from '../../../src/app/online/scene/sceneValidation';
 import { PENDING, projectLit, ready, scene, UNLIT } from './lightingFixtures';
-import { sceneBody } from './sceneFixtures';
+import { playerScene, sceneBody } from './sceneFixtures';
 
 const disc = (x: number, y: number, radius: number, corners = 200) => Array.from({ length: corners }, (_, at) => ({
   x: x + radius * Math.cos((2 * Math.PI * at) / corners), y: y + radius * Math.sin((2 * Math.PI * at) / corners),
@@ -38,6 +38,22 @@ describe('the light of a lit scene for players', () => {
     for (let at = 0; at < told.reach.length; at += 2) expect(Math.abs(Math.hypot(told.reach[at]! - 200, told.reach[at + 1]! - 300) - 140)).toBeLessThan(2.5);
     // The same lamp keeps its id wherever it goes.
     expect(Object.keys(projectLight(lightOf([lamp('token:tok_hidden_1', 900, 10)]), everywhere).lamps)).toEqual([id]);
+  });
+
+  it('tells where the floor is only remembered as one outline, empty for nowhere just now, and none that does not hold together', () => {
+    const cells = Uint8Array.from({ length: 100 }, (_, at) => (at % 10 >= 5 ? 1 : 0));
+    const { light } = projectLight(lightOf([], { past: { cellSize: 8, cols: 10, rows: 10, cells } }), everywhere);
+    expect(light!.past).toEqual([40, 0, 80, 0, 80, 80, 40, 80, 40, 0]);
+    for (const past of [null, 5, { cellSize: 8, cols: 10, rows: 9, cells }, { cellSize: 0, cols: 10, rows: 10, cells }, { cellSize: 8, cols: 10, rows: 10, cells: [...cells] }]) {
+      expect(projectLight(lightOf([], { past }), everywhere).light).not.toHaveProperty('past');
+    }
+    expect(projectLight(lightOf([], { past: { cellSize: 8, cols: 10, rows: 10, cells: new Uint8Array(100) } }), everywhere).light!.past).toEqual([]);
+    // However ragged, never more corners than a page takes.
+    const ragged = Uint8Array.from({ length: 200 * 200 }, (_, at) => ((at % 200) + Math.floor(at / 200)) % 2);
+    const told = projectLight(lightOf([], { past: { cellSize: 8, cols: 200, rows: 200, cells: ragged } }), everywhere).light!;
+    expect(told.past!.length).toBeLessThanOrEqual(2 * SCENE_LIMITS.pastCorners);
+    expect(isPlayerSceneBody(sceneBody(playerScene({ light: told, lamps: {} })))).toBe(true);
+    expect(isPlayerSceneBody(sceneBody(playerScene({ light: { ...told, past: [1, 2, 3] }, lamps: {} })))).toBe(false);
   });
 
   it('leaves out a lamp whose light falls only where the GM\'s fog lies', () => {

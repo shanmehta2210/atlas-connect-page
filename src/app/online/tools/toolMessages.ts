@@ -67,6 +67,8 @@ export interface DiceLogEntry {
   crit?: Exclude<DiceCrit, null>;
   /** Sent only to the player who rolled it: their own roll, which their page throws as dice. */
   mine?: true;
+  /** The GM's own roll, shown to players: their pages throw it as dice too. */
+  gm?: true;
   /** When it was rolled: milliseconds since 1970 on the GM's clock. */
   at: number;
   /**
@@ -222,7 +224,7 @@ export function isDiceLogEntry(value: unknown): value is DiceLogEntry {
     && Array.isArray(value.dice) && value.dice.length <= DICE_LIMITS.entryDice && value.dice.every((die) => isLoggedDie(die))
     && (value.unlisted === undefined || (Number.isSafeInteger(value.unlisted) && (value.unlisted as number) > 0))
     && (value.crit === undefined || value.crit === 'high' || value.crit === 'low')
-    && isFlag(value.mine)
+    && isFlag(value.mine) && isFlag(value.gm)
     && (value.ability === undefined || isText(value.ability, 1, DICE_LIMITS.nameLength))
     && (value.advantage === undefined || value.advantage === 'advantage' || value.advantage === 'disadvantage')
     && isFiniteNumber(value.modifier) && isFiniteNumber(value.total) && isFiniteNumber(value.at);

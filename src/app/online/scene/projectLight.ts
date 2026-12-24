@@ -3,6 +3,7 @@
  * closed and cut to the limits. The darkness says what players see; this only how it looks, so what does not read is left out. A lamp is told only while
  * it shines on floor these players are shown: past the lighting's darkness (the reader's own check, `on`) and out of the GM's fog (checked here).
  */
+import { outlineWithin } from './darknessFog';
 import type { FogCoverage, Shows } from './FogCoverage';
 import { SCENE_LIMITS, SCENE_RANGES } from './sceneLimits';
 import type { LightColor, PlayerLamp, PlayerLight, ScenePoint } from './sceneTypes';
@@ -58,14 +59,26 @@ export function projectLight(answer: unknown, uncovered: (x: number, y: number) 
     lamps[lampId(key)] = lamp;
     count++;
   }
+  const past = pastOf(answer.past);
   return {
     light: {
       ambient: ambientOf(answer.ambient, answer.color),
       ...(zones.length > 0 ? { zones } : {}),
       ...(answer.beyond === true ? { beyond: true as const } : {}),
+      ...(past ? { past } : {}),
     },
     lamps,
   };
+}
+
+/** The cells players only remember as the outline they are drawn by, empty for none; null where the party keeps no memory, and for cells that do not hold together. */
+function pastOf(value: unknown): number[] | null {
+  if (!isObj(value)) return null;
+  const { cellSize, cols, rows, cells } = value;
+  if (!finite(cellSize) || !(cellSize > 0) || !Number.isInteger(cols) || !Number.isInteger(rows) || !(cells instanceof Uint8Array) || cells.length !== (cols as number) * (rows as number)) return null;
+  const grid = { cellSize, cols: cols as number, rows: rows as number, dark: cells, map: { width: (cols as number) * cellSize, height: (rows as number) * cellSize } };
+  const ring = outlineWithin(grid, SCENE_LIMITS.pastCorners);
+  return ring.flatMap(({ x, y }) => [Math.round(within(SCENE_RANGES.coordinate, x)), Math.round(within(SCENE_RANGES.coordinate, y))]);
 }
 
 /** The places a lamp's light falls on are flat x, y; one of them out of the fog is enough. */

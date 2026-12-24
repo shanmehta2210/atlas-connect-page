@@ -45,6 +45,10 @@
 .atlas-connect-session-modal__footer { display: flex; justify-content: flex-end; gap: 8px; }
 
 // The check before a session: one line for each thing looked at.
+.atlas-connect-conditions { margin: 0; max-height: 60vh; overflow-y: auto; }
+.atlas-connect-conditions dt { font-weight: var(--font-semibold); }
+.atlas-connect-conditions dd { margin: 2px 0 12px; color: var(--text-muted); line-height: var(--line-height-tight); white-space: pre-line; }
+
 .atlas-connect-check { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .atlas-connect-check__line { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 0 10px; margin: 0; font-size: var(--font-ui-small); line-height: var(--line-height-normal); }
 .atlas-connect-check__mark { display: flex; padding-top: 2px; svg { width: 16px; height: 16px; } }

@@ -25,7 +25,7 @@ import type { TemplateChange } from './view/tools/PlayerTools';
 import type { ArPose } from './tools/arViews';
 import type { ArSurvey } from './tools/arTable';
 import { channelPort } from './transport/channelPort';
-import { NOBODY_HOSTS, type ChannelPort, type ClientTransport, type PeerLink, type TransportError } from './transport/types';
+import { NOBODY_HOSTS, SAME_NETWORK, type ChannelPort, type ClientTransport, type PeerLink, type TransportError } from './transport/types';
 import { FUSION_PROTOCOL } from './scene/boardTypes';
 import { SceneMarks } from './tools/sceneMarks';
 
@@ -38,7 +38,7 @@ export interface PlayerSessionState {
   players: PresencePlayer[];
   /**
    * Why the session is denied or lost: a deny reason, `ended`, `replaced`,
-   * `unreachable` (never got in), `not-open` (nobody hosts under this link) or `connection-lost` (was in, retrying gave up).
+   * `unreachable` (never got in), `same-network` (never got in, on the GM's own wifi), `not-open` (nobody hosts under this link) or `connection-lost` (was in, retrying gave up).
    */
   reason: string | null;
 }
@@ -404,7 +404,8 @@ export class PlayerSession {
     try {
       link = await this.options.transport.connect(this.options.hostId);
     } catch (error) {
-      this.dropped((error as Partial<TransportError> | undefined)?.code === NOBODY_HOSTS ? 'not-open' : 'unreachable');
+      const code = (error as Partial<TransportError> | undefined)?.code;
+      this.dropped(code === NOBODY_HOSTS ? 'not-open' : code === SAME_NETWORK ? SAME_NETWORK : 'unreachable');
       return;
     }
     if (this.finished) {
@@ -602,7 +603,7 @@ export class PlayerSession {
   }
 
   /** The link closed or could not be made: retry if we were in, else stop. */
-  private dropped(reason: 'unreachable' | 'not-open' = 'unreachable'): void {
+  private dropped(reason: 'unreachable' | 'not-open' | typeof SAME_NETWORK = 'unreachable'): void {
     if (this.finished) return;
     if (!this.wasAdmitted) {
       this.finish('lost', reason);

@@ -1,4 +1,5 @@
 import { randomId } from '../ids';
+import type { Neighbours } from './sameNetwork';
 import type { TransportError } from './types';
 
 export interface PeerServerOptions {
@@ -8,6 +9,8 @@ export interface PeerServerOptions {
   key?: string | undefined;
   secure?: boolean | undefined;
   iceServers: RTCIceServer[];
+  /** A host's: the devices beside it, tried for a player in the same network (`sameNetwork.ts`). */
+  neighbours?: Neighbours;
 }
 
 /** What is handed to PeerJS: only the keys that are set, so its cloud defaults stay in force. */
@@ -21,7 +24,7 @@ export interface PeerConstructorOptions {
 }
 
 export function peerOptions(options: PeerServerOptions): PeerConstructorOptions {
-  const { iceServers, ...server } = options;
+  const { iceServers, neighbours: _neighbours, ...server } = options;
   const defined = Object.fromEntries(Object.entries(server).filter(([, value]) => value !== undefined));
   return { ...defined, config: { iceServers } };
 }

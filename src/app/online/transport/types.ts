@@ -13,6 +13,8 @@ export interface TransportError {
 
 /** Told a host: a player knocked, and no connection between the two opened. */
 export const PLAYER_BLOCKED = 'player-blocked';
+/** Told either end: no connection opened, though both stand behind one router (the same wifi). */
+export const SAME_NETWORK = 'same-network';
 /** Told a client: nobody hosts under this id. */
 export const NOBODY_HOSTS = 'peer-unavailable';
 

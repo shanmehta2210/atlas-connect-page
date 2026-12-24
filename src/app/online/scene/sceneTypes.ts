@@ -148,6 +148,8 @@ export interface PlayerCondition {
   color?: string;
   /** Its badge's glyph, one of Atlas's widget icons; absent when it has none (the badge shows the name's initial). */
   icon?: string;
+  /** What it does, as the GM's note of conditions says (`conditionTexts.ts`); absent where that says nothing of it. */
+  text?: string;
 }
 
 /** The two sides of a fight by sides, as `InitiativeSide` (a parity test keeps them equal). */
@@ -456,8 +458,10 @@ export interface PlayerLight {
   ambient: LightColor;
   /** Areas with an ambient light of their own, each outline flat `x, y`; later ones over earlier. */
   zones?: Array<{ ambient: LightColor; area: number[] }>;
-  /** Players are shown floor that no light falls on (by a sense that sees in the dark, or from memory): a page keeps it readable. */
+  /** Players are shown floor that no light falls on, by a sense that sees in the dark: a page keeps it readable. */
   beyond?: true;
+  /** Where players are shown floor only because their party remembers it, and no light: one ring, flat `x, y`, filled as a fog lasso is; empty for nowhere just now. Absent where the party keeps no memory. */
+  past?: number[];
 }
 
 export type LightColor = [red: number, green: number, blue: number];

@@ -34,6 +34,15 @@ export function styleRoot(shadow: ShadowRoot, css: string, ...content: Node[]): 
   shadow.replaceChildren(style, ...content);
 }
 
+/** The cards already drawn in `doc`, when its page turns light or dark. */
+export function retheme(doc: Document, dark: boolean): void {
+  for (const host of doc.querySelectorAll('.sheet-card')) {
+    const body = host.shadowRoot?.querySelector('[data-connect-body]');
+    body?.classList.toggle('theme-dark', dark);
+    body?.classList.toggle('theme-light', !dark);
+  }
+}
+
 /**
  * Draws `card` in `host`'s shadow root, in the theme of the document it is in: within wrappers standing in for that
  * document's `<html>` and `<body>` (their classes, so `.theme-dark` rules follow the player's Obsidian), the

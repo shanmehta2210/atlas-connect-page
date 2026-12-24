@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { PlayerLamp, PlayerLight } from '../../../src/app/online/scene/sceneTypes';
-import { easedShare, LEAST_LIGHT, lampLevel, LIGHT_PICTURE_SIDE, lightPicture, type LightPicture } from '../../../src/app/online/view/lampLight';
+import { easedShare, lampLevel, LIGHT_PICTURE_SIDE, lightPicture, REMEMBERED, rememberedLook, type LightPicture } from '../../../src/app/online/view/lampLight';
 
 const MAP = { width: 400, height: 300 };
 const DARK: PlayerLight = { ambient: [0.1, 0.1, 0.1] };
 const box = (x: number, y: number, half: number): number[] => [x - half, y - half, x + half, y - half, x + half, y + half, x - half, y + half];
 const lamp = (x: number, y: number, extra: Partial<PlayerLamp> = {}): PlayerLamp => ({ x, y, bright: 50, dim: 100, color: [1, 1, 1], reach: box(x, y, 100), ...extra });
-const at = (picture: LightPicture, which: 'dim' | 'lift', x: number, y: number): number[] => [...(picture[which] ?? []).slice((y * picture.width + x) * 4, (y * picture.width + x) * 4 + 4)];
+const at = (picture: LightPicture, which: 'dim' | 'lift' | 'wash', x: number, y: number): number[] => [...(picture[which] ?? []).slice((y * picture.width + x) * 4, (y * picture.width + x) * 4 + 4)];
 /** The linear light a pixel stands for. */
 const lightAt = (picture: LightPicture, x: number, y: number): number => (at(picture, 'dim', x, y)[0]! / 255) ** 2.2;
 
@@ -55,11 +55,27 @@ describe("a lamp's light on the players' page", () => {
 
   it('never blackens floor players are shown, and keeps more of what they see without light', () => {
     const none: PlayerLight = { ambient: [0, 0, 0] };
-    expect(lightAt(lightPicture(none, [], MAP), 5, 5)).toBeCloseTo(LEAST_LIGHT, 2);
+    expect(lightAt(lightPicture(none, [], MAP), 5, 5)).toBeCloseTo(0.02, 2);
+    expect(lightPicture(none, [], MAP).lift).toBeNull();
+    // Where the party remembers what it saw, no darker than that.
+    expect(lightAt(lightPicture({ ...none, past: [] }, [], MAP), 5, 5)).toBeCloseTo(REMEMBERED.light, 2);
     expect(lightAt(lightPicture({ ...none, beyond: true }, [], MAP), 5, 5)).toBeCloseTo(0.25, 1);
     // Raised, a blue night stays blue.
     const [r, , b] = at(lightPicture({ ambient: [0, 0, 0.02] }, [], MAP), 'dim', 5, 5) as [number, number, number];
     expect(b).toBeGreaterThan(r);
+  });
+
+  it('greys floor in sight as far as no light falls on it, down to how floor that is remembered looks', () => {
+    const dark = lightPicture({ ambient: [0, 0, 0], past: [] }, [lamp(200, 150)], MAP);
+    const [tone] = at(dark, 'dim', 5, 5);
+    expect(rememberedLook()).toEqual({ dim: `rgb(${tone}, ${tone}, ${tone})`, lift: 'rgb(128, 128, 128)', wash: `rgba(128, 128, 128, ${REMEMBERED.greyed})` });
+    expect(at(dark, 'wash', 5, 5)[3]).toBe(Math.round(255 * REMEMBERED.greyed));
+    expect(at(dark, 'wash', 200, 150)[3]).toBe(0);
+    // Towards the edge of the light it fades from one to the other.
+    const rim = at(dark, 'wash', 290, 150)[3]!;
+    expect(rim).toBeGreaterThan(0);
+    expect(rim).toBeLessThan(Math.round(255 * REMEMBERED.greyed));
+    expect(lightPicture({ ambient: [0.5, 0.5, 0.5] }, [], MAP).wash).toBeNull();
   });
 
   it('lights an ambient zone its own way, later zones over earlier', () => {

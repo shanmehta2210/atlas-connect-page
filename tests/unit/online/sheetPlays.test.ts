@@ -49,6 +49,17 @@ function world(options: { holds?: boolean; total?: number | null } = {}) {
 }
 
 describe('what players do on their sheets, settled on the values the GM has', () => {
+  it("writes in the GM's table log what a player used, under their name and with their token", () => {
+    const written: unknown[] = [];
+    const plays = new SheetPlays({ values: { holds: () => true, write: () => true }, log: (note) => { written.push(note); } });
+    const values = { hope: { current: 3, max: 6 }, stress: { current: 0, max: 6 } };
+    const { token } = world();
+    const use = PLAY.uses.find(({ cost, roll, damage, gain }) => cost.length > 0 && !roll && !damage && gain.length === 0)!;
+    expect(plays.apply(ANA, { ...token(), values }, { kind: 'use', use: use.id })).toBeNull();
+    expect(written).toEqual([{ name: ANA.name, text: expect.stringContaining(use.name), tokenId: 'hero', mapPath: 'a.atlasmap' }]);
+    expect((written[0] as { text: string }).text.startsWith(ANA.name)).toBe(false);
+  });
+
   it('marks a track, never past its end, nor one players may only see or the card has not', () => {
     const w = world();
     expect(w.mark('hope', 4)).toBeNull();

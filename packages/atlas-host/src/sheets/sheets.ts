@@ -24,6 +24,8 @@ export const SHEET_LIMITS = {
   /** One line of the sheet: senses, languages, immunities. */
   line: 500,
   lines: 16,
+  /** What the GM's note says of being Vulnerable. */
+  vulnerable: 600,
   /** One trait's or action's description. */
   desc: 2000,
   sections: 8,
@@ -96,6 +98,8 @@ export interface TokenSheet {
   card?: SheetCard;
   /** What the token keeps of the card's tracks and limits now (`cardPlay.ts`); with a card that has any. */
   state?: CardState;
+  /** What being Vulnerable does, as the GM's note says: a hero whose Stress is full is, without the GM marking it. */
+  vulnerable?: string;
 }
 
 /** The values of a token's sheet on their own, when nothing else on it changed; `seq`: the player's request they answer. */
@@ -524,7 +528,8 @@ export function isTokenSheets(value: unknown): value is TokenSheet[] {
     && isText(entry.tokenId, 128) && entry.tokenId.length > 0 && isTextOrNull(entry.name, SHEET_LIMITS.name)
     && isSheetResources(entry.resources)
     && (entry.sheet === null || isPlayerSheet(entry.sheet)) && (entry.card === undefined || isSheetCard(entry.card))
-    && (entry.state === undefined || isCardState(entry.state)));
+    && (entry.state === undefined || isCardState(entry.state))
+    && (entry.vulnerable === undefined || isText(entry.vulnerable, SHEET_LIMITS.vulnerable)));
 }
 
 /** A resource colour as a sheet may carry it. */

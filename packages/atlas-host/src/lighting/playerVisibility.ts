@@ -293,12 +293,12 @@ export function playerVisibilityApi(deps: PlayerVisibilityDeps): LightingApi {
 
   /** The last light worked out of each view, the same object while the engine's lights, its ambient light, the sight and the cells are. */
   const lights = new Map<string, { inputs: readonly unknown[]; light: LightAnswer | null }>();
-  const lightOf = (viewId: string, controller: Controller, sight: Sight, remembers: boolean, grid: DarknessRaster): LightAnswer | null => {
+  const lightOf = (viewId: string, controller: Controller, sight: Sight, grid: DarknessRaster): LightAnswer | null => {
     const scene = field(field(field(controller.renderer, 'view'), 'engine'), 'scene');
-    const inputs = [field(scene, 'lights'), field(scene, 'ambient'), field(scene, 'ambientColor'), field(scene, 'zones'), sight, remembers, grid];
+    const inputs = [field(scene, 'lights'), field(scene, 'ambient'), field(scene, 'ambientColor'), field(scene, 'zones'), sight, grid];
     let kept = lights.get(viewId);
     if (!kept || !kept.inputs.every((input, index) => input === inputs[index])) {
-      kept = { inputs, light: lightAnswer(scene, sight, remembers, grid) };
+      kept = { inputs, light: lightAnswer(scene, sight, grid) };
       lights.set(viewId, kept);
     }
     return kept.light;
@@ -465,7 +465,7 @@ export function playerVisibilityApi(deps: PlayerVisibilityDeps): LightingApi {
     let light: LightAnswer | null = null;
     if (options?.withLight === true && only === null) {
       try {
-        light = lightOf(view.viewId, controller, sight, explored !== null, grid);
+        light = lightOf(view.viewId, controller, sight, grid);
       } catch (error) {
         console.error(`[${label}] The light of the scene could not be read:`, error);
       }

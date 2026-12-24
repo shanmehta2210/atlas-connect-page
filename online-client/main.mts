@@ -12,6 +12,7 @@ import { parseJoinFragment, sessionKeyName } from '../src/app/online/joinLink';
 import { keptPlayerKey, pageKey, readKept } from '../src/app/online/page/pageStorage';
 import { createOnlineLog } from '../src/app/online/onlineLog';
 import { loadDiceDisplay, saveDiceDisplay } from '../src/app/online/page/diceDisplayStore';
+import { loadTheme, saveTheme } from '../src/app/online/page/themeStore';
 import { loadDiceLook, saveDiceLook } from '../src/app/online/page/diceLookStore';
 import { dropRejoin, keepRejoin, takeRejoin } from '../src/app/online/page/rejoinStore';
 import { loadLaserColor, loadLaserSize, saveLaserColor, saveLaserSize } from '../src/app/online/page/laserColorStore';
@@ -28,6 +29,7 @@ import { AssetsPanel, rememberedKeep } from './assetsPanel.mts';
 import { createCanvasSurface } from '../src/app/online/view/canvasSurface';
 import { CountersView } from './countersView.mts';
 import { DiceDisplayView } from './diceDisplayView.mts';
+import { ThemeView } from './themeView.mts';
 import { DiceLookView } from './diceLookView.mts';
 import { DiceLogView } from './diceLogView.mts';
 import { SheetView } from './sheetView.mts';
@@ -41,6 +43,9 @@ import { BoardSceneView } from '../src/app/online/obsidian/BoardSceneView';
 import type { DecodedImage } from '../src/app/online/assets/AssetLoader';
 import { isVideoMime, type AssetMime } from '../src/app/online/assets/assetIds';
 import { Menu } from './menu.mts';
+import { iconElement } from './icons.mts';
+import { toolIconUrl } from '../src/app/online/page/toolIcons';
+import { TableLayout } from './tableLayout.mts';
 import { PageToolbar } from './toolbar.mts';
 import { pictureOf } from './initiativeView.mts';
 import { TextFonts } from './textFonts.mts';
@@ -59,7 +64,6 @@ const rememberName = element<HTMLInputElement>('remember-name');
 const status = element<HTMLParagraphElement>('status');
 const waitingLoader = element<HTMLElement>('loader');
 const table = element<HTMLElement>('table');
-const sessionName = element<HTMLElement>('session-name');
 const connection = element<HTMLElement>('connection');
 const reconnectButton = element<HTMLButtonElement>('reconnect-button');
 const rejoinButton = element<HTMLButtonElement>('rejoin-button');
@@ -68,11 +72,13 @@ const canvas = element<HTMLCanvasElement>('map');
 
 const cache = new AssetCache({ keep: rememberedKeep(), openStore: openIndexedDbImageStore });
 const panel = new AssetsPanel(cache);
-new Menu(element<HTMLButtonElement>('menu-button'), element<HTMLElement>('menu'), element<HTMLButtonElement>('menu-close'));
+const menu = new Menu(element<HTMLButtonElement>('menu-button'), element<HTMLElement>('menu'), element<HTMLButtonElement>('menu-close'));
 const surface = createCanvasSurface(canvas);
 const boardEl = element<HTMLElement>('board-3d');
 const followButton = element<HTMLButtonElement>('follow-gm');
 const fitButton = element<HTMLButtonElement>('fit-map');
+followButton.prepend(iconElement(toolIconUrl('locate-fixed')));
+fitButton.prepend(iconElement(toolIconUrl('maximize')));
 /** Set once the player joins; until then a drop, a laser or a roll has nowhere to go. */
 let session: PlayerSession | null = null;
 /** A cutscene runs: the tools are locked. */
@@ -205,6 +211,7 @@ const diceTray = new DiceTrayView({
   added: () => sheets.addedText,
   onClose: () => setDiceOpen(false),
 });
+new ThemeView(element('theme'), loadTheme(() => localStorage), (theme) => saveTheme(theme, () => localStorage));
 const diceDisplay = new DiceDisplayView(element('dice-display'), loadDiceDisplay(() => localStorage), (display) => {
   saveDiceDisplay(display, () => localStorage);
 });
@@ -226,9 +233,9 @@ const ownRolls = new OwnRollThrows({
   }).then((chunk) => chunk.diceThrows),
   fallback: (entry) => {
     diceLog.log.toastRoll(entry);
-    sheets.ownRoll(entry);
+    if (entry.mine) sheets.ownRoll(entry);
   },
-  landed: (entry) => sheets.ownRoll(entry),
+  landed: (entry) => { if (entry.mine) sheets.ownRoll(entry); },
 });
 const sheets = new SheetView({
   panel: element('sheet-panel'), body: element('sheet-body'), tabs: element('sheet-tabs'),
@@ -242,10 +249,11 @@ const diceLog = new DiceLogView({
   onOwnRoll: (entry) => {
     const thrown = ownRolls.handle(entry);
     // Thrown dice say what they brought once they lie still (`landed`).
-    if (!thrown) sheets.ownRoll(entry);
+    if (!thrown && entry.mine) sheets.ownRoll(entry);
     return thrown;
   },
 });
+let layout: TableLayout | null = null;
 const toolbar = new PageToolbar({
   root: element('toolbar'),
   onTool: (tool) => map?.selectTool(tool),
@@ -259,9 +267,18 @@ const toolbar = new PageToolbar({
   },
   onLaserSize: (size) => map?.selectLaserSize(size),
   onDice: () => setDiceOpen(!diceTray.isOpen),
+  room: () => layout?.toolbarRoom || table.clientWidth,
 });
 // The board's own buttons (2D/3D, Eyes, AR) at the toolbar's end.
 toolbar.addGroup(element('board-buttons'));
+/** Where the side panels stand, and what they leave the map and the bars. */
+const sheetPanel = element<HTMLElement>('sheet-panel');
+layout = new TableLayout(table, [
+  { element: sheetPanel, at: 'left', close: () => sheets.setOpen(false) },
+  { element: element<HTMLElement>('note-panel'), at: 'left', over: sheetPanel, close: () => element('note-close').click() },
+  { element: element<HTMLElement>('dice-log'), at: 'left', close: () => diceLog.setOpen(false) },
+  { element: element<HTMLElement>('menu'), at: 'right', close: () => menu.setOpen(false) },
+], () => toolbar.fit());
 let assetsFrame: number | null = null;
 /** A phone's or tablet's page decodes no picture larger than this (`decodeImage`). */
 const PHONE_PICTURE_SIDE = 4096;
@@ -371,11 +388,14 @@ function show(view: PageScreen): void {
   rejoinButton.hidden = !(view.kind === 'message' && view.rejoin === true);
   reconnectButton.hidden = !(view.kind === 'table' && view.reconnect === true);
   if (view.kind === 'table') {
-    sessionName.textContent = view.title;
-    connection.textContent = view.connection;
-    connection.dataset.state = view.connection === 'Connected' ? 'ok' : 'wait';
+    element('menu-name').textContent = view.title;
+    for (const place of [connection, element('menu-connection')]) {
+      place.textContent = view.connection;
+      place.dataset.state = view.connection === 'Connected' ? 'ok' : 'wait';
+    }
     // The canvas and the toolbar have their sizes only once the table is shown; after that they follow resizes.
     if (!tableShown) {
+      layout?.update();
       map?.measure();
       toolbar.fit();
       // Measured again once the page has laid the table out: a browser that was not painting while the GM answered must

@@ -17,7 +17,12 @@ import { canShare, startConnectSharing } from './connectSharing';
 import { connectStorage } from './connectStorage';
 import { onlineSessionStore } from '../app/online/onlineSessionStore';
 import { campaignsIn, campaignSwitch, isCampaignFile, playCampaignWhileHosting } from './stockCampaign';
+import { ConditionTexts, withConditionTexts } from './conditionTexts';
+import { registerConditions } from './conditionsWindow';
 import type { HeroNumbers } from './heroNumbers';
+import { lanNeighbours } from './lanNeighbours';
+import { createPeerHost } from '../app/online/transport/PeerTransport';
+import { TableLog } from './stockUi/tableLog';
 import { registerSessionCheck } from './sessionCheckWindow';
 import type { MigrationSettings } from './migrateFromFork';
 import { migrationGate, startMigration, type MigrationStart } from './startMigration';
@@ -74,8 +79,19 @@ async function startHosting(plugin: Plugin, api: AtlasApi, atlas: AtlasExtension
   // Players see black while the curtain is down: Atlas 0.12's own (its player window bar) or Connect's command.
   const curtain = new Curtain(plugin.app);
   const asAtlas = sessionDeps(atlas, { dice: need(api, atlas, 'dice'), lasers: need(api, atlas, 'lasers'), lighting: need(api, atlas, 'lighting'), tokens: need(api, atlas, 'tokens'), sceneTabs: api.has('scene-tabs'), statblocks: obsidianStatblocks(plugin.app, plugin.manifest.dir ? `${plugin.manifest.dir}/items.json` : null), ...(options.heroes ? { heroes: options.heroes } : {}) });
+  const texts = new ConditionTexts(plugin.app);
+  // Players' abilities go into Atlas's table log, and rolls the GM kept to themself can be shown from it.
+  const tableLog = new TableLog(plugin.app, { isPrivate: (id) => service.isPrivateRoll(id), show: (id) => service.showRoll(id) });
   const deps: Deps = {
     ...asAtlas,
+    createHost: (hosting) => createPeerHost({ ...hosting, neighbours: lanNeighbours }),
+    tableLog: (note) => tableLog.write(note),
+    conditions: (mapPath) => withConditionTexts(asAtlas.conditions?.(mapPath) ?? [], texts),
+    conditionText: (name) => texts.of(name),
+    watchResources: (listener) => {
+      const stops = [asAtlas.watchResources?.(listener), texts.onChange(listener)];
+      return () => { for (const stop of stops) stop?.(); };
+    },
     playerViewSettings: {
       getLocalPlayerViewSettings: () => ({ ...asAtlas.playerViewSettings.getLocalPlayerViewSettings(), curtain: curtain.down() }),
       onChange: (listener) => {
@@ -90,7 +106,7 @@ async function startHosting(plugin: Plugin, api: AtlasApi, atlas: AtlasExtension
   if (resourceVisibility && shownResources) {
     deps.resourceShows = (mapPath, tokenId) => resourceVisibilityForMap({ views: atlas.views, store: resourceVisibility, resources: shownResources }, mapPath, tokenId);
   }
-  const service = new OnlineSessionService(plugin.app, options.settings, deps);
+  const service: OnlineSessionService = new OnlineSessionService(plugin.app, options.settings, deps);
   // Atlas's UI slots (toolbar, palette, menus, panel) when this Atlas has them; the commands and the modal run a session either way.
   const ui = need(api, atlas, 'ui');
   const resources = deps.resources;
@@ -115,6 +131,7 @@ async function startHosting(plugin: Plugin, api: AtlasApi, atlas: AtlasExtension
     notify: (name) => { new Notice(`Campaign "${name}": tokens marked as player characters keep their values on every map.`); },
   });
   const stopOnline = registerOnline(plugin, service, { presentation: atlas.presentation, splitParty: api.has('scene-tabs'), curtain, ...(gmUi ? { gmUi } : {}) });
+  const stopConditions = registerConditions(plugin, { views: atlas.views, rules: atlas.rules, ...(ui ? { ui } : {}) }, texts);
   const stopCheck = registerSessionCheck(plugin, {
     settings: () => options.settings.get(), atlas,
     atlasVersion: () => {
@@ -126,6 +143,9 @@ async function startHosting(plugin: Plugin, api: AtlasApi, atlas: AtlasExtension
     service,
     stop: () => {
       stopCheck();
+      stopConditions();
+      texts.dispose();
+      tableLog.dispose();
       gmUi?.();
       stopOnline();
       stopCampaign();

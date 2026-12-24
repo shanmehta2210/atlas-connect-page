@@ -61,6 +61,23 @@ describe.each(HUB_PATHS)('DiceHost, $atlas', ({ tabs }) => {
     w.finish();
   });
 
+  it("shows players a roll the GM kept to themself when the GM says so, once, and marks it as the GM's for their pages to throw", async () => {
+    const w = toolsWorld({ gmRollsShared: () => false });
+    w.present();
+    const a = await w.join('A');
+    const live = () => w.logs(a).filter((log) => !log.replay).flatMap((log) => log.entries);
+    const roll = rollFormula('d20');
+    w.publish(roll);
+    expect([w.dice.isPrivate!(roll.id), w.dice.lastPrivate!(), live()]).toEqual([true, roll.id, []]);
+    expect([w.dice.show!(roll.id), w.dice.show!(roll.id), w.dice.lastPrivate!()]).toEqual([true, false, null]);
+    expect(live()).toMatchObject([{ id: roll.id, formula: 'd20', gm: true }]);
+    // A player's own roll never carries the GM's mark.
+    a.session.sendDiceRoll({ d6: 1 }, 0);
+    expect(live()[1]).toMatchObject({ mine: true });
+    expect(live()[1]).not.toHaveProperty('gm');
+    w.finish();
+  });
+
   describe("the GM's Fear", () => {
     /** Players' dice are a Hope and a Fear die, as the stock dice name them; `set` says what they show. */
     const dualityWorld = async (raise: () => boolean = () => true) => {

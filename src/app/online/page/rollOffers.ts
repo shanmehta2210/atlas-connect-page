@@ -12,8 +12,8 @@ import {
 import type { DiceLogEntry } from '../tools/toolMessages';
 import { DUALITY_TEXT, dualityOutcome } from './dualityRoll';
 
-/** A roll of the player's own as it lies on the table. */
-export type LandedRoll = Pick<DiceLogEntry, 'id' | 'dice' | 'total' | 'ability' | 'from'>;
+/** A roll of the player's own as it lies on the table. `past`: what it can bring no more, for the hero had no room for it while it lay there. */
+export type LandedRoll = Pick<DiceLogEntry, 'id' | 'dice' | 'total' | 'ability' | 'from'> & { past?: readonly AbilityGain['of'][] };
 
 /** What a button of an offer does: takes and gives on the sheet's tracks, or uses an ability of it. */
 export type OfferDoes =
@@ -48,11 +48,18 @@ const placeOf = (roll: LandedRoll, name: 'hope' | 'fear'): number =>
 const traitOf = (roll: LandedRoll, by: CardUse | undefined): TraitName | 'spellcast' | undefined =>
   by?.roll?.trait ?? (/\bspell ?cast/i.test(roll.ability ?? '') ? 'spellcast' : traitIn(roll.ability ?? ''));
 
-/** Whether `gain` would change anything: a hero with all their Hope has no use for one more. */
-const brings = (play: CardPlay, state: CardState, gain: readonly AbilityGain[]): boolean => gain.some(({ of, amount, dice }) => {
+/** Whether `gain` would change anything: a hero with all their Hope has no use for one more, nor is one kept for them until they spend some. */
+const brings = (play: CardPlay, state: CardState, gain: readonly AbilityGain[], roll?: LandedRoll): boolean => gain.some(({ of, amount, dice }) => {
+  if (roll?.past?.includes(of)) return false;
   const track = trackFor(play, of);
   return track === undefined || (dice === undefined ? gained(track, state, amount) : gained(track, state, 1)) !== keptOf(track, state);
 });
+
+/** `roll` with what it can bring no more, by the hero's values now: a Hope that found no room when the roll landed, or since, is lost. */
+export function withPast(play: CardPlay, state: CardState, roll: LandedRoll): LandedRoll {
+  const full = play.tracks.flatMap(({ of }) => (of && !roll.past?.includes(of) && !brings(play, state, [{ of, amount: 1 }]) ? [of] : []));
+  return full.length === 0 ? roll : { ...roll, past: [...roll.past ?? [], ...full] };
+}
 
 /** What the numbers of a roll are called in an offer of `use`; null where they are not what it waits for. */
 function shownIn(play: CardPlay, state: CardState, use: CardUse, roll: LandedRoll): string | null {
@@ -99,7 +106,7 @@ function outcomeOffer(play: CardPlay, state: CardState, roll: LandedRoll): RollO
   const outcome = roll.from?.reaction ? null : dualityOutcome(roll.dice);
   if (outcome === null || outcome === 'fear') return [];
   const gain: AbilityGain[] = (outcome === 'critical' ? ['hope', 'stress'] as const : ['hope'] as const)
-    .map((of) => ({ of, amount: 1 })).filter((one) => trackFor(play, one.of) !== undefined && brings(play, state, [one]));
+    .map((of) => ({ of, amount: 1 })).filter((one) => trackFor(play, one.of) !== undefined && brings(play, state, [one], roll));
   return gain.length === 0 ? [] : [{ id: `${roll.id}/outcome`, label: capital(DUALITY_TEXT[outcome]), buttons: [{ text: priceText({ cost: [], gain }), does: { kind: 'settle', cost: [], gain } }] }];
 }
 
@@ -113,7 +120,7 @@ function resultOffers(play: CardPlay, state: CardState, roll: LandedRoll): RollO
     const hits = dice.filter(({ value }) => value >= result.least && value <= result.most).length;
     if (hits === 0 || (result.every && hits < dice.length)) return [];
     const times = result.each ? hits : 1;
-    const buttons = result.options.filter(({ cost, gain }) => cost.length + gain.length > 0 && !gain.some((one) => one.dice) && (cost.length > 0 || brings(play, state, gain))).map(({ cost, gain }) => ({
+    const buttons = result.options.filter(({ cost, gain }) => cost.length + gain.length > 0 && !gain.some((one) => one.dice) && (cost.length > 0 || brings(play, state, gain, roll))).map(({ cost, gain }) => ({
       text: priceText({ cost, gain }, times),
       does: { kind: 'settle' as const, cost: cost.map((price) => ({ ...price, amount: price.amount * times })), gain: gain.map((one) => ({ ...one, amount: one.amount * times })) },
     }));
@@ -130,7 +137,7 @@ function abilityOffers(play: CardPlay, state: CardState, roll: LandedRoll, over:
     if (!isReminder(use) || (use.again && use.when?.shows === undefined)) continue;
     const reason = reasonFor(play, state, use, roll);
     if (reason === null || 'refused' in settleUse(play, use, state)) continue;
-    const worth = use.gain.length === 0 || use.cost.length > 0 || brings(play, state, use.gain);
+    const worth = use.gain.length === 0 || use.cost.length > 0 || brings(play, state, use.gain, roll);
     // A number that came up is told even where the hero has no use for what it brings, so they see it was looked for.
     if (!worth && use.when?.shows === undefined) continue;
     const label = reason ? `${use.name}: ${reason}` : use.name;

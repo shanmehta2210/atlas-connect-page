@@ -50,6 +50,8 @@ const formatNumber = (value: number): string => (Number.isInteger(value) ? Strin
 export interface ConditionRow {
   look: BadgeLook;
   label: string;
+  /** What it does, where the GM's note says so. */
+  text?: string;
 }
 
 /** The rows of Atlas's condition card for token `id` (`ConditionHoverPanel`): its named conditions; none without any. */
@@ -59,7 +61,7 @@ export function conditionRows(scene: PlayerScene, id: string): ConditionRow[] {
   return token.conditions.flatMap((condition) => {
     const label = conditionText(condition);
     // The label already reads "Frightened 2", so the card's badge leaves out the number.
-    return label ? [{ look: { ...badgeLook(condition), value: null }, label }] : [];
+    return label ? [{ look: { ...badgeLook(condition), value: null }, label, ...(condition.text ? { text: condition.text } : {}) }] : [];
   });
 }
 

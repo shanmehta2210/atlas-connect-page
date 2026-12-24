@@ -2,7 +2,7 @@ import type { DecodedImage } from '../../../src/app/online/assets/AssetLoader';
 import { sceneWorldBounds } from '../../../src/app/online/preview/previewLayout';
 import type { PlayerScene, ScenePoint } from '../../../src/app/online/scene/sceneTypes';
 import { NO_TOKEN_OVERLAY, type LayerFrame } from '../../../src/app/online/view/layers/layerTypes';
-import type { ImageClip, ImageLook, LayerSurface, RasterImage, ShapeStyle, SurfaceImage, TextStyle, ViewSurface } from '../../../src/app/online/view/ViewSurface';
+import type { ImageClip, ImageLook, LayerSurface, LightLayers, RasterImage, ShapeStyle, SurfaceImage, TextStyle, ViewSurface } from '../../../src/app/online/view/ViewSurface';
 
 export type SurfaceCall =
   | { op: 'begin'; width: number; height: number; background: string | null }
@@ -24,7 +24,8 @@ export type SurfaceCall =
   | { op: 'icon'; name: string; x: number; y: number; size: number; color: string; alpha: number }
   | { op: 'glyph'; name: string; x: number; y: number; size: number; color: string; alpha: number }
   | { op: 'raster'; image: RasterImage; x: number; y: number; width: number; height: number }
-  | { op: 'light'; dim: number; lift: number | null; x: number; y: number; width: number; height: number }
+  | { op: 'light'; dim: number; lift: number | null; wash: number | null; x: number; y: number; width: number; height: number }
+  | { op: 'shade'; shade: SurfaceImage; lift: SurfaceImage; x: number; y: number; width: number; height: number }
   | { op: 'drawLayer'; layer: number; x: number; y: number; width: number; height: number };
 
 export type CallOf<K extends SurfaceCall['op']> = Extract<SurfaceCall, { op: K }>;
@@ -87,8 +88,12 @@ export class RecordingSurface implements ViewSurface {
     this.layers.push(layer);
     return layer;
   }
-  light(dim: LayerSurface, lift: LayerSurface | null, x: number, y: number, width: number, height: number): void {
-    this.calls.push({ op: 'light', dim: (dim as RecordingLayer).id, lift: lift ? (lift as RecordingLayer).id : null, x, y, width, height });
+  light({ dim, lift, wash }: LightLayers, x: number, y: number, width: number, height: number): void {
+    const idOf = (layer: LayerSurface | null): number | null => (layer as RecordingLayer | null)?.id ?? null;
+    this.calls.push({ op: 'light', dim: idOf(dim)!, lift: idOf(lift), wash: idOf(wash), x, y, width, height });
+  }
+  shade({ shade, lift }: { shade: SurfaceImage; lift: SurfaceImage }, x: number, y: number, width: number, height: number): void {
+    this.calls.push({ op: 'shade', shade, lift, x, y, width, height });
   }
   drawLayer(layer: LayerSurface, x: number, y: number, width: number, height: number): void {
     this.calls.push({ op: 'drawLayer', layer: layer instanceof RecordingLayer ? layer.id : -1, x, y, width, height });

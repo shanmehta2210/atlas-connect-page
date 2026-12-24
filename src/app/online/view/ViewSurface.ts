@@ -114,13 +114,24 @@ export interface ViewSurface {
   /** Draws a cached layer stretched over the rectangle. */
   drawLayer(layer: LayerSurface, x: number, y: number, width: number, height: number): void;
   /**
-   * Lights what is drawn already in the rectangle (`lampLight.ts` works the two pictures out, each stretched over it): `dim` is what it is multiplied by,
-   * `lift` how much brighter than itself it gets (mid-grey: not at all), dark tones more than light ones; and its darkest tones go to black, as in Atlas's picture.
+   * Lights what is drawn already in the rectangle (`lampLight.ts` works the pictures out, each stretched over it): `wash` is a grey that takes as much of
+   * its colours as it is opaque, `dim` what it is multiplied by, `lift` how much brighter than itself it gets (mid-grey: not at all), dark tones more than
+   * light ones; and its darkest tones go to black, as in Atlas's picture.
    */
-  light(dim: LayerSurface, lift: LayerSurface | null, x: number, y: number, width: number, height: number): void;
+  light(pictures: LightLayers, x: number, y: number, width: number, height: number): void;
+  /** Multiplies what is drawn already in the rectangle by `shade`, then lays `lift` over it in soft light, each stretched over it. */
+  shade(pictures: { shade: SurfaceImage; lift: SurfaceImage }, x: number, y: number, width: number, height: number): void;
+}
+
+export interface LightLayers {
+  dim: LayerSurface;
+  lift: LayerSurface | null;
+  wash: LayerSurface | null;
 }
 
 export interface LayerSurface extends ViewSurface {
+  /** Its pixels, for a painter on the graphics card; absent where there is no canvas behind it. */
+  readonly picture?: HTMLCanvasElement;
   readonly width: number;
   readonly height: number;
   /** Frees its pixels; it is never drawn again. */

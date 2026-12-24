@@ -34,8 +34,10 @@ export interface LightAnswer {
   /** Areas with an ambient light of their own, later ones over earlier; one without a colour has the scene's. */
   /** Each with the shown cells inside it (`on`, flat x, y), a few of a large one's. */
   readonly zones: ReadonlyArray<{ readonly ambient: number; readonly color: string | null; readonly polygon: Polygon; readonly on: readonly number[] }>;
-  /** Players are shown floor without light too: by a sense that sees in the dark, or by what the party remembers. */
+  /** Players are shown floor without light too, by a sense that sees in the dark. */
   readonly beyond: boolean;
+  /** Where they are shown floor only because the party remembers it, cell by cell (1), as the darkness is told; no light is seen there. Null where the party keeps no memory. */
+  readonly past: { readonly cellSize: number; readonly cols: number; readonly rows: number; readonly cells: Uint8Array } | null;
   readonly lamps: readonly LampAnswer[];
 }
 
@@ -47,8 +49,8 @@ const isNumber = (value: unknown): value is number => typeof value === 'number' 
 const isPolygon = (value: unknown): value is Polygon => Array.isArray(value) && value.length >= 3
   && value.every((point: unknown) => isObject(point) && isNumber(point.x) && isNumber(point.y));
 
-/** The light of `scene` (the engine's) as players see it on `grid`; null where it cannot be read. `remembers`: they are shown floor from memory. */
-export function lightAnswer(scene: unknown, sight: Sight, remembers: boolean, grid: DarknessRaster): LightAnswer | null {
+/** The light of `scene` (the engine's) as players see it on `grid`; null where it cannot be read. */
+export function lightAnswer(scene: unknown, sight: Sight, grid: DarknessRaster): LightAnswer | null {
   if (!isObject(scene) || !Array.isArray(scene.lights) || !isNumber(scene.ambient)) return null;
   const lamps: LampAnswer[] = [];
   for (const light of scene.lights as unknown[]) {
@@ -66,7 +68,8 @@ export function lightAnswer(scene: unknown, sight: Sight, remembers: boolean, gr
   }
   return Object.freeze({
     ambient: scene.ambient, color: colorOf(scene.ambientColor), zones,
-    beyond: remembers || sight.regions.some(({ sense }) => showsMap(sense) && sense.precise && sense.sees.dark !== 'none'),
+    beyond: sight.regions.some(({ sense }) => showsMap(sense) && sense.precise && sense.sees.dark !== 'none'),
+    past: grid.past ? Object.freeze({ cellSize: grid.cellSize, cols: grid.cols, rows: grid.rows, cells: grid.past }) : null,
     lamps,
   });
 }
@@ -86,8 +89,8 @@ function readLamp(light: unknown): Omit<LampAnswer, 'on'> | null {
   };
 }
 
-/** The shown cells the lamp's light falls on, a few of a large one's: every row of them from its first cell in the light. */
-function shownFloor({ x, y, dim, reach, surface }: Pick<LampAnswer, 'x' | 'y' | 'dim' | 'reach' | 'surface'>, { cols, rows, cellSize, dark }: DarknessRaster): number[] {
+/** The cells the lamp's light falls on where players see it now, not where they only remember the floor; a few of a large one's: every row of them from its first cell in the light. */
+function shownFloor({ x, y, dim, reach, surface }: Pick<LampAnswer, 'x' | 'y' | 'dim' | 'reach' | 'surface'>, { cols, rows, cellSize, dark, past }: DarknessRaster): number[] {
   const on: number[] = [];
   let top = Infinity;
   let bottom = -Infinity;
@@ -103,7 +106,7 @@ function shownFloor({ x, y, dim, reach, surface }: Pick<LampAnswer, 'x' | 'y' | 
       const last = Math.min(cols - 1, Math.floor(to / cellSize - 0.5));
       for (let col = Math.max(0, Math.ceil(from / cellSize - 0.5)); col <= last; col += stride) {
         const cx = (col + 0.5) * cellSize;
-        if (dark[row * cols + col] === 0 && (surface !== undefined || Math.hypot(cx - x, cy - y) <= dim)) on.push(cx, cy);
+        if (dark[row * cols + col] === 0 && !past?.[row * cols + col] && (surface !== undefined || Math.hypot(cx - x, cy - y) <= dim)) on.push(cx, cy);
       }
     }
   }

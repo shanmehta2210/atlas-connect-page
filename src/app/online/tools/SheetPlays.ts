@@ -22,6 +22,16 @@ import type { PlayerRollExtras, PlayerRolls } from './DiceHost';
 import { SheetRests, type AskRests } from './SheetRests';
 
 /** A token a player acts for: what its card offers, and where its values are kept. */
+/** Something a player's hero did that no roll shows, for the GM's table log. */
+export interface TableNote {
+  /** Who: the player's name, as rolls carry it. */
+  name: string;
+  text: string;
+  /** Their hero's token, whose picture stands beside it, and the map it is on. */
+  tokenId?: string;
+  mapPath?: string;
+}
+
 export interface PlayedToken {
   tokenId: string;
   /** What its limits are remembered by: the note it is of. */
@@ -44,6 +54,8 @@ export interface SheetPlaysOptions {
   kept?: HeroNumbers | null;
   /** Tells the GM something a player used that no roll shows. */
   notify?(message: string): void;
+  /** Writes the same in the GM's table log, where it stays. */
+  log?(note: TableNote): void;
   /** Asks the GM whether heroes may rest; without it none can from their sheet. */
   askRests?: AskRests | null;
   /** The token as it is now, for what the GM allows later; null where its player cannot act for it. */
@@ -203,7 +215,7 @@ export class SheetPlays {
     const left = stress ? payable(stress, this.stateOf(token)) : 0;
     const refusal = this.act(player, token, asked);
     const now = stress && left > 0 ? this.options.tokenNow?.(player.playerId, token.tokenId) : null;
-    if (stress && now && payable(stress, this.stateOf(now)) === 0) this.say(player, `${player.name}: Stress is full, so their hero is Vulnerable.`);
+    if (stress && now && payable(stress, this.stateOf(now)) === 0) this.say(player, `${player.name}: Stress is full, so their hero is Vulnerable.`, token);
     return refusal;
   }
 
@@ -274,7 +286,7 @@ export class SheetPlays {
       const settled = settle(token.play, this.stateOf(token), [{ of: 'stress', amount: 1 }], []);
       if (!('refused' in settled)) this.keep(token, settled.marks);
     }
-    this.say(player, `${player.name}: ${asked.do === 'wear' ? 'equipped' : 'put away'} ${item.name}`);
+    this.say(player, `${player.name}: ${asked.do === 'wear' ? 'equipped' : 'put away'} ${item.name}`, token);
     return null;
   }
 
@@ -314,7 +326,7 @@ export class SheetPlays {
       this.boons.set(hero, [...(this.boons.get(hero) ?? []), ...boons].slice(-MOST_BOONS));
     }
     const does = [...(item.boons ?? []).map(boonText)].join(', ') || item.says || '';
-    this.say(player, `${player.name}: used up ${item.name}${left > 0 ? ` (${left} left)` : ''}${does ? `. ${does}` : ''}`);
+    this.say(player, `${player.name}: used up ${item.name}${left > 0 ? ` (${left} left)` : ''}${does ? `. ${does}` : ''}`, token);
     return null;
   }
 
@@ -348,7 +360,7 @@ export class SheetPlays {
     const before = keptNumber(token.play, this.stateOf(token), id);
     this.numbers.set(token.hero, id, value);
     // What a hero changes at a rest or a new level the GM hears of; a token more or less on a card they do not.
-    if (before !== value && (keep.as === 'number' || keep.as === 'die')) this.say(player, `${player.name}: ${keep.name}, ${keep.label} ${keep.as === 'die' ? 'd' : ''}${value}`);
+    if (before !== value && (keep.as === 'number' || keep.as === 'die')) this.say(player, `${player.name}: ${keep.name}, ${keep.label} ${keep.as === 'die' ? 'd' : ''}${value}`, token);
     return null;
   }
 
@@ -383,7 +395,7 @@ export class SheetPlays {
     const refused = this.keep(token, marks);
     if (refused) return refused;
     if (use.limit) this.count(token.hero, use.limit.id);
-    if (made === 'untold') this.tell(player, play, use, amount);
+    if (made === 'untold') this.tell(player, token, use, amount);
     return null;
   }
 
@@ -446,7 +458,7 @@ export class SheetPlays {
       if (settled && !('refused' in settled)) Object.assign(marks, settled.marks);
     }
     const { tells } = dice.rules;
-    if (tells && rolled.shown.some(({ value, max }) => value === (tells.shows === 'most' ? max : tells.shows))) this.say(player, `${player.name}: ${use.name}. ${tells.text}`);
+    if (tells && rolled.shown.some(({ value, max }) => value === (tells.shows === 'most' ? max : tells.shows))) this.say(player, `${player.name}: ${use.name}. ${tells.text}`, token);
     return 'rolled';
   }
 
@@ -460,15 +472,19 @@ export class SheetPlays {
     this.used.set(hero, used);
   }
 
-  /** A notice for the GM; what comes faster than anyone reads is left out. */
-  private say(player: SessionPlayer, text: string): void {
-    if (this.saying.allow(player.playerId, this.options.now?.() ?? Date.now())) this.options.notify?.(text);
+  /** A notice for the GM, and a line in their table log (`Anna: ` is said there by the name over it); what comes faster than anyone reads is left out. */
+  private say(player: SessionPlayer, text: string, token?: Pick<PlayedToken, 'tokenId' | 'mapPath'>): void {
+    if (!this.saying.allow(player.playerId, this.options.now?.() ?? Date.now())) return;
+    this.options.notify?.(text);
+    const { name } = player;
+    this.options.log?.({ name, text: text.startsWith(`${name}: `) ? text.slice(name.length + 2) : text, ...(token ? { tokenId: token.tokenId, mapPath: token.mapPath } : {}) });
   }
 
   /** The GM hears of what no roll shows: "Anna: Second Wind (Spend a Hope)". */
-  private tell(player: SessionPlayer, play: CardPlay, use: CardUse, amount: number): void {
+  private tell(player: SessionPlayer, token: PlayedToken, use: CardUse, amount: number): void {
+    const { play } = token;
     const does = use.cost.length + use.gain.length > 0 || use.advantage ? ` (${useText(play, use, undefined, amount)})` : '';
-    this.say(player, `${player.name}: ${use.name}${does}`);
+    this.say(player, `${player.name}: ${use.name}${does}`, token);
   }
 
   /** Whether these values can be written now; nothing to write always can. */

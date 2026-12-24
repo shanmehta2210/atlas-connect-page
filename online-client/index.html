@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Defence in depth (GitHub Pages sets no headers). connect-src stays broad: the join link names the signalling server, which may be a plain http/ws one on a LAN. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; frame-src 'none'; connect-src 'self' https: wss: http: ws: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <meta name="connect-build" content="2026-12-24">
+  <meta name="connect-build" content="2026-12-25">
   <title>Atlas VTT · Join</title>
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./atlas-initiative.css">
@@ -43,7 +43,6 @@
       <div class="top-pill top-info">
         <span id="connection" class="connection" role="status"></span>
         <button id="reconnect-button" class="reconnect-button" type="button" hidden>Reconnect</button>
-        <span id="session-name" class="session-name"></span>
         <div id="image-progress" class="image-progress" hidden>
           <progress id="image-progress-bar" aria-label="Loading images"></progress>
           <span id="image-progress-text" role="status"></span>
@@ -63,8 +62,8 @@
     <div id="cutscene-curtain" class="cutscene-curtain" role="status" hidden></div>
     <button id="back-to-ar" class="back-to-ar" type="button" hidden>Back to AR</button>
     <div id="view-buttons" class="view-buttons" hidden>
-      <button id="follow-gm" type="button">Follow GM</button>
-      <button id="fit-map" class="secondary" type="button">Fit map</button>
+      <button id="follow-gm" type="button"><span class="view-label">Follow GM</span></button>
+      <button id="fit-map" class="secondary" type="button"><span class="view-label">Fit map</span></button>
     </div>
     <!-- The 3D board's own buttons, at the end of the toolbar: 2D/3D, seeing through one of your tokens' eyes, and AR
          (its settings in its menu while it is on). -->
@@ -125,12 +124,15 @@
     </aside>
     <aside id="menu" class="menu" hidden aria-label="Menu">
       <div class="menu-header">
-        <h2>Players</h2>
+        <h2>Menu</h2>
         <button id="menu-close" class="icon-button" type="button" aria-label="Close menu">×</button>
       </div>
+      <p class="menu-session"><strong id="menu-name"></strong><span id="menu-connection" class="connection"></span></p>
+      <h3 class="menu-title">Players</h3>
       <ul id="players" aria-label="Players"></ul>
       <div id="dice-display" class="dice-display"></div>
       <div id="dice-look" class="dice-display"></div>
+      <div id="theme" class="dice-display"></div>
       <div class="image-settings">
         <label class="keep-images">
           <input id="keep-images" type="checkbox" role="switch" checked>

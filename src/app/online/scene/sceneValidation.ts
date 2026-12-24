@@ -137,7 +137,8 @@ function isCondition(value: unknown): boolean {
   return isFields(value) && isText(value.id, SCENE_LIMITS.idLength) && (value.value === null || isNumber(value.value))
     && optional((name: unknown) => isText(name, SCENE_LIMITS.conditionName))(value.name)
     && optional((color: unknown) => typeof color === 'string' && HEX_COLOR.test(color))(value.color)
-    && optional((icon: unknown) => isText(icon, SCENE_LIMITS.idLength))(value.icon);
+    && optional((icon: unknown) => isText(icon, SCENE_LIMITS.idLength))(value.icon)
+    && optional((text: unknown) => isText(text, SCENE_LIMITS.conditionText))(value.text);
 }
 
 /** Six finite numbers, the map's matrix (`mapPlacement.ts`): nothing a drawing could not stand. */
@@ -359,13 +360,14 @@ function isPlayerDoors(value: unknown): boolean {
 const isLightColor = (range: Range) => (value: unknown): boolean => Array.isArray(value) && value.length === 3 && value.every(inRange(range));
 
 /** An outline as flat `x, y` numbers: three corners at least. */
-function isFlatOutline(value: unknown): boolean {
-  return Array.isArray(value) && value.length >= 6 && value.length <= 2 * SCENE_LIMITS.lampCorners && value.length % 2 === 0 && value.every(isCoordinate);
+function isFlatOutline(value: unknown, most: number = SCENE_LIMITS.lampCorners): boolean {
+  return Array.isArray(value) && value.length >= 6 && value.length <= 2 * most && value.length % 2 === 0 && value.every(isCoordinate);
 }
 
 function isPlayerLight(value: unknown): boolean {
   const ambient = isLightColor(SCENE_RANGES.opacity);
   return isFields(value) && ambient(value.ambient) && optional((beyond: unknown) => beyond === true)(value.beyond)
+    && optional((past: unknown) => (Array.isArray(past) && past.length === 0) || isFlatOutline(past, SCENE_LIMITS.pastCorners))(value.past)
     && optional((zones: unknown) => Array.isArray(zones) && zones.length <= SCENE_LIMITS.lightZones
       && zones.every((zone) => isFields(zone) && ambient(zone.ambient) && isFlatOutline(zone.area)))(value.zones);
 }

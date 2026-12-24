@@ -550,6 +550,9 @@ function projectConditions(token: TokenEntity, definitions: readonly ConditionDe
       if (name) condition.name = name;
       if (typeof definition?.color === 'string' && CONDITION_COLOR.test(definition.color)) condition.color = definition.color;
       if (typeof definition?.icon === 'string' && Object.hasOwn(WIDGET_ICON_PATHS, definition.icon)) condition.icon = definition.icon;
+      // `withConditionTexts` adds what the GM's note says of it.
+      const text = (definition as { text?: unknown } | undefined)?.text;
+      if (typeof text === 'string' && text) condition.text = text.slice(0, SCENE_LIMITS.conditionText);
       return condition;
     });
 }

@@ -2,6 +2,7 @@
 import { intersects } from '../camera';
 import type { ViewSurface } from '../ViewSurface';
 import type { PlayerLiquid } from '../../scene/sceneTypes';
+import type { LampsLayer } from './lampsLayer';
 import type { PlayerLayer } from './layerTypes';
 import { createMapDrawings } from './drawingsLayer';
 
@@ -22,7 +23,8 @@ function drawLiquids(surface: ViewSurface, liquids: readonly PlayerLiquid[], cel
   }
 }
 
-export function createMapLayer(): PlayerLayer {
+/** `light`: hands out the map image as the scene's light shows it (`LampsLayer`), or null to draw it plain. */
+export function createMapLayer(light: Pick<LampsLayer, 'floor'> | null = null): PlayerLayer {
   /** Whether the last frame drew a video: the layer then asks to be drawn again, as the video moves on its own. */
   let playing = false;
   // Atlas 0.16's drawings on the map's own layer: on the floor, under the grid and the tokens.
@@ -42,9 +44,10 @@ export function createMapLayer(): PlayerLayer {
         playing = true;
       }
       const art = video ? clip : frame.images(map.asset);
+      const image = light?.floor(surface, frame, art && !video ? art.image : null) ?? art?.image;
       // A map Atlas aligned turned or shifted sits inside its world rect by its matrix; any other fills the rect.
-      if (art && map.matrix) surface.imageMatrix(art.image, map.matrix);
-      else if (art) surface.image(art.image, 0, 0, map.width, map.height, null);
+      if (image && map.matrix) surface.imageMatrix(image, map.matrix);
+      else if (image) surface.image(image, 0, 0, map.width, map.height, null);
       else surface.rect(0, 0, map.width, map.height, { fill: MAP_PLACEHOLDER });
       if (map.liquids && map.liquids.length > 0) drawLiquids(surface, map.liquids, map.cellSize);
       mapDrawings(surface, frame);

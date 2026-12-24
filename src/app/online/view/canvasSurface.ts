@@ -9,7 +9,7 @@ import type { ScenePoint } from '../scene/sceneTypes';
 import { MAP_ICON_BOX, mapIconPaths } from './mapIconPaths';
 import { WIDGET_ICON_PATHS, type WidgetIcon } from '../../types/widgetIcons';
 import { PIN_ICON_PATHS, type PinIconId } from './pinIcons';
-import type { ImageClip, ImageLook, LayerSurface, RasterImage, ShapeStyle, SurfaceImage, TextStyle, ViewSurface } from './ViewSurface';
+import type { ImageClip, ImageLook, LayerSurface, LightLayers, RasterImage, ShapeStyle, SurfaceImage, TextStyle, ViewSurface } from './ViewSurface';
 
 interface IconShape {
   path: Path2D;
@@ -604,10 +604,10 @@ class CanvasSurface implements ViewSurface {
     if (layer instanceof CanvasLayer) this.context.drawImage(layer.canvas, x, y, width, height);
   }
 
-  light(dim: LayerSurface, lift: LayerSurface | null, x: number, y: number, width: number, height: number): void {
+  light({ dim, lift, wash }: LightLayers, x: number, y: number, width: number, height: number): void {
     const context = this.context;
     context.save();
-    for (const [layer, blend] of [[dim, 'multiply'], [lift, 'soft-light']] as const) {
+    for (const [layer, blend] of [[wash, 'saturation'], [dim, 'multiply'], [lift, 'soft-light']] as const) {
       if (!(layer instanceof CanvasLayer)) continue;
       context.globalCompositeOperation = blend;
       context.drawImage(layer.canvas, x, y, width, height);
@@ -616,6 +616,16 @@ class CanvasSurface implements ViewSurface {
     context.globalCompositeOperation = 'color-burn';
     context.fillStyle = DEEPER_BLACKS;
     context.fillRect(x, y, width, height);
+    context.restore();
+  }
+
+  shade({ shade, lift }: { shade: SurfaceImage; lift: SurfaceImage }, x: number, y: number, width: number, height: number): void {
+    const context = this.context;
+    context.save();
+    context.globalCompositeOperation = 'multiply';
+    context.drawImage(shade, x, y, width, height);
+    context.globalCompositeOperation = 'soft-light';
+    context.drawImage(lift, x, y, width, height);
     context.restore();
   }
 
@@ -664,6 +674,10 @@ class CanvasSurface implements ViewSurface {
 }
 
 class CanvasLayer extends CanvasSurface implements LayerSurface {
+  get picture(): HTMLCanvasElement {
+    return this.canvas;
+  }
+
   get width(): number {
     return this.canvas.width;
   }

@@ -40,6 +40,8 @@ export interface DarknessRaster {
   cellSize: number;
   map: MapSize;
   dark: Uint8Array;
+  /** Cells shown (1) only because the party remembers them: no token looks there now. Absent where nothing is remembered. */
+  past?: Uint8Array;
 }
 
 /** What the raster is made of. */
@@ -78,12 +80,17 @@ function sampledRaster(lighting: Lighting, explored: ExploredImage | null, map: 
 function coarsened(samples: DarknessRaster, cellSize: number): DarknessRaster {
   const grid = emptyRaster(samples.map, cellSize);
   grid.dark.fill(0);
+  if (samples.past) grid.past = new Uint8Array(grid.dark.length);
   const per = cellSize / samples.cellSize;
   for (let row = 0; row < samples.rows; row++) {
     for (let col = 0; col < samples.cols; col++) {
-      if (samples.dark[row * samples.cols + col]) grid.dark[Math.floor(row / per) * grid.cols + Math.floor(col / per)] = 1;
+      const at = Math.floor(row / per) * grid.cols + Math.floor(col / per);
+      if (samples.dark[row * samples.cols + col]) grid.dark[at] = 1;
+      if (samples.past?.[row * samples.cols + col]) grid.past![at] = 1;
     }
   }
+  // A dark cell shows nothing, remembered or not.
+  grid.past?.forEach((past, at) => { if (past && grid.dark[at]) grid.past![at] = 0; });
   return grid;
 }
 
@@ -100,17 +107,24 @@ function showMap({ sight, ambient, reaches }: Lighting, explored: ExploredImage 
     for (let index = 0; index < levels.length; index++) if (perceivedLevel(NORMAL_SIGHT, levelOf(levels[index]!)) !== null) show(index);
     return;
   }
+  const looked = explored ? new Uint8Array(levels.length) : null;
   for (const region of sight.regions) {
     const { sense, polygon, origin, radius } = region;
     if (!polygon || !showsMap(sense) || !sense.precise) continue;
     forCentresInside(grid, polygon, (index, x, y) => {
-      if (Math.hypot(x - origin.x, y - origin.y) <= radius && perceivedLevel(sense, levelOf(levels[index]!)) !== null) show(index);
+      if (Math.hypot(x - origin.x, y - origin.y) > radius) return;
+      if (looked) looked[index] = 1;
+      if (perceivedLevel(sense, levelOf(levels[index]!)) !== null) show(index);
     });
   }
-  if (explored) {
+  if (explored && looked) {
+    const past = new Uint8Array(levels.length);
     forEveryCentre(grid, (index, x, y) => {
-      if (isExplored(explored, grid.map, x, y)) show(index);
+      if (!isExplored(explored, grid.map, x, y)) return;
+      if (!looked[index]) past[index] = 1;
+      show(index);
     });
+    grid.past = past;
   }
 }
 

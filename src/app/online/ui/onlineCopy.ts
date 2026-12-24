@@ -5,6 +5,7 @@ export const START_SESSION_LABEL = 'Start online session';
 export const CHECK_SESSION_LABEL = 'Check before a session';
 export const STOP_SESSION_LABEL = 'Stop online session';
 export const CURTAIN_DOWN_LABEL = 'Hide the map from players';
+export const SHOW_LAST_ROLL_LABEL = 'Show my last roll to players';
 export const SHOW_HANDOUT_LABEL = 'Show image to players…';
 export const STOP_HANDOUT_LABEL = 'Stop showing image to players';
 export const CLEAR_TEMPLATES_LABEL = "Clear players' templates";

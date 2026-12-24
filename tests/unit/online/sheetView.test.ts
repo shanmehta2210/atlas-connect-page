@@ -274,6 +274,24 @@ describe('the sheet drawer', () => {
       expect(t.seen('.take')).toEqual([]);
     });
 
+    it('keeps no Hope for later that found no room when the roll landed or since', () => {
+      const t = played({ marks: { hope: 6 } });
+      const hope = (value: number) => t.view.receiveState({ tokenId: 'a', resources: [], state: { marks: { hope: value } } });
+      t.rolled(9, 4);
+      hope(5);
+      expect(t.seen('.take')).toEqual([]);
+      t.rolled(9, 4);
+      expect(t.seen('.take')).toEqual(['Gain a Hope']);
+      hope(6);
+      hope(4);
+      expect(t.seen('.take')).toEqual([]);
+      // Paid for the roll itself, a Hope comes back with it.
+      hope(6);
+      hope(5);
+      t.rolled(9, 4);
+      expect(t.seen('.take')).toEqual(['Gain a Hope']);
+    });
+
     it('rolls a reaction on request, for the next roll only, and offers no Hope for it', () => {
       const t = played({ marks: { hope: 1 } });
       t.press('Reaction');

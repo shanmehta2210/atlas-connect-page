@@ -201,6 +201,8 @@ export class DiceHost implements SessionHandler, PlayerRolls {
   private readonly lookLimit = new RateLimit(4);
   /** The colours players gave their dice. */
   private readonly looks = new Map<string, DiceLook>();
+  /** The GM's latest rolls players were not shown, oldest first. */
+  private readonly unshown = new Map<string, DiceRollResult>();
   /** The latest rolls, newest first. */
   private readonly history: LoggedRoll[] = [];
   /** The player whose roll Atlas is rolling now: the feed hears it before `roll` returns, so before its id is known. */
@@ -393,7 +395,34 @@ export class DiceHost implements SessionHandler, PlayerRolls {
 
   private rolled(result: DiceRollResult): void {
     // The GM's own rolls are private unless the GM shares them; a roll made for a player is always the table's.
-    if (!result.rolledBy && !(this.options.gmRollsShared?.() ?? true)) return;
+    if (!result.rolledBy && !(this.options.gmRollsShared?.() ?? true)) {
+      this.unshown.set(result.id, result);
+      const [oldest] = this.unshown.keys();
+      if (this.unshown.size > DICE_LIMITS.logEntries) this.unshown.delete(oldest!);
+      return;
+    }
+    this.log(result);
+  }
+
+  /** Whether players were not shown this roll of the GM's; and what shows it them after all, once. */
+  isPrivate(rollId: string): boolean {
+    return this.unshown.has(rollId);
+  }
+
+  show(rollId: string): boolean {
+    const result = this.unshown.get(rollId);
+    if (!result) return false;
+    this.unshown.delete(rollId);
+    this.log(result);
+    return true;
+  }
+
+  /** The GM's last roll players were not shown; null when there is none. */
+  lastPrivate(): string | null {
+    return [...this.unshown.keys()].at(-1) ?? null;
+  }
+
+  private log(result: DiceRollResult): void {
     // A roll from a player's sheet reads "Anna: Dagger" in the players' log, as Atlas's toast names its ability.
     const ability = result.rolledBy ? result.source?.abilityName?.trim() : undefined;
     const roller = result.rolledBy ? playerName(result.rolledBy) : GM_ROLLER_NAME;
@@ -402,7 +431,7 @@ export class DiceHost implements SessionHandler, PlayerRolls {
     const { rolling } = this;
     const rolledBy = rolling && isOf(result, rolling) ? rolling.playerId : null;
     // A set that is not Connect's own, or dice rolled again, may come in other colours than the player's.
-    const base = rolledBy === null ? logged : { ...logged, dice: inLook(logged.dice, this.looks.get(rolledBy)) };
+    const base = rolledBy === null ? (result.rolledBy ? logged : { ...logged, gm: true as const }) : { ...logged, dice: inLook(logged.dice, this.looks.get(rolledBy)) };
     const { projection } = this.options;
     // D7: a player's roll names the roller's scene while more than one is in use; a GM roll never does.
     const scene = rolledBy !== null && projection.scenesInUse() > 1 ? cleanSceneLabel(projection.slotOf(rolledBy)?.name) : undefined;

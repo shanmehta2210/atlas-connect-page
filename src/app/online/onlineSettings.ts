@@ -45,6 +45,8 @@ export interface OnlineSettings {
   shareableProperties: string[];
   /** The campaign of Atlas's that is played while hosting (`stockCampaign.ts`): its id, `auto` (the one played last) or `off`. */
   campaign: string;
+  /** What players read the table is called; empty: the vault's name. */
+  tableName: string;
 }
 
 export const DEFAULT_STUN = 'stun:stun.l.google.com:19302';
@@ -60,6 +62,7 @@ export const DEFAULT_ONLINE_SETTINGS: OnlineSettings = {
   table: null,
   shareableProperties: ['tags', 'aliases'],
   campaign: 'auto',
+  tableName: '',
 };
 
 /** PeerJS options for these settings: the PeerJS cloud unless a custom server is set. */
@@ -140,5 +143,6 @@ export function resolveOnlineSettings(stored: unknown): OnlineSettings {
         .map((key) => key.trim()).slice(0, 50)
       : [...defaults.shareableProperties],
     campaign: typeof source.campaign === 'string' && source.campaign && source.campaign.length <= 200 ? source.campaign : defaults.campaign,
+    tableName: typeof source.tableName === 'string' ? source.tableName.slice(0, 60) : defaults.tableName,
   };
 }

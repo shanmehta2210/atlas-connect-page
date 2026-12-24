@@ -8,7 +8,7 @@ import { memoryKeyValueStore } from '../../../src/app/online/sharing/identity/de
 
 /** An Obsidian whose vault holds these files. */
 const appWith = (files: Record<string, string> = {}): App => Object.assign(new App(), {
-  vault: { getFiles: () => Object.keys(files).map((path) => ({ path })), cachedRead: ({ path }: { path: string }) => Promise.resolve(files[path] ?? '') },
+  vault: { getName: () => 'My vault', getFiles: () => Object.keys(files).map((path) => ({ path })), cachedRead: ({ path }: { path: string }) => Promise.resolve(files[path] ?? '') },
 }) as unknown as App;
 
 async function renderTab(): Promise<{ tab: ConnectSettingTab; store: ConnectSettingsStore; el: HTMLElement }> {

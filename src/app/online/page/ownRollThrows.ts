@@ -1,5 +1,5 @@
 /**
- * The join page's own rolls: each roll this player made (`mine`, live) is thrown as Atlas's 3D dice, the subtracted
+ * The join page's own rolls, and the GM's that players are shown (`gm`): each (live) is thrown as Atlas's 3D dice, the subtracted
  * die of a disadvantage among them, unless the player chose result cards, the roll's dice cannot all be shown (more than 20, dice
  * the log did not list, a die with no body) or the browser has no WebGL; then the dice log's toast
  * shows it, the page's result card. The dice and three.js come in their own chunk, loaded on the
@@ -40,6 +40,12 @@ function sceneOf(entry: DiceLogEntry, result: DiceRollResult, display: DiceDispl
   return diceSceneToShow({ ...result, rolls }, display);
 }
 
+/** What stands over the dice: what a player's own roll is for, and whose the GM's is. */
+function titleOf(entry: DiceLogEntry): { title?: string } {
+  const parts = [entry.mine ? undefined : entry.name, entry.ability].filter((part) => part !== undefined);
+  return parts.length > 0 ? { title: parts.join(': ') } : {};
+}
+
 export interface OwnRollThrowsOptions {
   container: HTMLElement;
   display(): DiceDisplay;
@@ -64,11 +70,12 @@ export class OwnRollThrows {
     const display = this.options.display();
     if (display === 'card' || this.noWebGl || entry.unlisted) return false;
     const all = diceLogResult(entry);
-    const scene = sceneOf(entry, all, display, this.options.look?.() ?? {});
+    // The GM's dice are not in the player's colours.
+    const scene = sceneOf(entry, all, display, entry.mine ? this.options.look?.() ?? {} : {});
     if (!scene) return false;
     // The line under the total adds up what counts: neither a die left out nor what one showed before it was rolled again.
     const result = { ...all, rolls: all.rolls.filter((_, at) => !entry.dice[at]!.dropped && !entry.dice[at]!.rerolled) };
-    const roll = { result, scene, style: throwStyle(display), reduced: this.options.reducedMotion(), ...(entry.ability ? { title: entry.ability } : {}), landed: () => this.options.landed?.(entry) };
+    const roll = { result, scene, style: throwStyle(display), reduced: this.options.reducedMotion(), ...titleOf(entry), landed: () => this.options.landed?.(entry) };
     this.loading ??= this.options.load();
     this.loading.then((dice) => {
       if (dice.throwRoll(this.options.container, roll)) return;
