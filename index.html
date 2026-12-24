@@ -5,10 +5,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Defence in depth (GitHub Pages sets no headers). connect-src stays broad: the join link names the signalling server, which may be a plain http/ws one on a LAN. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self' https: wss: http: ws: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; frame-src 'none'; connect-src 'self' https: wss: http: ws: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Atlas VTT · Join</title>
-  <script type="module" crossorigin src="./assets/index-Ba5JhWF0.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-Cz9OKre8.css">
+  <script type="module" crossorigin src="./assets/index-DwTRo_Rk.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BFbYOJY0.css">
 </head>
 <body>
   <div id="screen" class="screen">
@@ -19,6 +19,7 @@
         <input id="name" maxlength="40" autocomplete="nickname" required>
         <label class="remember"><input id="remember-name" type="checkbox" checked> Remember this name</label>
         <button type="submit">Join</button>
+        <p id="link-server" class="link-server"></p>
       </form>
       <div class="status-row">
         <div id="loader" class="loader" hidden aria-hidden="true"></div>
