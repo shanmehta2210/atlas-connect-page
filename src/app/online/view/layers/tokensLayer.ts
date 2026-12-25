@@ -161,7 +161,7 @@ function drawArt(surface: ViewSurface, frame: LayerFrame, token: PlayerToken, si
     const width = art.width * fit;
     const height = art.height * fit;
     const clip = framed ? { x: 0, y: 0, radius } : null;
-    surface.image(art.image, -width / 2, -height / 2, width, height, clip);
+    surface.image(art.image, -width / 2, -height / 2, width, height, clip, { still: !moves });
     // The grey copy of a picture is made once: a moving one is dimmed by a flat grey disc instead.
     if (downed > 0 && moves) surface.circle(0, 0, radius, { fill: '#4a4c50', alpha: downed * 0.7 });
     else if (downed > 0) surface.image(art.image, -width / 2, -height / 2, width, height, clip, { lifeless: true, alpha: downed });

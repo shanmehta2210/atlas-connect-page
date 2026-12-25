@@ -60,7 +60,7 @@ export interface FlowHost {
   isCurrent(joined: Joined): boolean;
   sink(): OnlineSceneSink | null;
   changed(joined: Joined, state: PlayerSessionState): void;
-  createClient(server: JoinTarget['server']): ClientTransport;
+  createClient(target: JoinTarget): ClientTransport;
   clientVersion: string;
   shareHandler(): PlayerShareHandler | null;
   /** The colour the player picked (kept by the vault), sent on each admission. */
@@ -85,7 +85,7 @@ export function startJoinedSession(joined: Joined, host: FlowHost): PlayerSessio
     color: () => host.playerColor?.() ?? null,
     ...(share ? { share } : {}),
     ...(joined.ids.device ? { device: joined.ids.device } : {}),
-    transport: host.createClient(joined.target.server),
+    transport: host.createClient(joined.target),
     onChange: (state) => {
       if (!current()) return;
       // Out of the session the GM takes no thrown dice; the offer on the next admission says again whether it does.

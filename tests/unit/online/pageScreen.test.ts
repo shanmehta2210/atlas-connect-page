@@ -5,7 +5,7 @@ import { NOT_HELD_TEXT, pageScreen } from '../../../src/app/online/page/pageScre
 const state = (overrides: Partial<PlayerSessionState>): PlayerSessionState => ({
   status: 'connecting', playerId: null, title: null, players: [], reason: null, ...overrides,
 });
-const UNREACHABLE = "Your network and your GM's could not connect. Try another network (mobile data in place of Wi-Fi, or the other way round) and turn off a VPN. If it stays like this, ask your GM to add a relay in Connect's settings.";
+const UNREACHABLE = "Your network and your GM's could not connect. Try another network (mobile data in place of Wi-Fi, on a computer your phone's hotspot) and turn off a VPN. If it stays like this, ask your GM to switch on \"Second way in\" in Connect's settings and send you the new link.";
 
 describe('join page screens', () => {
   it('shows the name form before joining', () => {

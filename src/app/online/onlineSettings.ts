@@ -26,6 +26,8 @@ export function validStoredTable(value: unknown): StoredTable | null {
 export interface OnlineSettings {
   signaling: { mode: 'cloud' | 'custom'; host: string; port: number; path: string; key: string; secure: boolean };
   turnServers: TurnServer[];
+  /** Open a second way in with each session, through a tunnel of Cloudflare's (`src/connect/door/`). */
+  secondWay: boolean;
   /** Where join links point: the published `online-client/` page. */
   playerPageUrl: string;
   /** Developer diagnostics: log presented-scene events and messages to players to the console. */
@@ -50,10 +52,14 @@ export interface OnlineSettings {
 }
 
 export const DEFAULT_STUN = 'stun:stun.l.google.com:19302';
+/** Asked beside the first: joining does not hang on one server being there. */
+export const SECOND_STUN = 'stun:stun.cloudflare.com:3478';
+export const isPublicStun = (urls: unknown): boolean => urls === DEFAULT_STUN || urls === SECOND_STUN;
 
 export const DEFAULT_ONLINE_SETTINGS: OnlineSettings = {
   signaling: { mode: 'cloud', host: '', port: 443, path: '/', key: 'peerjs', secure: true },
   turnServers: [],
+  secondWay: false,
   playerPageUrl: 'https://shanmehta2210.github.io/atlas-connect-page/',
   logEvents: false,
   playerName: '',
@@ -67,7 +73,7 @@ export const DEFAULT_ONLINE_SETTINGS: OnlineSettings = {
 
 /** PeerJS options for these settings: the PeerJS cloud unless a custom server is set. */
 export function peerServerOptions(settings: OnlineSettings): PeerServerOptions {
-  const iceServers: RTCIceServer[] = [{ urls: DEFAULT_STUN }, ...settings.turnServers.map((server) => ({ ...server }))];
+  const iceServers: RTCIceServer[] = [{ urls: DEFAULT_STUN }, { urls: SECOND_STUN }, ...settings.turnServers.map((server) => ({ ...server }))];
   if (settings.signaling.mode !== 'custom' || !settings.signaling.host) return { iceServers };
   const { host, port, path, key, secure } = settings.signaling;
   return { host, port, path, key, secure, iceServers };
@@ -132,6 +138,7 @@ export function resolveOnlineSettings(stored: unknown): OnlineSettings {
     turnServers: Array.isArray(source.turnServers)
       ? source.turnServers.flatMap((entry) => validTurnServer(entry) ?? [])
       : [],
+    secondWay: source.secondWay === true,
     playerPageUrl: typeof source.playerPageUrl === 'string' ? source.playerPageUrl : defaults.playerPageUrl,
     logEvents: source.logEvents === true,
     playerName: typeof source.playerName === 'string' ? source.playerName.slice(0, 200) : defaults.playerName,

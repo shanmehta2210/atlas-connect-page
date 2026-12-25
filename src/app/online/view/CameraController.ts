@@ -145,6 +145,14 @@ export class CameraController {
     this.glideTo(clampCamera({ ...from, centerX: point.x, centerY: point.y }, this.limits()));
   }
 
+  /** Glides to `point` and as near as shows `span` world units across the screen's shorter side; nearer already, it stays so. */
+  lookCloserAt(point: ScreenPoint, span: number): void {
+    const from = this.current();
+    const near = Math.min(this.screen.width, this.screen.height) / span;
+    this.following = false;
+    this.glideTo(clampCamera({ centerX: point.x, centerY: point.y, zoom: Math.max(from.zoom, near) }, this.limits()));
+  }
+
   /** Back to following: glide to the GM's camera, or fit the map without one. */
   followGm(): void {
     this.following = true;

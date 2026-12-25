@@ -50,6 +50,8 @@ import { doorRefusedText } from '../src/app/online/page/pageScreen';
 
 /** A press that moves further than this, in CSS pixels, pans or drags instead of selecting. */
 const CLICK_TOLERANCE = 5;
+/** Locate token shows this many cells across the screen's shorter side: the token and what is around it. */
+const LOCATE_CELLS = 12;
 
 /** What the toolbar shows of the tools. */
 export interface ToolState {
@@ -69,10 +71,11 @@ export interface MapViewOptions {
   /** The minis' models (GLB bytes) and the layer that draws them; the web page has neither, so no mini is drawn there. */
   models?: ModelLookup;
   minis?: MiniLayer;
-  /** Holds Follow GM and Fit map, shown while the player has broken away. */
+  /** Holds Follow GM and Fit map, of use once the player has broken away, and Locate token, of use whenever they control one here. */
   viewButtons: HTMLElement;
   followButton: HTMLButtonElement;
   fitButton: HTMLButtonElement;
+  locateButton?: HTMLButtonElement;
   /** Sends one drop of a controlled token; false when it could not be sent. */
   sendMove(tokenId: string, x: number, y: number): boolean;
   /** Sends new points of the player's laser; false when they could not be sent. */
@@ -144,6 +147,8 @@ export class MapView {
   private hover: ScreenPoint | null = null;
   /** The token the player selected with a click (Atlas's selection): its UI grows and shows its numbers. */
   private selected: string | null = null;
+  /** The token Locate token went to last. */
+  private located: string | null = null;
   /** The token under the pointer: its numbers show, and its conditions card. */
   private hovered: string | null = null;
   /** Ctrl or Cmd is down: Atlas then shows a token's stat block instead of its conditions card. */
@@ -262,6 +267,7 @@ export class MapView {
     this.moves.setControlled(tokenIds);
     // Their cards read "You".
     this.initiative?.update(this.scene);
+    this.updateButtons();
   }
 
   /** Whether the player is admitted: only then can tokens be dragged and tools send. */
@@ -302,13 +308,30 @@ export class MapView {
     this.tools.select(tool);
   }
 
-  /** The camera follows the GM's again (the Follow GM button). */
   /** Brings a token into view: the camera glides to it. Nothing for a token players do not see. */
   private findToken(tokenId: string): void {
     const token = this.scene !== null && Object.hasOwn(this.scene.tokens, tokenId) ? this.scene.tokens[tokenId] : undefined;
     if (token) this.camera.lookAt({ x: token.x, y: token.y });
   }
 
+  /** The player's own tokens on this scene, in a steady order. */
+  private ownTokens(): string[] {
+    const { scene } = this;
+    return scene === null ? [] : [...this.moves.overlay().controlled].filter((id) => Object.hasOwn(scene.tokens, id)).sort();
+  }
+
+  /** Goes to the player's token and a little nearer (the Locate token button); with several, to the next one at each press. */
+  private locateToken(): void {
+    const { scene } = this;
+    const own = this.ownTokens();
+    const id = own[(own.indexOf(this.located ?? '') + 1) % own.length];
+    const token = id === undefined ? undefined : scene?.tokens[id];
+    if (!scene || id === undefined || !token) return;
+    this.located = id;
+    this.camera.lookCloserAt(this.moves.overlay().positions.get(id) ?? token, scene.map.cellSize * LOCATE_CELLS);
+  }
+
+  /** The camera follows the GM's again (the Follow GM button). */
   followGm(): void {
     this.camera.followGm();
   }
@@ -674,7 +697,12 @@ export class MapView {
   }
 
   private updateButtons(): void {
-    this.options.viewButtons.hidden = !this.hasScene || this.camera.isFollowing();
+    const { viewButtons, locateButton } = this.options;
+    const following = this.camera.isFollowing();
+    const own = locateButton !== undefined && this.ownTokens().length > 0;
+    if (locateButton) locateButton.hidden = !own;
+    viewButtons.classList.toggle('is-following', following);
+    viewButtons.hidden = !this.hasScene || (following && !own);
   }
 
   private bind(): void {
@@ -717,6 +745,7 @@ export class MapView {
     canvas.addEventListener('pointermove', modifierFrom, { signal });
     followButton.addEventListener('click', () => this.camera.followGm(), { signal });
     fitButton.addEventListener('click', () => this.camera.fitMap(), { signal });
+    this.options.locateButton?.addEventListener('click', () => this.locateToken(), { signal });
     document.addEventListener('visibilitychange', () => this.renderer.visibilityChanged(), { signal });
     if (typeof ResizeObserver === 'undefined') window.addEventListener('resize', () => this.measure(), { signal });
     else {

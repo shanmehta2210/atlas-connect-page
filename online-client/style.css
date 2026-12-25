@@ -140,7 +140,8 @@ button:disabled { opacity: 0.5; cursor: default; }
   @keyframes offer-beat { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 28%, transparent); } }
 }
 .top-actions { position: absolute; right: calc(var(--end) + max(12px, env(safe-area-inset-right))); bottom: max(12px, env(safe-area-inset-bottom)); }
-/* Their icons are for where there is no room for their words. */
+/* Their icons are for where there is no room for their words. While the view follows the GM, only the way to one's own token is of use. */
+.view-buttons.is-following > :not(#locate-token) { display: none; }
 .view-buttons .tool-icon { display: none; }
 .view-buttons {
   position: absolute; left: calc(var(--side) + max(12px, env(safe-area-inset-left))); bottom: max(12px, env(safe-area-inset-bottom));
@@ -167,27 +168,11 @@ button:disabled { opacity: 0.5; cursor: default; }
 }
 .fear.is-high::before { opacity: 0.55; animation: fear-breath 3.6s ease-in-out infinite; }
 @keyframes fear-breath { 50% { opacity: 1; } }
-/* All of it: a heart beats. The glow and the number go with it, a ring leaves the bar at each beat, embers run along the tokens
-   and the edges of the map darken red. */
-.fear.is-full { --beat: 1.7s; border-color: hsl(350 95% 62%); }
-.fear.is-full::before { opacity: 0.35; box-shadow: 0 0 34px 10px hsl(348 95% 55% / 0.85), 0 0 90px 24px hsl(335 90% 42% / 0.55); animation: fear-heart var(--beat) ease-in-out infinite; }
-.fear.is-full::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; border: 2px solid hsl(348 95% 65%); opacity: 0; animation: fear-ring var(--beat) ease-out infinite; }
-.fear.is-full .fear-count { animation: fear-number var(--beat) ease-in-out infinite; }
+/* All of it: a wave runs along the tokens, over and over; the glow goes on breathing as before. */
 .fear.is-full .fear-token { animation: fear-ember 2.4s ease-in-out infinite; animation-delay: calc(var(--along) * 1.5s); }
-.table::before {
-  content: ""; position: absolute; inset: 0 var(--end) 0 var(--side); z-index: 0; pointer-events: none; opacity: 0; transition: opacity 900ms;
-  box-shadow: inset 0 0 min(22vw, 200px) 12px hsl(345 95% 26% / 0.9);
-}
-.table:has(.fear.is-full)::before { opacity: 0.3; animation: fear-arrives 1.6s ease-out, fear-edges 5.1s ease-in-out 1.6s infinite; }
-@keyframes fear-heart { 0%, 48%, 100% { opacity: 0.35; } 10% { opacity: 1; } 20% { opacity: 0.5; } 30% { opacity: 0.95; } }
-@keyframes fear-ring { 0%, 6% { opacity: 0; transform: none; } 12% { opacity: 0.9; } 70%, 100% { opacity: 0; transform: scale(1.12, 1.9); } }
-@keyframes fear-number { 0%, 48%, 100% { transform: none; } 10% { transform: scale(1.22); } 20% { transform: scale(1.04); } 30% { transform: scale(1.16); } }
 @keyframes fear-ember { 0%, 30%, 100% { transform: none; opacity: 0.82; } 12% { transform: translateY(-2px) scale(1.2); opacity: 1; } }
-@keyframes fear-arrives { 0% { opacity: 0; } 14% { opacity: 1; } 30% { opacity: 0.4; } 46% { opacity: 1; } 100% { opacity: 0.3; } }
-@keyframes fear-edges { 50% { opacity: 0.55; } }
 @media (prefers-reduced-motion: reduce) {
-  .fear::before, .fear::after, .fear.is-full::before, .fear.is-full::after, .fear.is-full .fear-count, .fear.is-full .fear-token, .table:has(.fear.is-full)::before { animation: none; }
-  .fear.is-full::before { opacity: 0.8; }
+  .fear::before, .fear.is-full .fear-token { animation: none; }
 }
 .fear-name { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
 .fear-tokens { flex: 0 1 auto; width: calc(var(--tokens) * 25px); min-width: 0; height: auto; overflow: visible; filter: drop-shadow(0 0 4px rgba(168, 85, 247, 0.45)); }
@@ -219,7 +204,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 }
 /* The toolbar in the middle leaves the buttons beside it their place (`BESIDE_TOOLBAR`). */
 .table.is-wide .toolbar { max-width: calc(var(--room) - 480px); }
-/* No room beside the toolbar: a row of its own over it, with Follow GM and Fit map as their icons. */
+/* No room beside the toolbar: a row of its own over it, with its buttons as their icons. */
 .table:not(.is-wide) :is(.top-actions, .view-buttons) { bottom: var(--row-bottom); }
 .table:not(.is-wide) .view-buttons > button {
   width: var(--toolbar-height); height: var(--toolbar-height); padding: 0; display: grid; place-items: center; border-radius: var(--panel-radius); box-shadow: var(--shadow);
@@ -401,12 +386,11 @@ body.theme-dark .die-face__art { filter: invert(1) hue-rotate(180deg); mix-blend
   padding: max(var(--inset), env(safe-area-inset-top)) var(--inset) max(var(--inset), env(safe-area-inset-bottom)) max(var(--inset), env(safe-area-inset-left));
   border-right: 1px solid var(--border); scrollbar-width: thin;
 }
-/* The paper: a breath of the accent from two corners, and on the sheet and the menu a faint sigil at the foot, still while the writing passes over it. */
+/* The paper: a breath of the accent from two corners. */
 .sheet-panel, .dice-log, .menu {
   --paper: radial-gradient(120% 60% at 100% 100%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 70%), radial-gradient(90% 45% at 0% 45%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 70%);
   background: var(--paper), var(--card);
 }
-.sheet-panel, .menu { --sigil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120' fill='none' stroke='%23888' stroke-width='.5' stroke-opacity='.17' stroke-linejoin='round'%3E%3Ccircle cx='60' cy='60' r='57'/%3E%3Ccircle cx='60' cy='60' r='54'/%3E%3Ccircle cx='60' cy='60' r='48'/%3E%3Ccircle cx='60' cy='60' r='11'/%3E%3Cpath d='M60 16L82 98.1L21.9 38L104 60L21.9 82L82 21.9L60 104L38 21.9L98.1 82L16 60L98.1 38L38 98.1ZM60 12L60 6M84 18.4L87 13.2M101.6 36L106.8 33M108 60L114 60M101.6 84L106.8 87M84 101.6L87 106.8M60 108L60 114M36 101.6L33 106.8M18.4 84L13.2 87M12 60L6 60M18.4 36L13.2 33M36 18.4L33 13.2'/%3E%3C/svg%3E") center calc(100% + 90px) / 330px no-repeat; background: var(--sigil), var(--paper), var(--card); }
 /* A column, not a grid: its head stays in sight over everything below it, not only over its own row. */
 .sheet-panel { --sheet-head: 48px; display: flex; flex-direction: column; padding-top: 0; }
 .sheet-panel > * { flex: none; }
@@ -966,6 +950,7 @@ button.sheet-condition[aria-expanded='true']::after { margin-top: 3px; transform
 .table.is-room-ar-overlay { background: transparent; }
 /* Following the GM or fitting the map moves the usual camera: in AR the phone is the camera. */
 .table:has(.board-3d.is-ar) .view-buttons { display: none; }
+.table:has(.board-3d:not([hidden])) #locate-token { display: none; }
 
 /* Through a token's eyes Tabletop's spell toolbar takes the toolbar's place (sceneSwitch's onSeeing). */
 .toolbar[hidden] { display: none; }

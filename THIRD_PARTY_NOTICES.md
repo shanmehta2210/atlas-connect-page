@@ -29,7 +29,7 @@ The join page's 3D board (`vendor/tabletop/`, a chunk of its own the page loads 
 
 ## Network hosts
 
-Connect does not run or bundle a STUN server. While a session runs it contacts the public STUN server `stun.l.google.com:19302` (operated by Google) to find your public address; the join page does the same. It is a host Connect talks to, not code in it. See [PRIVACY.md](PRIVACY.md).
+Connect does not run or bundle a STUN server. While a session runs it contacts the public STUN servers `stun.l.google.com:19302` (operated by Google) and `stun.cloudflare.com:3478` (operated by Cloudflare) to find your public address; the join page does the same. They are hosts Connect talks to, not code in it. Nor does it bundle `cloudflared` (Cloudflare, Apache-2.0): with **Second way in** on it runs the one you installed. See [PRIVACY.md](PRIVACY.md).
 
 ## Bundled packages
 

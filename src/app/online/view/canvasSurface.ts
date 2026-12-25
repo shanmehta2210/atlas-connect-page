@@ -97,6 +97,41 @@ function lifelessCopy(source: CanvasImageSource & { width: number; height: numbe
   return copy;
 }
 
+/** Copies of a picture that stays as it is, each half as large as the one before; they go with their picture. */
+const halvedCopies = new WeakMap<object, HTMLCanvasElement[]>();
+/** A copy this small is not halved further. */
+const SMALLEST_COPY = 16;
+
+/**
+ * `source`, or the smallest copy of it that still has the `pixels` it is drawn across. A browser that draws a picture
+ * much smaller than it is reads only some of its pixels: a token of a thousand pixels on a disc of eighty turns to
+ * grain. Halved step by step, every pixel counts.
+ */
+function copyFor(source: CanvasImageSource & { width: number; height: number }, pixels: number, blank: () => HTMLCanvasElement): CanvasImageSource {
+  const { width, height } = sizeOfImage(source as SurfaceImage);
+  const longest = Math.max(width, height);
+  const wanted = Math.max(SMALLEST_COPY, pixels);
+  if (!(longest >= wanted * 2)) return source;
+  let copies = halvedCopies.get(source);
+  if (!copies) halvedCopies.set(source, copies = []);
+  let best: CanvasImageSource = source;
+  for (let level = 0, size = longest / 2; size >= wanted; level += 1, size /= 2) {
+    let copy = copies[level];
+    if (!copy) {
+      copy = blank();
+      copy.width = Math.max(1, Math.round(width / 2 ** (level + 1)));
+      copy.height = Math.max(1, Math.round(height / 2 ** (level + 1)));
+      const context = copy.getContext('2d');
+      if (!context) return best;
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(best, 0, 0, copy.width, copy.height);
+      copies[level] = copy;
+    }
+    best = copy;
+  }
+  return best;
+}
+
 /** Longest side of the overview a map's brightness is read from (`gridContrastColor.ts`). */
 const LUMINANCE_SAMPLE_SIDE = 64;
 const luminances = new WeakMap<SurfaceImage, number | null>();
@@ -436,7 +471,7 @@ class CanvasSurface implements ViewSurface {
       context.arc(clip.x, clip.y, Math.max(0, clip.radius), 0, Math.PI * 2);
       context.clip();
     }
-    context.drawImage(source, x, y, width, height);
+    context.drawImage(look?.still || look?.lifeless ? this.shrunk(source, width, height) : source, x, y, width, height);
     context.restore();
   }
 
@@ -463,7 +498,7 @@ class CanvasSurface implements ViewSurface {
     const context = this.context;
     context.save();
     context.globalAlpha = alpha;
-    context.drawImage(emblem, x - size / 2, y - size / 2, size, size);
+    context.drawImage(this.shrunk(emblem, size, size), x - size / 2, y - size / 2, size, size);
     context.restore();
   }
 
@@ -473,7 +508,13 @@ class CanvasSurface implements ViewSurface {
 
   glassDome(x: number, y: number, size: number): void {
     const dome = glassDomeCanvas(this.canvas.ownerDocument, () => this.blank());
-    if (dome) this.context.drawImage(dome, x - size / 2, y - size / 2, size, size);
+    if (dome) this.context.drawImage(this.shrunk(dome, size, size), x - size / 2, y - size / 2, size, size);
+  }
+
+  /** What to draw a picture from that is to be `width` by `height` in the current frame. */
+  private shrunk(source: CanvasImageSource & { width: number; height: number }, width: number, height: number): CanvasImageSource {
+    const { a, b } = this.context.getTransform();
+    return copyFor(source, Math.max(width, height) * Math.hypot(a, b), () => this.blank());
   }
 
   /** A bare copy of this surface's canvas, made by its own document (a pop-out window's too). */
@@ -492,7 +533,7 @@ class CanvasSurface implements ViewSurface {
       const context = this.context;
       context.save();
       context.globalAlpha = alpha;
-      context.drawImage(ring, x - diameter / 2, y - diameter / 2, diameter, diameter);
+      context.drawImage(this.shrunk(ring, diameter, diameter), x - diameter / 2, y - diameter / 2, diameter, diameter);
       context.restore();
       return;
     }

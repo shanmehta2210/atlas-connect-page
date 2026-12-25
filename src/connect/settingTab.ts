@@ -4,6 +4,7 @@ import {
 import { DEFAULT_ONLINE_SETTINGS, formatTurnServers, parseTurnServers, type OnlineSettings } from '../app/online/onlineSettings';
 import { NEW_TABLE_KEY_LABEL, newTableKey } from './newTableKey';
 import type { ConnectSettingsStore } from './settingsStore';
+import { canOpenDoor, NO_PROGRAM_TEXT, tryDoor } from './door/openDoor';
 import { checkRelay, relayAnswerText, relaysText } from './relayCheck';
 import { CHECK_SESSION_LABEL } from '../app/online/ui/onlineCopy';
 import { sessionCheck } from '../app/online/ui/sessionCheckSlot';
@@ -73,7 +74,7 @@ export class ConnectSettingTab extends PluginSettingTab {
   private rows(): SettingRow[] {
     const notice = this.sharingNotice();
     return [
-      ...(sessionCheck.open ? [this.checkRow()] : []), this.signalingRow(), this.addressRow(), this.keyRow(), this.relayRow(), this.pageRow(), this.nameRow(), this.tableKeyRow(), this.campaignRow(),
+      ...(sessionCheck.open ? [this.checkRow()] : []), this.signalingRow(), this.addressRow(), this.keyRow(), this.secondWayRow(), this.relayRow(), this.pageRow(), this.nameRow(), this.tableKeyRow(), this.campaignRow(),
       ...(notice ? [this.sharingRow(notice)] : []), this.propertiesRow(), this.imagesRow(), this.logRow(),
     ];
   }
@@ -169,6 +170,28 @@ export class ConnectSettingTab extends PluginSettingTab {
             toggle.toggleEl.setAttribute('aria-label', 'Use TLS');
           });
         return this.ownServerFields(setting, fields);
+      },
+    };
+  }
+
+  private secondWayRow(): SettingRow {
+    return {
+      name: 'Second way in',
+      desc: 'For players whose network blocks direct connections, without an account or a relay of your own. Each session then also opens a tunnel through Cloudflare, which the join link carries; players are let through it only when the direct way fails. What passes is sealed with a key only the link holds. Needs Cloudflare\'s free program "cloudflared" on this computer.',
+      aliases: ['tunnel', 'cloudflare', 'cloudflared', 'firewall', 'blocked'],
+      render: (setting) => {
+        setting.addToggle((toggle) => {
+          toggle.toggleEl.setAttribute('aria-label', 'Open a second way in');
+          toggle.setValue(this.settings.get().secondWay).onChange((secondWay) => {
+            this.settings.set({ secondWay });
+            if (secondWay && !canOpenDoor()) new Notice(`${NO_PROGRAM_TEXT} Install it, then press Check.`, 15_000);
+          });
+        }).addButton((button) => button.setButtonText('Check').onClick(async () => {
+          button.setDisabled(true).setButtonText('Checking…');
+          const { works, text } = await tryDoor();
+          button.setDisabled(false).setButtonText('Check');
+          new Notice(works && !this.settings.get().secondWay ? `${text} Switch it on first.` : text, 20_000);
+        }));
       },
     };
   }

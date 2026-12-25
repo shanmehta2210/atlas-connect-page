@@ -32,11 +32,17 @@ describe('a player whose network blocks them', () => {
     const now = vi.spyOn(performance, 'now').mockReturnValue(1_000);
     tell({ code: 'player-blocked', message: 'x' });
     tell({ code: 'player-blocked', message: 'x' });
-    expect(notices).toEqual([expect.stringContaining('A relay lets them in')]);
+    expect(notices).toEqual([expect.stringMatching(/phone's hotspot.*a relay/)]);
     now.mockReturnValue(62_000);
     tell({ code: 'player-blocked', message: 'x' });
     expect(notices).toHaveLength(2);
     expect(onlineSessionStore.getState().error).toBeNull();
+  });
+
+  it('is told as a matter of the own network where they are beside the GM', async () => {
+    const tell = await hosting({ playerPageUrl: 'https://page.example/' });
+    tell({ code: 'same-network', message: 'x' });
+    expect(notices).toEqual([expect.stringContaining('on your own Wi-Fi')]);
   });
 
   it('is told as the relay failing where there is one', async () => {

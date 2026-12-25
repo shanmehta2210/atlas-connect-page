@@ -28,6 +28,7 @@ import { webIdentityCrypto, type IdentityCrypto } from '../sharing/identity/iden
 import { JoinIdentity, type SessionIdentity } from '../sharing/identity/JoinIdentity';
 import type { ClientTransport } from '../transport/types';
 import { createPeerClient } from '../transport/PeerTransport';
+import { clientByBothWays } from '../transport/waysIn';
 import { catchUp, startJoinedSession, type FlowHost, type Joined } from './joinFlow';
 import { isInSession, joinedSessionStore } from './joinedSessionStore';
 import { keyPerHost } from './keyPerHost';
@@ -124,7 +125,7 @@ export class OnlineJoinService {
       isCurrent: (joined) => this.joined === joined,
       sink: () => this.sink,
       changed: (joined, state) => this.changed(joined, state),
-      createClient: (server) => this.createClient(server),
+      createClient: ({ server, door }) => clientByBothWays(this.createClient(server), door),
       clientVersion,
       shareHandler: () => this.shareHandler,
       playerColor: () => this.playerColor(),

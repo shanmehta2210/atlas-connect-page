@@ -6,7 +6,7 @@ function fakeCanvas(fields: Record<string, unknown> = {}): { canvas: HTMLCanvasE
   const context = new Proxy(fields, {
     get: (target, key: string) => (key in target ? target[key] : (...args: unknown[]): unknown => {
       calls.push(`${key}(${args.map((arg) => (typeof arg === 'number' || typeof arg === 'string' ? arg : typeof arg)).join(',')})`);
-      return key === 'measureText' ? { width: 42 } : undefined;
+      return key === 'measureText' ? { width: 42 } : key === 'getTransform' ? { a: 1, b: 0 } : undefined;
     }),
     set: (target, key: string, value: unknown) => {
       target[key] = value;
@@ -25,6 +25,37 @@ describe('canvas surface', () => {
     expect(calls.filter((call) => call.startsWith('arcTo'))).toHaveLength(4);
     expect(calls).toContain('arcTo(20,0,20,10,5)');
     expect(calls).toContain('fill()');
+  });
+
+  it('draws a picture much smaller than it is from copies halved step by step, made once, and moving art from itself', () => {
+    const made: Array<{ width: number; height: number; from: unknown[] }> = [];
+    const drawn: unknown[] = [];
+    const context = { save: vi.fn(), restore: vi.fn(), getTransform: () => ({ a: 0.5, b: 0 }), drawImage: (source: unknown) => { drawn.push(source); } };
+    const canvas = {
+      getContext: () => context,
+      cloneNode: () => {
+        const copy = { width: 0, height: 0, from: [] as unknown[], getContext: () => ({ drawImage: (source: unknown) => { copy.from.push(source); } }) };
+        made.push(copy);
+        return copy;
+      },
+    } as unknown as HTMLCanvasElement;
+    const surface = createCanvasSurface(canvas)!;
+    const art = { width: 1000, height: 800 } as unknown as ImageBitmap;
+    // 200 wide in the scene, at half size: 100 pixels on the screen, so the copy of 125 is the one.
+    surface.image(art, 0, 0, 200, 160, null, { still: true });
+    expect(made.map(({ width, height }) => [width, height])).toEqual([[500, 400], [250, 200], [125, 100]]);
+    expect(made.map(({ from }) => from)).toEqual([[art], [made[0]], [made[1]]]);
+    expect(drawn).toEqual([made[2]]);
+    // Nearer: a larger copy that is there. Again, and nothing new is made.
+    surface.image(art, 0, 0, 600, 480, null, { still: true });
+    surface.image(art, 0, 0, 200, 160, null, { still: true });
+    expect(drawn.slice(1)).toEqual([made[0], made[2]]);
+    expect(made).toHaveLength(3);
+    // Near its own size, or moving: itself.
+    surface.image(art, 0, 0, 1800, 1440, null, { still: true });
+    surface.image(art, 0, 0, 200, 160, null, { still: false });
+    surface.image(art, 0, 0, 200, 160, null);
+    expect(drawn.slice(3)).toEqual([art, art, art]);
   });
 
   it('restores the context when a shape cannot be traced', () => {
@@ -141,7 +172,8 @@ describe("Atlas's token ring on the canvas", () => {
     expect(calls).toContain('drawImage(object,-25,-15,70,70)');
     expect(calls.filter((call) => call.startsWith('drawImage'))).toHaveLength(1);
     surface.tokenRing(10, 20, 70, 62, '#e93147');
-    expect(created.filter((entry) => entry.tag === 'canvas')).toHaveLength(1);
+    // (Its smaller copies are canvases of their own, without a colour.)
+    expect(created.filter(({ calls: made }) => made?.includes('globalCompositeOperation=multiply'))).toHaveLength(1);
     spy.mockRestore();
   });
 });

@@ -42,12 +42,21 @@ describe('two devices behind one router', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('leaves the neighbours alone for a player from elsewhere, and stops looking in the end', () => {
+  it('gives a player who is not known to be near a moment to get in, then tries the neighbours all the same, and stops looking in the end', () => {
     const w = connection(PC, PHONE.replace('203.0.113.7', '198.51.100.2'));
     reachOut(w.pc, () => ['192.168.50.33']);
-    vi.advanceTimersByTime(60_000);
+    vi.advanceTimersByTime(500);
     expect(w.added).toEqual([]);
+    vi.advanceTimersByTime(60_000);
+    expect(w.added).toHaveLength(1);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('reaches the phone that gives the hotspot, which names the address of its mobile network and not the one beside the computer', () => {
+    const w = connection(`v=0\r\n${line('10.171.0.95', 50000, 'host')}`, `v=0\r\n${line('192.0.0.4', 55725, 'host')}${line('198.51.100.2', 7000, 'srflx', ' raddr 192.0.0.4 rport 55725')}`);
+    reachOut(w.pc, () => ['10.171.0.156']);
+    vi.advanceTimersByTime(1500);
+    expect(w.added).toEqual([expect.stringMatching(/ 10\.171\.0\.156 55725 typ host$/)]);
   });
 
   it("reads the system's list: devices of a private network that answered", () => {

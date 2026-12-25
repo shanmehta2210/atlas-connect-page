@@ -48,6 +48,8 @@ export interface ImageLook {
   alpha?: number;
   /** Luminance grey, dimmed and cooled slightly, so the creature reads as lifeless. */
   lifeless?: boolean;
+  /** The picture stays as it is (no video, no animation): drawn small it is taken from a smaller copy kept of it, so that it is not grainy. */
+  still?: boolean;
 }
 
 /** Pixels worked out in code: straight (not premultiplied) RGBA, row by row. */

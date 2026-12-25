@@ -22,7 +22,7 @@ describe('tokens layer', () => {
   it("clips the art to its circle, cover-fit, under Atlas's glass dome and ring texture at Atlas's size", () => {
     expect(draw({ t1: playerToken() }, true).calls).toEqual([
       { op: 'push', x: 100, y: 100, rotation: 0, scale: 1 },
-      { op: 'image', image: art.image, x: -62, y: -31, width: 124, height: 62, clip: { x: 0, y: 0, radius: 31 } },
+      { op: 'image', image: art.image, x: -62, y: -31, width: 124, height: 62, clip: { x: 0, y: 0, radius: 31 }, look: { still: true } },
       { op: 'pop' },
       { op: 'glassDome', x: 100, y: 100, size: 62 },
       // The art's 62 plus the 4 px stroke on each side, as SpriteFactory.createTokenRing sizes its sprite.
@@ -45,7 +45,7 @@ describe('tokens layer', () => {
   it("shows ring-less art whole, contain-fit, without the dome, as Atlas shows unframed art", () => {
     expect(draw({ t1: playerToken({ ring: null }) }, true).calls).toEqual([
       { op: 'push', x: 100, y: 100, rotation: 0, scale: 1 },
-      { op: 'image', image: art.image, x: -31, y: -15.5, width: 62, height: 31, clip: null },
+      { op: 'image', image: art.image, x: -31, y: -15.5, width: 62, height: 31, clip: null, look: { still: true } },
       { op: 'pop' },
     ]);
   });
@@ -91,7 +91,7 @@ describe('tokens layer', () => {
 
   it("greys a downed token's art and ring as Atlas does and marks it with Atlas's skull, upright, whether or not it shows a bar", () => {
     const surface = draw({ t1: playerToken({ rotation: 90, downed: true }) }, true);
-    expect(surface.ops('image').map(({ look }) => look)).toEqual([undefined, { lifeless: true, alpha: 1 }]);
+    expect(surface.ops('image').map(({ look }) => look)).toEqual([{ still: true }, { lifeless: true, alpha: 1 }]);
     expect(surface.ops('tokenRing').map(({ look }) => look)).toEqual([undefined, { lifeless: true, alpha: 1 }]);
     expect(surface.ops('downedEmblem')).toEqual([{ op: 'downedEmblem', x: 100, y: 100, size: 62, alpha: DOWNED_MOTION.emblemOpacity }]);
     expect(draw({ t1: playerToken() }).calls.some((call) => call.op === 'downedEmblem')).toBe(false);

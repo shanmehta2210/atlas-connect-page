@@ -1,9 +1,11 @@
 /**
- * Join links: `<page>#id=<gm id>[&table=<table id>][&signal=...][&ice=...]`. Everything sits in the
+ * Join links: `<page>#id=<gm id>[&table=<table id>][&signal=...][&ice=...][&door=...]`. Everything sits in the
  * fragment, which browsers never send to the page's host. Shared with the web
  * player page, so it imports no Obsidian code.
  */
-import { DEFAULT_STUN, MAX_RELAYS, peerServerOptions, validTurnServer, type OnlineSettings } from './onlineSettings';
+import { DEFAULT_STUN, isPublicStun, MAX_RELAYS, SECOND_STUN, peerServerOptions, validTurnServer, type OnlineSettings } from './onlineSettings';
+import { isDoorHost, type DoorAddress } from './transport/doorClient';
+import { secretOf } from './transport/doorSeal';
 import { PEER_ID_PATTERN, type PeerServerOptions } from './transport/peerOptions';
 
 export interface JoinTarget {
@@ -11,6 +13,8 @@ export interface JoinTarget {
   server: PeerServerOptions;
   /** The GM's table id (sharing between Obsidian clients); null for older links or a malformed value. */
   tableId: string | null;
+  /** The session's second way in; null for a link without one. */
+  door: DoorAddress | null;
 }
 
 const TABLE_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -24,10 +28,11 @@ type SignalOptions = Omit<PeerServerOptions, 'iceServers'>;
 
 /**
  * What a session's player key is kept under: the GM's id, and the signalling server where the link names one of its own.
- * A link to the same id through another server never gets the key that opens the player's place at the real table.
+ * A link to the same id through another server, or with another second way in, never gets the key that opens the
+ * player's place at the real table.
  */
-export function sessionKeyName({ hostId, server }: Pick<JoinTarget, 'hostId' | 'server'>): string {
-  const own = [server.host, server.port, server.path, server.key, server.secure];
+export function sessionKeyName({ hostId, server, door }: Pick<JoinTarget, 'hostId' | 'server'> & Partial<Pick<JoinTarget, 'door'>>): string {
+  const own = [server.host, server.port, server.path, server.key, server.secure, ...(door ? [door.host, door.secret] : [])];
   return own.every((part) => part === undefined) ? hostId : `${hostId}@${JSON.stringify(own.map((part) => part ?? null))}`;
 }
 
@@ -75,15 +80,25 @@ function fromBase64Url(text: string): unknown {
   return JSON.parse(new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0))));
 }
 
-export function buildJoinUrl(pageUrl: string, hostId: string, settings: OnlineSettings, tableId: string | null = null): string {
+/** `door=<name>_<secret>`: the tunnel's name without the part all of them share. */
+const DOOR_DOMAIN = '.trycloudflare.com';
+
+function doorIn(text: string | null): DoorAddress | null {
+  const [name = '', secret = ''] = [text?.slice(0, text.indexOf('_')), text?.slice(text.indexOf('_') + 1)];
+  const host = `${name}${DOOR_DOMAIN}`;
+  return text?.includes('_') && isDoorHost(host) && secretOf(secret) ? { host, secret } : null;
+}
+
+export function buildJoinUrl(pageUrl: string, hostId: string, settings: OnlineSettings, tableId: string | null = null, door: DoorAddress | null = null): string {
   if (!validHostId(hostId)) throw new Error('Invalid host id');
   const base = pageUrl.split('#')[0];
   const { iceServers, ...server } = peerServerOptions(settings);
   const params = [`id=${hostId}`];
   if (tableId && TABLE_ID_PATTERN.test(tableId)) params.push(`table=${tableId}`);
   if (Object.keys(server).length) params.push(`signal=${toBase64Url(server)}`);
-  const relays = iceServers.filter((ice) => ice.urls !== DEFAULT_STUN).slice(0, MAX_RELAYS);
+  const relays = iceServers.filter((ice) => !isPublicStun(ice.urls)).slice(0, MAX_RELAYS);
   if (relays.length) params.push(`ice=${toBase64Url(relays)}`);
+  if (door) params.push(`door=${door.host.slice(0, -DOOR_DOMAIN.length)}_${door.secret}`);
   return `${base}#${params.join('&')}`;
 }
 
@@ -101,8 +116,10 @@ export function parseJoinFragment(hash: string): JoinTarget | null {
     const table = params.get('table');
     return {
       hostId,
-      server: { ...server, iceServers: [{ urls: DEFAULT_STUN }, ...relays] },
+      server: { ...server, iceServers: [{ urls: DEFAULT_STUN }, { urls: SECOND_STUN }, ...relays] },
       tableId: table && TABLE_ID_PATTERN.test(table) ? table : null,
+      // A second way in that is none leaves the first: the link still works.
+      door: doorIn(params.get('door')),
     };
   } catch {
     return null;

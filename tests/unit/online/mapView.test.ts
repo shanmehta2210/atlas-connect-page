@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CameraController } from '../../../src/app/online/view/CameraController';
 import { MapView, type MapViewOptions } from '../../../online-client/mapView.mts';
 import { MOVE_REFUSED_TEXT, REFUSED_NOTICE_MS } from '../../../src/app/online/view/TokenMoves';
 import { fakeFrames, RecordingSurface } from './recordingSurface';
-import { playerScene } from './sceneFixtures';
+import { playerScene, playerToken } from './sceneFixtures';
 
 function pointer(target: EventTarget, type: string, x: number, y: number): void {
   const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0 });
@@ -14,7 +15,7 @@ function setup(extra: Partial<MapViewOptions> = {}) {
   document.body.innerHTML = [
     '<section><canvas id="map"></canvas>',
     '<div id="view-buttons" hidden><button id="follow-gm" type="button">Follow GM</button>',
-    '<button id="fit-map" type="button">Fit map</button></div>',
+    '<button id="fit-map" type="button">Fit map</button><button id="locate-token" type="button" hidden>Locate token</button></div>',
     '<p id="move-notice" hidden></p>',
     '<button id="menu-button" type="button">Menu</button></section>',
   ].join('');
@@ -26,7 +27,7 @@ function setup(extra: Partial<MapViewOptions> = {}) {
   const sent: Array<[string, number, number]> = [];
   const view = new MapView({
     canvas, surface, images: () => null, frames, isHidden: () => false,
-    viewButtons: element('view-buttons'), followButton: element('follow-gm'), fitButton: element('fit-map'),
+    viewButtons: element('view-buttons'), followButton: element('follow-gm'), fitButton: element('fit-map'), locateButton: element('locate-token'),
     sendMove: (tokenId, x, y) => {
       sent.push([tokenId, x, y]);
       return true;
@@ -37,7 +38,7 @@ function setup(extra: Partial<MapViewOptions> = {}) {
   });
   return {
     view, canvas, surface, frames, sent, notice: element('move-notice'),
-    buttons: element('view-buttons'), follow: element<HTMLButtonElement>('follow-gm'), menu: element('menu-button'),
+    buttons: element('view-buttons'), follow: element<HTMLButtonElement>('follow-gm'), locate: element<HTMLButtonElement>('locate-token'), menu: element('menu-button'),
   };
 }
 
@@ -153,6 +154,24 @@ describe('MapView', () => {
     t.view.setScene(null);
     expect(t.buttons.hidden).toBe(true);
   });
+  it('offers Locate token while the player controls one here, also while following the GM, and goes from one to the next', () => {
+    const t = setup();
+    const look = vi.spyOn(CameraController.prototype, 'lookCloserAt');
+    const scene = playerScene({ tokens: { t1: playerToken(), t2: playerToken({ x: 700, y: 300 }) } });
+    t.view.setScene(scene);
+    expect([t.buttons.hidden, t.locate.hidden]).toEqual([true, true]);
+    t.view.setControlled(['t2', 't1', 'elsewhere']);
+    expect([t.buttons.hidden, t.locate.hidden]).toEqual([false, false]);
+    expect(t.buttons.classList.contains('is-following')).toBe(true);
+    for (let press = 0; press < 3; press += 1) t.locate.click();
+    expect(look.mock.calls.map(([{ x, y }]) => [x, y])).toEqual([[100, 100], [700, 300], [100, 100]]);
+    expect(look.mock.calls[0]![1]).toBe(scene.map.cellSize * 12);
+    expect(t.buttons.classList.contains('is-following')).toBe(false);
+    t.view.setControlled(['elsewhere']);
+    expect([t.buttons.hidden, t.locate.hidden]).toEqual([false, true]);
+    look.mockRestore();
+  });
+
   it('stops listening once disposed', () => {
     const t = setup();
     t.view.setScene(playerScene());
@@ -175,7 +194,7 @@ describe('MapView', () => {
     expect(tokenId).toBe('t1');
     expect(x).toBeCloseTo(100 + 100 / 0.71);
     expect(y).toBeCloseTo(100);
-    expect(t.buttons.hidden).toBe(true);
+    expect(t.buttons.classList.contains('is-following')).toBe(true);
   });
 
   it('shows a grab hand over a controlled token, and grabbing while it is held', () => {

@@ -2,6 +2,8 @@
  * How the online sessions reach each other. The sessions only know these
  * interfaces; PeerJS (PeerTransport) and tests (MemoryTransport) provide them.
  */
+import type { DoorAddress } from './doorClient';
+
 export type Channel = 'control' | 'assets';
 export type Unsubscribe = () => void;
 
@@ -38,14 +40,16 @@ export interface PeerLink {
 
 export interface HostTransport {
   readonly id: string;
+  /** The session's second way in, for its join link; none without one. */
+  readonly door?: DoorAddress;
   onConnection(cb: (link: PeerLink) => void): Unsubscribe;
   onError(cb: (error: TransportError) => void): Unsubscribe;
   close(): void;
 }
 
 export interface ClientTransport {
-  /** Must settle (resolve or reject) within a bounded time; PlayerSession relies on it for its give-up. */
-  connect(hostId: string): Promise<PeerLink>;
+  /** Must settle (resolve or reject) within a bounded time; PlayerSession relies on it for its give-up. `signal` calls it off. */
+  connect(hostId: string, signal?: AbortSignal): Promise<PeerLink>;
 }
 
 /** One channel of a link, for code that must reach nothing else of it (the image server). */

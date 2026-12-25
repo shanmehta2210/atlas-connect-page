@@ -41,7 +41,7 @@ const DOOR_TEXTS: Readonly<Record<DoorRefusal, string>> = {
 export const doorRefusedText = (reason?: DoorRefusal): string => (reason ? DOOR_TEXTS[reason] : 'That door stays as it is.');
 
 const DENIED_TEXT = 'The GM did not let you in.';
-const UNREACHABLE_TEXT = "Your network and your GM's could not connect. Try another network (mobile data in place of Wi-Fi, or the other way round) and turn off a VPN. If it stays like this, ask your GM to add a relay in Connect's settings.";
+const UNREACHABLE_TEXT = "Your network and your GM's could not connect. Try another network (mobile data in place of Wi-Fi, on a computer your phone's hotspot) and turn off a VPN. If it stays like this, ask your GM to switch on \"Second way in\" in Connect's settings and send you the new link.";
 const SAME_NETWORK_TEXT = "You are on the same Wi-Fi as your GM, and something there keeps your device away from theirs: the firewall of the GM's computer, or the router. Turn Wi-Fi off and use mobile data, then open the link again. A VPN on either side can be the cause too.";
 const NOT_OPEN_TEXT = 'This link is not open just now. Your GM may have started again: ask for the newest link.';
 const REASONS: Record<string, string> = {

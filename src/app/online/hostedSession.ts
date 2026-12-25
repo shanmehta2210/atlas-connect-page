@@ -37,6 +37,7 @@ import { IdentityDesk } from './sharing/people/IdentityDesk';
 import type { PeopleBook } from './sharing/people/PeopleBook';
 import type { PeerServerOptions } from './transport/PeerTransport';
 import { PLAYER_BLOCKED, SAME_NETWORK, type HostTransport } from './transport/types';
+import { DOOR_CLOSED } from './transport/waysIn';
 import type { JoinRequestInfo } from './ui/joinRequestNotice';
 import { showRestNotice } from './ui/restNotice';
 import type { TableNote } from './tools/SheetPlays';
@@ -48,7 +49,9 @@ import { ArViewRelay } from './tools/ArViewRelay';
 
 const BAD_PAGE_URL = "The player page address in Connect for Atlas VTT's settings isn't a valid web address.";
 const RELAY_TOO_LONG = 'Your relay (TURN) settings are too long for a join link — remove some.';
-const BLOCKED_TEXT = "Someone could not get in: their network lets no direct connection to you through. A relay lets them in: Connect's settings, relay (TURN) servers.";
+const BLOCKED_TEXT = "Someone could not get in: their network lets no direct connection to you through. Quickest: they join over their phone's hotspot. For good: turn on the second way in, or a relay, in Connect's settings.";
+const BLOCKED_WITH_DOOR_TEXT = "Someone could not get in, not by the second way either. What works mostly: their phone's hotspot, and no VPN.";
+const DOOR_CLOSED_TEXT = 'The second way in closed. Players who came in by it need the link of a new session.';
 const BLOCKED_WITH_RELAY_TEXT = "Someone could not get in, not even through your relay. Check it in Connect's settings, relay (TURN) servers.";
 const BLOCKED_NEAR_TEXT = "Someone on your own Wi-Fi could not get in: this computer's firewall or your router keeps their device away. On mobile data they get in.";
 /** The GM is told of players who cannot get in this often at most. */
@@ -206,7 +209,7 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
   let joinUrl: string;
   let linkWorks: boolean;
   try {
-    joinUrl = buildJoinUrl(online.playerPageUrl, host.id, online, identity?.id ?? null);
+    joinUrl = buildJoinUrl(online.playerPageUrl, host.id, online, identity?.id ?? null, host.door ?? null);
     linkWorks = parseJoinFragment(new URL(joinUrl).hash) !== null;
   } catch {
     host.close();
@@ -235,6 +238,10 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
   let blockedAt = -Infinity;
   const stopErrors = host.onError((error) => {
     if (!env.isCurrent()) return;
+    if (error.code === DOOR_CLOSED) {
+      new Notice(DOOR_CLOSED_TEXT, 20_000);
+      return;
+    }
     if (error.code !== PLAYER_BLOCKED && error.code !== SAME_NETWORK) {
       onlineSessionStore.setState({ error: error.message });
       return;
@@ -242,7 +249,7 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
     // Their browser tries again when they do: told once in a while, not for every try.
     if (performance.now() - blockedAt < BLOCKED_NOTICE_MS) return;
     blockedAt = performance.now();
-    new Notice(error.code === SAME_NETWORK ? BLOCKED_NEAR_TEXT : online.turnServers.length > 0 ? BLOCKED_WITH_RELAY_TEXT : BLOCKED_TEXT, 20_000);
+    new Notice(host.door ? BLOCKED_WITH_DOOR_TEXT : error.code === SAME_NETWORK ? BLOCKED_NEAR_TEXT : online.turnServers.length > 0 ? BLOCKED_WITH_RELAY_TEXT : BLOCKED_TEXT, 20_000);
   });
   session.start();
   const notify = (message: string): void => { new Notice(message); };

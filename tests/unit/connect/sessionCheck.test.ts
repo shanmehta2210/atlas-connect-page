@@ -40,13 +40,20 @@ describe('the check before a session', () => {
     expect(await wrong({ atlasVersion: '9.9.9' })).toEqual([`look: Atlas is 9.9.9; this Connect was tried with ${TRIED_ATLAS}.`]);
     expect(await wrong({ address: () => Promise.resolve(false) })).toEqual(['look: Your own network may block direct connections.']);
     expect(await wrong({ relay: () => Promise.resolve({ works: false, why: 'login' }) })).toEqual(['bad: Your relay does not accept its name and password.']);
-    expect(await wrong({ settings: { ...DEFAULT_ONLINE_SETTINGS } })).toEqual(['look: The player page is older than this Connect, or another page.', 'look: No relay is set up.']);
+    expect(await wrong({ settings: { ...DEFAULT_ONLINE_SETTINGS } })).toEqual(['look: The player page is older than this Connect, or another page.', 'look: There is no second way in and no relay.']);
     expect(await wrong({ map: () => null })).toEqual(['look: No map is open.']);
     expect(await wrong({ map: () => ({ name: 'Cave', daggerheart: false, fear: false, duality: false }) })).toEqual([]);
     expect(await wrong({ map: () => ({ name: 'Cave', daggerheart: true, fear: false, duality: true }) })).toEqual(['look: This map has no counter called "Fear".']);
     expect(await wrong({ campaign: () => Promise.resolve(null) })).toEqual(['look: No campaign will be played.']);
     expect(await wrong({ heroes: () => Promise.resolve([]) })).toEqual(['look: No token of your library is marked as a player character.']);
     expect(await wrong({ heroes: () => Promise.resolve([{ name: 'Ada', missing: 'template' }]) })).toEqual(['look: Ada has no sheet: the note\u2019s sheet template is not in your vault.']);
+  });
+
+  it('says whether the second way in will open', async () => {
+    const settings = { ...DEFAULT_ONLINE_SETTINGS, playerPageUrl: 'https://page.example.org/', secondWay: true };
+    expect(await wrong({ settings, tunnel: () => true })).toEqual([]);
+    expect((await checkSession(all({ settings, tunnel: () => true }))).map(({ text }) => text)).toContainEqual(expect.stringContaining('second way in opens'));
+    expect(await wrong({ settings, tunnel: () => false })).toEqual(['bad: The second way in is on, but its program "cloudflared" is not installed.']);
   });
 
   it('is content with one way through the relay, and goes on when one check breaks', async () => {

@@ -204,7 +204,7 @@ function openHost(options: PeerServerOptions): Promise<HostTransport> {
 /** Joins hosts through PeerJS; each link has its own peer, destroyed when the link closes. */
 export function createPeerClient(options: PeerServerOptions): ClientTransport {
   return {
-    connect: (hostId: string): Promise<PeerLink> => new Promise((resolve, reject) => {
+    connect: (hostId: string, signal?: AbortSignal): Promise<PeerLink> => new Promise((resolve, reject) => {
       const peer = new Peer(peerOptions(options));
       const connections: DataConnection[] = [];
       let settled = false;
@@ -218,6 +218,7 @@ export function createPeerClient(options: PeerServerOptions): ClientTransport {
       };
       // Bounds every path: silent signaling server, or data connections that never open.
       const timer = window.setTimeout(() => fail(new TransportFailure(connections.some(nearby) ? SAME_NETWORK : 'timeout', 'Timed out connecting to the GM')), LINK_OPEN_TIMEOUT_MS);
+      signal?.addEventListener('abort', () => fail(new TransportFailure('aborted', 'Not needed any more')), { once: true });
       peer.on('error', (error: unknown) => fail(asError(error)));
       peer.on('open', () => {
         if (settled) return;

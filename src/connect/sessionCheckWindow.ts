@@ -8,6 +8,7 @@ import { ATLAS_NATIVE_MODAL_CLASSES } from '../app/ui/nativeModal';
 import { linkedCreatures, notePath } from '../../packages/atlas-host/src/sheets/linkedCreature';
 import { checkedText, checkSession, findsAddress, type CheckDeps, type CheckedHero, type CheckLine, type CheckMark } from './sessionCheck';
 import { campaignsIn, LAST_CAMPAIGN, NO_CAMPAIGN } from './stockCampaign';
+import { canOpenDoor } from './door/openDoor';
 import type { StockFear } from './stockFear';
 
 type Rec = Record<string, unknown>;
@@ -62,6 +63,7 @@ export function checkDeps(app: App, { settings, atlas, atlasVersion }: SessionCh
       return { status, text };
     },
     address: () => findsAddress(),
+    tunnel: () => canOpenDoor(),
     map: () => {
       const view = atlas.views.active();
       const path = view?.mapPath;

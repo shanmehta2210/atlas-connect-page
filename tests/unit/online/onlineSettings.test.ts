@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { buildJoinUrl, parseJoinLink } from '../../../src/app/online/joinLink';
-import { DEFAULT_ONLINE_SETTINGS, DEFAULT_STUN, formatTurnServers, parseTurnServers, peerServerOptions, resolveOnlineSettings } from '../../../src/app/online/onlineSettings';
+import { DEFAULT_ONLINE_SETTINGS, DEFAULT_STUN, SECOND_STUN, formatTurnServers, parseTurnServers, peerServerOptions, resolveOnlineSettings } from '../../../src/app/online/onlineSettings';
 
 describe('online settings', () => {
   it('uses the PeerJS cloud and public STUN by default', () => {
-    expect(peerServerOptions(DEFAULT_ONLINE_SETTINGS)).toEqual({ iceServers: [{ urls: DEFAULT_STUN }] });
+    expect(peerServerOptions(DEFAULT_ONLINE_SETTINGS)).toEqual({ iceServers: [{ urls: DEFAULT_STUN }, { urls: SECOND_STUN }] });
   });
 
   it('points at a custom signaling server and adds TURN servers', () => {
@@ -15,7 +15,7 @@ describe('online settings', () => {
     });
     expect(options).toEqual({
       host: 'peer.example.org', port: 443, path: '/myapp', key: 'k', secure: true,
-      iceServers: [{ urls: DEFAULT_STUN }, { urls: 'turn:relay.example.org:3478', username: 'u', credential: 'c' }],
+      iceServers: [{ urls: DEFAULT_STUN }, { urls: SECOND_STUN }, { urls: 'turn:relay.example.org:3478', username: 'u', credential: 'c' }],
     });
   });
 
@@ -49,7 +49,7 @@ describe('online settings', () => {
   it('keeps no more relays than a join link carries', () => {
     const servers = parseTurnServers(Array.from({ length: 12 }, (_, index) => `turn:r${index}.example u c`).join('\n'));
     expect(servers).toHaveLength(8);
-    expect(parseJoinLink(buildJoinUrl('https://page.example/', 'gm-id', { ...DEFAULT_ONLINE_SETTINGS, turnServers: [...servers, ...servers] }))?.server.iceServers).toHaveLength(9);
+    expect(parseJoinLink(buildJoinUrl('https://page.example/', 'gm-id', { ...DEFAULT_ONLINE_SETTINGS, turnServers: [...servers, ...servers] }))?.server.iceServers).toHaveLength(10);
   });
 
   it('reads relay prefixes case-insensitively', () => {
@@ -71,6 +71,7 @@ describe('online settings', () => {
     expect(resolved).toEqual({
       signaling: { mode: 'custom', host: 'h.example', port: 443, path: '/p', key: 'k', secure: false },
       turnServers: [{ urls: 'turn:a.example', username: 'u', credential: 'c' }],
+      secondWay: false,
       playerPageUrl: 'https://p.example/',
       logEvents: false,
       playerName: '',

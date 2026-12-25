@@ -107,6 +107,20 @@ describe('CameraController', () => {
     expect(controller.isFollowing()).toBe(true);
   });
 
+  it('goes nearer to a point so that a given stretch fills the shorter side, and not farther off when it is nearer already', () => {
+    const { controller, advance } = setup();
+    controller.setScreen(SCREEN);
+    controller.setScene(playerScene());
+    const short = Math.min(SCREEN.width, SCREEN.height);
+    controller.lookCloserAt({ x: 300, y: 200 }, short / 2);
+    advance(CAMERA_SETTLE_MS);
+    expect(controller.current()).toEqual({ centerX: 300, centerY: 200, zoom: 2 });
+    expect(controller.isFollowing()).toBe(false);
+    controller.lookCloserAt({ x: 400, y: 200 }, short);
+    advance(CAMERA_SETTLE_MS);
+    expect(controller.current()).toEqual({ centerX: 400, centerY: 200, zoom: 2 });
+  });
+
   it('keeps a look-at point on the map, as a pan does', () => {
     const { controller, advance } = setup();
     controller.setScreen(SCREEN);

@@ -11,7 +11,7 @@ Left out of this copy: the pictures in `docs/media` and the GitHub workflows.
 
 - **On a phone:** the toolbar's menus stay inside the screen, and the line and the shape button no longer offer the same tools. An area marked with a finger stays until it is taken away.
 - **Dice:** one tap rolls Hope and Fear in a Daggerheart game, with advantage or disadvantage; dice have the colours and names of their set. Players roll Hope and Fear while the GM's own dice stay as the collection has them. The GM's log names who rolled. A roll of the GM's that players are shown is thrown as dice on their pages too: all of them with Atlas's own switch "Show my rolls to players", or a single one with **Show players** on its card or the eye beside it in the Table log (or the command **Show my last roll to players**). A player's roll with Fear raises the GM's counter called "Fear" by one, to twelve at most; a reaction roll does not. A roll with disadvantage is thrown on the screen like any other.
-- **Fear and countdowns:** the counters, clocks and timers the GM shows to players are always on their screen, also while a sheet is open: a counter called "Fear" as twelve skulls lighting up (and a beating heart once all twelve are lit), the others as wedges, a ring or a number. Only the GM changes them.
+- **Fear and countdowns:** the counters, clocks and timers the GM shows to players are always on their screen, also while a sheet is open: a counter called "Fear" as twelve skulls lighting up (a wave runs along them once all twelve are lit), the others as wedges, a ring or a number. Only the GM changes them.
 - **Doors:** players see doors and can open and close one while a token of theirs stands beside it. Locked doors stay shut, and a secret door is never told to a player.
 - **Light:** light, darkness and torches look as they do in Atlas, and a moving light moves for players too. Rooms the party only remembers stay dim and half grey, and no lamp lights them.
 - **Sheets:** Atlas's card keeps its columns in every browser, shows the hero's picture, leaves out what its template hides from players, and lays out tables with texts or buttons as one box a row; a roll made from it shows in front of the sheet. A page older than the GM's Connect still shows the sheet and rolls from it, and asks to be reloaded.
@@ -23,14 +23,18 @@ Left out of this copy: the pictures in `docs/media` and the GitHub workflows.
 - **Conditions:** the sheet shows the conditions the GM gave the hero's token, and says when full Stress makes them Vulnerable. A tap on one opens what it does, in the GM's own words: a note named `Conditions` anywhere in the vault, with a heading per condition. The GM reads them with the command **What conditions do** or from a token's own menu.
 - **The table log:** what a player uses that no dice show (an ability, a potion, a rest) is written in the GM's Table log under their name.
 - **Room for everything:** the sheet, the log and the menu stand beside each other and the map makes room; the buttons are at the bottom, and as tabs under an open panel on a phone. The connection only shows when something is wrong with it.
+- **Locate token:** a button beside **Follow GM** and **Fit map** that goes to the player's own token and a little nearer; with several tokens, to the next one at each press.
+- **Tokens from afar:** token pictures stay smooth when the map is zoomed out.
 - **Colours:** seven themes for the page in its menu (light, dark, parchment, midnight, ember, grove, or the device's own).
 - **Your dice:** each player picks colours for their Hope Die, their Fear Die and all others in the page's menu. The GM and the table see the Hope and Fear Dice in them.
 - **Check before a session:** a button in the session window and the settings (and a command) that tries what a session needs: Atlas's version, the player page, the server that brings players in, the way through the network, the relay, the open map with its dice and Fear counter, the campaign and the heroes' sheets.
 - **From map to map:** while hosting, one of Atlas's campaigns is played (setting "Campaign to play"), so tokens marked as player characters keep their values on every map.
 - **Lines and texts on the map:** dashed and dotted lines, arrowheads, outlined and wrapped texts and Atlas's own fonts look as they do in Atlas. One that is only partly in view is sent, and the dark or the fog covers the rest of it, as in Atlas's own player window; one wholly out of view is never sent.
 - **Coming back:** a page that is loaded again, as phones do with one left in the background, joins again by itself. a player who joins again from the same browser under the same name has their place back at once. Under another name the GM is asked first, as a name brings its heroes with it.
+- **Second way in** (off unless switched on; needs Cloudflare's free program `cloudflared` on the GM's computer, no account): with each session a tunnel opens, and the join link carries its address and a key. A player whose network lets no direct connection through comes in by it on their own after four seconds, over ordinary web traffic; everyone else stays connected directly. What passes is sealed with the link's key, so Cloudflare cannot read it. It also lets players in while the server for joining is down.
+- **When joining fails** the page looks at the player's own network and says what it finds: closed to direct connections, a new address for every connection, or open.
 - **Relays:** **Relay (TURN) servers** in the settings takes a provider's text as it is copied, has a **Check** button that asks each relay for real, and keeps the logins on the device, out of the vault's files. A player whose connection fails is told why and what helps.
-- **On the GM's own Wi-Fi:** a browser hides where its device is in the network, and the GM's firewall drops what comes in unasked. The GM's computer now sends first, to the devices it has just heard from (Linux only).
+- **On the GM's own Wi-Fi, or the phone whose hotspot the GM uses:** a browser does not say where in the network its device is, and the GM's firewall drops what comes in unasked. The GM's computer now sends first, to the devices it has just heard from (Linux only).
 - **Safety:** limits on what one player can send or ask for; sent notes and cards are cleaned more strictly (hidden code, marks, web addresses in styles); a session's questions always appear in the GM's main window. Details in [PRIVACY.md](PRIVACY.md).
 - **Speed:** a changed sheet is drawn in about half a second instead of two, without Obsidian standing still.
 
@@ -229,7 +233,8 @@ On Atlas from Community plugins, Connect reads what Atlas leaves reachable, so a
 Connect uses these servers:
 
 - PeerJS cloud signalling (`0.peerjs.com`) to connect players, unless you set your own server;
-- the STUN server `stun.l.google.com:19302`, to find a direct route;
+- the STUN servers `stun.l.google.com:19302` and `stun.cloudflare.com:3478`, to find a direct route;
+- Cloudflare, only with **Second way in** on: a tunnel for players whose direct connection fails, sealed end to end;
 - the player page at `evoljoaobento.github.io/atlas-vtt-connect`;
 - any relay servers you add.
 

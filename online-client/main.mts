@@ -19,12 +19,14 @@ import { loadLaserColor, loadLaserSize, saveLaserColor, saveLaserSize } from '..
 import { OwnRollThrows } from '../src/app/online/page/ownRollThrows';
 import { browserDomHost } from './dice3d/browserDomHost.mts';
 import { FRAMED_TEXT, INCOMPLETE_LINK_TEXT, linkServerText, NAME_PROBLEM_TEXT, NO_CANVAS_TEXT, pageScreen, type PageScreen } from '../src/app/online/page/pageScreen';
+import { networkSight, sightText } from '../src/app/online/page/networkSight';
 import type { BoardDiceOffer, PlayerSession, PlayerSessionState } from '../src/app/online/PlayerSession';
 import { createJoinSession } from '../src/app/online/preview/joinSession';
 import { playerLines } from '../src/app/online/preview/sceneSummary';
 import { normalizePlayerName } from '../src/app/online/protocol';
 import type { PlayerScene } from '../src/app/online/scene/sceneTypes';
 import { createPeerClient } from '../src/app/online/transport/PeerTransport';
+import { clientByBothWays } from '../src/app/online/transport/waysIn';
 import { AssetsPanel, rememberedKeep } from './assetsPanel.mts';
 import { createCanvasSurface } from '../src/app/online/view/canvasSurface';
 import { CountersView } from './countersView.mts';
@@ -79,6 +81,8 @@ const followButton = element<HTMLButtonElement>('follow-gm');
 const fitButton = element<HTMLButtonElement>('fit-map');
 followButton.prepend(iconElement(toolIconUrl('locate-fixed')));
 fitButton.prepend(iconElement(toolIconUrl('maximize')));
+const locateButton = element<HTMLButtonElement>('locate-token');
+locateButton.prepend(iconElement(toolIconUrl('circle-user-round')));
 /** Set once the player joins; until then a drop, a laser or a roll has nowhere to go. */
 let session: PlayerSession | null = null;
 /** A cutscene runs: the tools are locked. */
@@ -97,7 +101,7 @@ let boardDice: BoardDiceOffer | null = null;
 // it asks the loader every time, so a released image is never drawn.
 const mapOptions = (): MapViewOptions => ({
     canvas, surface: createCanvasSurface(canvas) ?? surface!, images: (id) => loader.image(id),
-    viewButtons: element('view-buttons'), followButton, fitButton,
+    viewButtons: element('view-buttons'), followButton, fitButton, locateButton,
     sendMove: (tokenId, x, y) => session?.sendTokenMove(tokenId, x, y) ?? false,
     sendLaser: (points, lifted, dt, color, size) => session?.sendLaser(points, lifted, dt, color, size) ?? false,
     sendPing: (x, y) => session?.sendPing(x, y) ?? false,
@@ -427,6 +431,11 @@ function render(state: PlayerSessionState): void {
   }
   fillList(playerList, playerLines(state.players));
   renderScene();
+  // Never got in: the page looks at its own network, and says what it finds.
+  if (state.status === 'lost' && (state.reason ?? 'unreachable') === 'unreachable') {
+    const said = status.textContent;
+    void networkSight().then((sight) => { if (status.textContent === said) status.textContent = `${said}${sightText(sight)}`; });
+  }
   // The scene is cleared from the view first; then it stops drawing and frees the fog image.
   if (ended) map?.dispose();
 }
@@ -506,7 +515,7 @@ if (window.top !== window.self) {
       // One key per GM session, so different GMs cannot recognise or pose as the same player.
       playerKey: playerKeyFor(sessionKeyName(target)),
       clientVersion: VERSION,
-      transport: createPeerClient(target.server),
+      transport: clientByBothWays(createPeerClient(target.server), target.door),
       onChange: render,
       onScene: (next) => {
         log.event('scene', { sceneId: next?.sceneId ?? null, tokens: next ? Object.keys(next.tokens).length : 0 });

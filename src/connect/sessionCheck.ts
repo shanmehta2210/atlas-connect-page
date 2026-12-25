@@ -4,7 +4,7 @@
  * whether this Atlas is the one it was tried with. Each answer is one line that says what to do about it. Nothing is
  * changed and no session is started.
  */
-import { DEFAULT_STUN, type OnlineSettings, type TurnServer } from '../app/online/onlineSettings';
+import { DEFAULT_STUN, SECOND_STUN, type OnlineSettings, type TurnServer } from '../app/online/onlineSettings';
 import { buildOfPage, CONNECT_BUILD } from '../app/online/pageBuild';
 import { checkRelay, relayAnswerText, type RelayAnswer } from './relayCheck';
 
@@ -29,11 +29,13 @@ export interface CheckedHero {
 }
 
 export interface CheckDeps {
-  settings: Pick<OnlineSettings, 'signaling' | 'turnServers' | 'playerPageUrl'>;
+  settings: Pick<OnlineSettings, 'signaling' | 'turnServers' | 'playerPageUrl'> & Partial<Pick<OnlineSettings, 'secondWay'>>;
   atlasVersion: string | null;
   /** Reads a web page; throws where it does not answer. */
   read: (url: string) => Promise<{ status: number; text: string }>;
   relay?: (server: TurnServer) => Promise<RelayAnswer>;
+  /** Whether the program the second way in needs is installed. */
+  tunnel?: () => boolean;
   /** Whether this computer finds its own address on the internet. */
   address?: () => Promise<boolean>;
   /** The map open in Atlas now, and what is on it; null where none is open. */
@@ -65,7 +67,7 @@ export function findsAddress(make: (configuration: RTCConfiguration) => RTCPeerC
   return new Promise((resolve) => {
     let connection: RTCPeerConnection;
     try {
-      connection = make({ iceServers: [{ urls: DEFAULT_STUN }] });
+      connection = make({ iceServers: [{ urls: DEFAULT_STUN }, { urls: SECOND_STUN }] });
     } catch {
       resolve(false);
       return;
@@ -120,19 +122,22 @@ async function signalingLine({ settings, read, now = () => performance.now() }: 
 async function addressLine({ address }: CheckDeps): Promise<CheckLine | null> {
   if (!address) return null;
   return await address() ? good('Your network lets players connect to you directly.')
-    : look('Your own network may block direct connections.', 'Players then need a relay to get in.');
+    : look('Your own network may block direct connections.', 'Players then need the second way in, or a relay (both in the settings).');
 }
 
-async function relayLines({ settings, relay = checkRelay }: CheckDeps): Promise<CheckLine[]> {
+async function relayLines({ settings, relay = checkRelay, tunnel = () => true }: CheckDeps): Promise<CheckLine[]> {
   const { turnServers } = settings;
-  if (turnServers.length === 0) return [look('No relay is set up.', 'Most players do not need one. One whose network blocks direct connections cannot get in without it.')];
+  const { secondWay } = settings;
+  if (secondWay && !tunnel()) return [bad('The second way in is on, but its program "cloudflared" is not installed.', 'Install it, or switch the second way in off in the settings.')];
+  const second = secondWay ? [good('A second way in opens with the session, for players whose network blocks direct connections.')] : [];
+  if (turnServers.length === 0) return second.length > 0 ? second : [look('There is no second way in and no relay.', 'Most players do not need them. One whose network blocks direct connections cannot get in without: switch on "Second way in" in the settings.')];
   const answers = await Promise.all(turnServers.map((server) => relay(server)));
   const works = answers.filter((answer) => answer.works).length;
-  if (works === turnServers.length) return [good(works === 1 ? `Your relay ${relayAnswerText(turnServers[0]!, answers[0]!)}.` : `All ${works} addresses of your relay work.`)];
+  if (works === turnServers.length) return [...second, good(works === 1 ? `Your relay ${relayAnswerText(turnServers[0]!, answers[0]!)}.` : `All ${works} addresses of your relay work.`)];
   // One way that works is enough for a player.
-  if (works > 0) return [good(`Your relay works by ${works} of its ${turnServers.length} addresses.`)];
+  if (works > 0) return [...second, good(`Your relay works by ${works} of its ${turnServers.length} addresses.`)];
   const login = answers.some((answer) => !answer.works && answer.why === 'login');
-  return [bad(login ? 'Your relay does not accept its name and password.' : 'Your relay does not answer.', 'Copy it again from your relay\u2019s page into "Relay (TURN) servers" in the settings.')];
+  return [...second, bad(login ? 'Your relay does not accept its name and password.' : 'Your relay does not answer.', 'Copy it again from your relay\u2019s page into "Relay (TURN) servers" in the settings.')];
 }
 
 function mapLines(map: ReturnType<CheckDeps['map']>): CheckLine[] {

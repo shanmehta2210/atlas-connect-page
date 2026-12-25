@@ -22,6 +22,8 @@ import { registerConditions } from './conditionsWindow';
 import type { HeroNumbers } from './heroNumbers';
 import { lanNeighbours } from './lanNeighbours';
 import { createPeerHost } from '../app/online/transport/PeerTransport';
+import { hostByBothWays } from '../app/online/transport/waysIn';
+import { secondWayIn } from './door/secondWayIn';
 import { TableLog } from './stockUi/tableLog';
 import { registerSessionCheck } from './sessionCheckWindow';
 import type { MigrationSettings } from './migrateFromFork';
@@ -84,7 +86,7 @@ async function startHosting(plugin: Plugin, api: AtlasApi, atlas: AtlasExtension
   const tableLog = new TableLog(plugin.app, { isPrivate: (id) => service.isPrivateRoll(id), show: (id) => service.showRoll(id) });
   const deps: Deps = {
     ...asAtlas,
-    createHost: (hosting) => createPeerHost({ ...hosting, neighbours: lanNeighbours }),
+    createHost: (hosting) => hostByBothWays(createPeerHost({ ...hosting, neighbours: lanNeighbours }), secondWayIn(options.settings.get().secondWay)),
     tableLog: (note) => tableLog.write(note),
     conditions: (mapPath) => withConditionTexts(asAtlas.conditions?.(mapPath) ?? [], texts),
     conditionText: (name) => texts.of(name),

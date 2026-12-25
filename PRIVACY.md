@@ -1,22 +1,23 @@
 # Privacy and network use
 
-*This is the document of a changed copy of Atlas VTT Connect (December 2026). It differs from the original where the copy does: the player page's address, what players see of texts and drawings, playing from the character sheet, the camera, connecting inside your own network, and where relay logins are kept.*
+*This is the document of a changed copy of Atlas VTT Connect (December 2026). It differs from the original where the copy does: the player page's address, what players see of texts and drawings, playing from the character sheet, the camera, connecting inside your own network, the second way in, and where relay logins are kept.*
 
 Atlas VTT Connect is an independent plugin, not made by or affiliated with the Atlas VTT author. It does nothing on the network until you start an online session, join one, or share or pull something. This file says what then leaves your computer, who receives it, and what stays in your vault.
 
 - No accounts, no telemetry, no analytics, no ads.
 - No code is downloaded or executed from the internet, and the plugin does not update itself.
-- Connect does not read or write files outside your vault, with one exception: on Linux it reads the system's own list of devices in your network (`/proc/net/arp`) while a player on your own Wi-Fi is trying to connect (see below). What it keeps on the device is in Obsidian's own storage and settings (see [What stays on your device](#what-stays-on-your-device)).
+- Connect does not read or write files outside your vault, with one exception: on Linux it reads the system's own list of devices in your network (`/proc/net/arp`) while a player is trying to connect (see below). What it keeps on the device is in Obsidian's own storage and settings (see [What stays on your device](#what-stays-on-your-device)).
 
 ## Hosts Connect talks to
 
 While a session you started runs, or while you join one:
 
 - **A signalling server.** The PeerJS cloud at `0.peerjs.com`, unless you set your own under Settings, Atlas VTT Connect (**Signaling server**, then **My own server**). It sees IP addresses and connection ids, and no game data.
-- **A STUN server.** `stun.l.google.com:19302`, to find your public address. It sees IP addresses, and no game data.
+- **Two STUN servers.** `stun.l.google.com:19302` and `stun.cloudflare.com:3478`, to find your public address. They see IP addresses, and no game data. A player's page asks them once more when joining failed, to say what blocks it.
 - **Relay (TURN) servers**, only the ones you add. A relay forwards traffic that is still encrypted between you and a player; it sees both IP addresses and how much is sent. The **Check** button beside the setting asks each relay for an address and sends nothing else.
+- **Cloudflare**, only with **Second way in** on (it is off unless you switch it on). While a session runs, Cloudflare's own program `cloudflared`, which you install, keeps a tunnel to Cloudflare open. Players whose direct connection fails reach your computer through it, at an address of its own that ends with the session. Cloudflare sees both IP addresses, when and how much is sent. It cannot read or change what is sent: both ends seal it with a key that stands only in the join link, after the `#`, which browsers send to nobody. Nothing on your computer but Connect's own listener is reachable this way, it answers only to who holds that key, and you still let each player in. The **Check** button opens such a tunnel, knocks at it from outside and closes it again. Quick tunnels are Cloudflare's offer for tests and development, without a promise that they stay up; its terms apply.
 - **Your players, directly.** Data between you and your players is encrypted from one end to the other. A direct connection means that you and each player can see the other's IP address, and anyone who opens the join link while the session runs can learn yours before you let them in: give the link only to people you know. Who is at the other end is vouched for by the signalling server alone, so a server run with ill intent could place itself between you and a player.
-- **Devices in your own network**, only while a player who is behind the same router as you is connecting. Their browser hides where in the network their device is, so your computer sends the first packets of that connection to the devices it has just heard from there (on Linux; at most 48 tries). They carry nothing but the connection's own check, which only the player's browser can answer, and nothing about those devices is kept or sent on.
+- **Devices in your own network**, only while a player is connecting: at once if they are behind the same router as you, and after about a second for any other, who may be the phone whose hotspot you use. Their browser does not say where beside you their device is, so your computer sends the first packets of that connection to the devices it has just heard from there (on Linux; at most 48 tries). They carry nothing but the connection's own check, which only the player's browser can answer, and nothing about those devices is kept or sent on.
 - **Web pictures in a hero's own note.** If the note of a hero a player controls shows a picture from the internet, Obsidian loads it as the card is drawn, as it does when you open the note. The picture's address is not sent on.
 
 Stopping the session, or closing Obsidian, ends all of it.
