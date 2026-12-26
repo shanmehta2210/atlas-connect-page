@@ -195,6 +195,8 @@ export interface PlayerToken {
   downed?: boolean;
   /** How often the token lost some of what defeats it since this scene was first sent (`countHits`): it jolts each time the number grows. Absent while it was not hit, and from an older GM. */
   hits?: number;
+  /** A hero nothing shows just now (no light, nobody's sight, the GM's fog): sent all the same, and drawn over the dark. Absent for every other token; an older page draws it under the dark. */
+  kept?: true;
   /** The side the list by sides puts this combatant under; sent only for a token with an initiative entry while the list is by sides. */
   side?: PlayerSide;
   /**

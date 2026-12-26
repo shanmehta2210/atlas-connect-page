@@ -156,6 +156,15 @@ export class PlayerViewRenderer {
         surface.setCamera(scale, width / 2 - view.centerX * scale, height / 2 - view.centerY * scale);
       }
     }
+    try {
+      layers.tokens.drawOverFog?.(surface);
+    } catch (error) {
+      if (!this.failed.has('tokens')) {
+        this.failed.add('tokens');
+        console.error('[Atlas online] the heroes over the fog failed to draw', error);
+      }
+      surface.setCamera(scale, width / 2 - view.centerX * scale, height / 2 - view.centerY * scale);
+    }
     // Above the fog, as Atlas draws its measurements and lasers.
     for (const overlay of this.options.overlays ?? []) {
       try {

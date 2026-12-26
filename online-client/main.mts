@@ -12,6 +12,7 @@ import { parseJoinFragment, sessionKeyName } from '../src/app/online/joinLink';
 import { keptPlayerKey, pageKey, readKept } from '../src/app/online/page/pageStorage';
 import { createOnlineLog } from '../src/app/online/onlineLog';
 import { loadDiceDisplay, saveDiceDisplay } from '../src/app/online/page/diceDisplayStore';
+import { loadMusicVolume, saveMusicVolume } from '../src/app/online/page/musicVolumeStore';
 import { loadTheme, saveTheme } from '../src/app/online/page/themeStore';
 import { loadDiceLook, saveDiceLook } from '../src/app/online/page/diceLookStore';
 import { dropRejoin, keepRejoin, takeRejoin } from '../src/app/online/page/rejoinStore';
@@ -55,6 +56,7 @@ import { PageToolbar } from './toolbar.mts';
 import { pictureOf } from './initiativeView.mts';
 import { PictureView } from './pictureView.mts';
 import { EntranceView } from './entranceView.mts';
+import { MusicView } from './musicView.mts';
 import { TextFonts } from './textFonts.mts';
 import { TurnBannerView } from './turnBannerView.mts';
 
@@ -444,6 +446,7 @@ function render(state: PlayerSessionState): void {
     setDiceOpen(false);
     diceLog.setOpen(false);
     diceLog.dispose();
+    music?.close();
     ended = true;
   }
   fillList(playerList, playerLines(state.players));
@@ -482,6 +485,9 @@ const entrance = new EntranceView({
   panel: element('entrance'), art: element('entrance-art'), name: element('entrance-name'), line: element('entrance-line'),
   images: (id) => loader.image(id),
 });
+
+/** The GM's music, where the player hears it: the GM's own pane plays none, since Atlas does already. */
+let music: MusicView | null = null;
 
 /** The GM's counters at the top; what stands below the top bar moves down as they need more room. */
 const counters = new CountersView(element('counters'));
@@ -593,7 +599,20 @@ function begin(hostId: string, name: string, playerKey: string, transport: Clien
     onCutsceneScene: (runId, key, scene) => cutscenes.scene(runId, key, scene),
     onCutsceneExtras: (runId, key, extras) => cutscenes.extras(runId, key, extras),
     onCutsceneCamera: (runId, camera) => cutscenes.camera(runId, camera),
+    onMusic: (playing) => {
+      log.event('music', { playing });
+      music?.playing(playing);
+    },
+    onMusicData: (data) => music?.receive(data),
   });
+  if (!looking) {
+    music = new MusicView({
+      button: element('music-button'), panel: element('music-panel'),
+      volume: loadMusicVolume(() => localStorage),
+      onVolume: (volume) => saveMusicVolume(volume, () => localStorage),
+      ask: (on) => { session?.sendMusicReady(on); },
+    });
+  }
   session.start();
 }
 

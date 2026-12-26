@@ -10,6 +10,8 @@ export const SESSION_LIMITS = {
   maxPlayers: 12,
   maxPendingRequests: 12,
   maxInvalidMessages: 3,
+  /** What may wait on a player's control channel before bytes that may be lost are: some three seconds of music. */
+  maxWaitingBytes: 40_000,
   /** A page sends a handful of messages while it waits to be let in. */
   maxEarlyMessages: 200,
   /** How long a returning person's identity check may take before the join is denied. */

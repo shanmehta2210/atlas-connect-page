@@ -49,6 +49,8 @@ export interface OnlineSettings {
   campaign: string;
   /** What players read the table is called; empty: the vault's name. */
   tableName: string;
+  /** Players hear the music and ambience the GM's Atlas plays. */
+  music: boolean;
 }
 
 export const DEFAULT_STUN = 'stun:stun.l.google.com:19302';
@@ -69,6 +71,7 @@ export const DEFAULT_ONLINE_SETTINGS: OnlineSettings = {
   shareableProperties: ['tags', 'aliases'],
   campaign: 'auto',
   tableName: '',
+  music: true,
 };
 
 /** PeerJS options for these settings: the PeerJS cloud unless a custom server is set. */
@@ -151,5 +154,6 @@ export function resolveOnlineSettings(stored: unknown): OnlineSettings {
       : [...defaults.shareableProperties],
     campaign: typeof source.campaign === 'string' && source.campaign && source.campaign.length <= 200 ? source.campaign : defaults.campaign,
     tableName: typeof source.tableName === 'string' ? source.tableName.slice(0, 60) : defaults.tableName,
+    music: source.music !== false,
   };
 }

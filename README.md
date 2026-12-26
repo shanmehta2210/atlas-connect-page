@@ -33,9 +33,10 @@ Left out of this copy: the pictures in `docs/media` and the GitHub workflows.
 - **Coming back:** a page that is loaded again, as phones do with one left in the background, joins again by itself. a player who joins again from the same browser under the same name has their place back at once. Under another name the GM is asked first, as a name brings its heroes with it.
 - **Scene pictures:** any picture of the vault laid over the players' map, for a scene played without one: it fills their screen, drifts slowly, shows the place's name as it comes up, and has the heroes' portraits with their bars along its foot. Sheets, dice, Fear and the log stay in reach.
 - **Boss entrance:** in a token's right-click menu: their art, name and a line of your choice over every player's screen for a few seconds, when you say so.
+- **Music:** the music and ambience Atlas's Sound page plays, on every player's page too, in the mix the GM makes. Each player sets their own volume or turns it off.
 - **Hits:** a token that loses hit points jolts and flushes for a moment on the players' screens, its portrait too. It tells that a blow landed, never how hard.
-- **The sheet stays:** players keep their hero's sheet, and can play from it, while the token is out of their sight: down on a lit map, in the dark, under fog, or with the map hidden. A token the GM hides takes its sheet along, as before.
-- **Players' view:** a pane in the GM's Obsidian (command **Players' view**, or the button in the session window) with the very page players have, as any player or as one of them, with their tokens and sheet. It only looks: players are not told of it, and nothing in it moves or rolls. A slim bar over it shows who is in and how each is connected (direct, over a relay or the second way in, and the delay), lets in who is waiting, shows players the map the GM has open, hides the map, shows an image or the last roll, copies the link and stops the session. It can stand beside the map or in a window of its own on another screen.
+- **The hero stays:** players keep their heroes' tokens on the map and their own hero's sheet, and can play from it, while the tokens are out of everyone's sight: down on a lit map, in the dark or under fog. The sheet stays with the map hidden too. A token the GM hides goes from the map and takes its sheet along, as before.
+- **Players' view:** a pane in the GM's Obsidian (command **Players' view**, or the button in the session window) with the very page players have, as any player or as one of them, with their tokens and sheet. It only looks: players are not told of it, and nothing in it moves or rolls. A slim bar over it shows who is in and how each is connected (direct, over a relay or the second way in, and the delay), lets in who is waiting, shows players the map the GM has open, hides the map, shows an image or the last roll, keeps Atlas's music from players, copies the link and stops the session. It can stand beside the map or in a window of its own on another screen.
 - **Second way in** (off unless switched on; needs Cloudflare's free program `cloudflared` on the GM's computer, no account): with each session a tunnel opens, and the join link carries its address and a key. A player whose network lets no direct connection through comes in by it on their own after four seconds, over ordinary web traffic; everyone else stays connected directly. What passes is sealed with the link's key, so Cloudflare cannot read it. It also lets players in while the server for joining is down.
 - **When joining fails** the page looks at the player's own network and says what it finds: closed to direct connections, a new address for every connection, or open.
 - **Relays:** **Relay (TURN) servers** in the settings takes a provider's text as it is copied, has a **Check** button that asks each relay for real, and keeps the logins on the device, out of the vault's files. A player whose connection fails is told why and what helps.
@@ -103,6 +104,8 @@ Players see the scene you present, as Atlas's own player window shows it: hidden
 ![Hide a token](https://raw.githubusercontent.com/evolJoaoBento/atlas-vtt-connect/main/docs/media/09-hide-token.gif)
 
 **Dynamic lighting:** with Atlas's dynamic lighting experiment on, players see only what their tokens see, plus the places they explored.
+
+The heroes are the exception: the tokens players control, and those Atlas knows as player characters, stay on their map wherever they are, drawn over the dark, so nobody loses their own when it goes down. Hide a hero's token and it is gone like any other.
 
 **Token height and movement (Atlas 0.15):** players see each token's height, and on Tabletop's board it stands that high. Where your collection has movement steps, a player dragging one of the party's tokens reads the move against its speed, "20 / 30ft", in the colour of the step it lies in, as your Atlas reads it (its own speed, its statblock's or the collection's). Other tokens' speeds are never sent. The drag shows its distance only when your Atlas setting says so (always, only in a fight, never). What a token already moved this turn is not added yet.
 
@@ -211,6 +214,18 @@ Players who joined from a tab inside Obsidian see the map instead of the picture
 
 While a session runs, right-click a token and choose **Boss entrance…**. Enter sends it: the players' screens go dark, the token's art comes up large with its name and, if you write one, a line under it. After six seconds the table is back; a tap ends it sooner for that player. It works on a hidden token too, so you can unhide it meanwhile. The token's name and art are shown even where players see neither on the map, and while the map is hidden.
 
+### Music and ambience
+
+While you host, whatever Atlas's **Sound** page plays also plays on the player page, about two seconds behind you: music, ambience, moods, fades and echoes, as one sound in the mix you make. Nothing has to be set up or shared, and no file is sent. If opening a very large map holds Atlas up for longer than that, the music pauses once, and the page keeps more of it ready from then on.
+
+- **How loud:** your levels for music, ambience and each sound count for everyone; Atlas's **master** volume is yours alone, so you can turn it down for your own ears. Each player has a speaker button with their own volume, and can turn it off.
+- **Kept to yourself:** a track you try out in the library with **Preview sound** is never sent. **Keep Atlas's music to myself** (a command, the speaker in the Players' view, and a setting) stops all of it until you turn it on again. Sounds placed on a map and the dice's own sounds are not sent.
+- **The first tap:** browsers play no sound on a page nobody has touched. A dot on the speaker button says so after a page was loaded again; any tap lets it play.
+- **Where it plays:** Chrome, Edge and Firefox on computers, Chrome on Android, and Safari from version 26 on. An iPhone's ring switch silences it. Another browser says that it cannot, and everything else works there. Players who joined from a tab inside Obsidian don't hear it.
+- **What it costs:** about 43 MB an hour of your upload for each player who listens. A player reached over a relay with a monthly limit uses that up; they can turn it off.
+
+If you also talk over a call, wear headphones: your microphone would send the music a second time.
+
 ### Split the party
 
 Right-click a scene tab → **Present to** → tick players to show them that tab. **Scenes** in Connect's toolbar buttons lists every tab the same way, and **Everyone back to the presented scene** brings them all back. Up to 4 scenes at once; players on a tab you are not on keep its last view.
@@ -231,6 +246,7 @@ Settings → Connect for Atlas VTT:
 - **Relay (TURN) servers:** add one if players can't connect from strict networks (some offices, schools, mobile data).
 - **Player page:** the web address in join links. Leave the default unless you host your own (see [DEVELOPING.md](DEVELOPING.md)).
 - **Table name:** what players see your table called; your vault's name if left empty.
+- **Players hear Atlas's music:** on unless you turn it off.
 - **Keep online images on this device:** a player's Obsidian keeps map images, so the next session loads faster.
 - **Log online play events:** writes a diagnostic log to the console, for bug reports.
 

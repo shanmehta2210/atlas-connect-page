@@ -1,12 +1,12 @@
 import React from 'react';
-import { Dices, Eye, EyeOff, Image, ImageOff, Link, Map as MapIcon, Mountain, RotateCw, Square } from 'lucide-react';
+import { Dices, Eye, EyeOff, Image, ImageOff, Link, Map as MapIcon, Mountain, RotateCw, Square, Volume2, VolumeX } from 'lucide-react';
 import { Button } from '../../ui/primitives/Button';
 import { confirmAction } from '../../ui/confirmDialog';
 import { useOnlineSession, usePresentedSceneSummary } from '../gm-ui/useOnlineState';
 import type { PlayerLine } from '../gmSessionTypes';
 import type { SessionPlayer } from '../GmSession';
 import { copyJoinLink } from '../ui/copyJoinLink';
-import { CURTAIN_DOWN_LABEL, SHOW_HANDOUT_LABEL, SHOW_LAST_ROLL_LABEL, SHOW_PICTURE_LABEL, START_SESSION_LABEL, STOP_HANDOUT_LABEL, STOP_PICTURE_LABEL, STOP_SESSION_LABEL } from '../ui/onlineCopy';
+import { CURTAIN_DOWN_LABEL, MUSIC_OFF_LABEL, MUSIC_ON_LABEL, SHOW_HANDOUT_LABEL, SHOW_LAST_ROLL_LABEL, SHOW_PICTURE_LABEL, START_SESSION_LABEL, STOP_HANDOUT_LABEL, STOP_PICTURE_LABEL, STOP_SESSION_LABEL } from '../ui/onlineCopy';
 import { PaneFrame, type PaneState } from './paneFrame';
 import type { PlayersViewEnv } from './playersViewEnv';
 
@@ -19,10 +19,10 @@ const CURTAIN_UP_LABEL = 'Show the map to players again';
 
 const WAYS: Record<string, string> = { direct: 'direct', relay: 'over your relay', second: 'second way in', here: 'this pane' };
 
-/** "direct, 42 ms": how a player is reached. */
-export function lineText(player: SessionPlayer, line: PlayerLine | undefined): string {
+/** "direct, 42 ms, hears the music": how a player is reached. */
+export function lineText(player: SessionPlayer, line: PlayerLine | undefined, hears = false): string {
   if (player.status === 'gone') return 'away';
-  const parts = [line?.way ? WAYS[line.way] : null, line?.delay !== null && line?.delay !== undefined ? `${line.delay} ms` : null].filter(Boolean);
+  const parts = [line?.way ? WAYS[line.way] : null, line?.delay !== null && line?.delay !== undefined ? `${line.delay} ms` : null, hears ? 'hears the music' : null].filter(Boolean);
   return parts.length > 0 ? parts.join(', ') : 'connected';
 }
 
@@ -121,6 +121,7 @@ function Bar({ env, here, as, onAs }: BarProps): React.ReactElement {
   const curtain = React.useSyncExternalStore((changed) => env.curtain.subscribe(changed), () => env.curtain.down());
   const handout = React.useSyncExternalStore((changed) => env.handouts.subscribe(changed), () => env.handouts.current());
   const picture = React.useSyncExternalStore((changed) => env.stage.subscribe(changed), () => env.stage.picture());
+  const music = React.useSyncExternalStore((changed) => env.music.subscribe(changed), () => env.music.on());
   const lines = env.service.lines();
   return (
     <>
@@ -142,6 +143,7 @@ function Bar({ env, here, as, onAs }: BarProps): React.ReactElement {
         {handout
           ? <IconButton label={STOP_HANDOUT_LABEL} on onClick={() => env.handouts.show(null)}><ImageOff /></IconButton>
           : <IconButton label={SHOW_HANDOUT_LABEL} onClick={() => env.pickHandout()}><Image /></IconButton>}
+        <IconButton label={music ? MUSIC_OFF_LABEL : MUSIC_ON_LABEL} on={!music} onClick={() => env.music.set(!music)}>{music ? <Volume2 /> : <VolumeX />}</IconButton>
         <IconButton label={SHOW_LAST_ROLL_LABEL} disabled={!env.service.hasPrivateRoll()} onClick={() => { env.service.showRoll(); }}><Dices /></IconButton>
         <IconButton label="Copy link" disabled={!joinUrl} onClick={() => { if (joinUrl) copyJoinLink(joinUrl); }}><Link /></IconButton>
         <IconButton label={STOP_SESSION_LABEL} onClick={() => { void stopAsked(env, connected); }}><Square /></IconButton>
@@ -149,7 +151,7 @@ function Bar({ env, here, as, onAs }: BarProps): React.ReactElement {
       {listed && (
         <ul className="atlas-connect-view__lines" aria-label="Players">
           {here.length === 0 && <li>Nobody has joined yet.</li>}
-          {here.map((player) => <li key={player.playerId}><span>{player.name}</span><span className="atlas-connect-view__line">{lineText(player, lines[player.playerId])}</span></li>)}
+          {here.map((player) => <li key={player.playerId}><span>{player.name}</span><span className="atlas-connect-view__line">{lineText(player, lines[player.playerId], env.service.hearsMusic(player.playerId))}</span></li>)}
         </ul>
       )}
     </>

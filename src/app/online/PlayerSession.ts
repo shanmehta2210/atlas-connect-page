@@ -128,6 +128,10 @@ export interface PlayerSessionOptions {
   onCutsceneExtras?(runId: string, key: string, extras: BoardExtras): void;
   /** The GM's camera in a live run. */
   onCutsceneCamera?(runId: string, camera: CutsceneCamera): void;
+  /** Whether music of the GM's Atlas plays now. */
+  onMusic?(playing: boolean): void;
+  /** A piece of it (`music/musicWire.ts`), unchecked; comes only after `sendMusicReady(true)`. */
+  onMusicData?(data: unknown): void;
   /** An Obsidian player's device proof for the link's table, sent with every join of this session. */
   device?: DeviceProof;
   /** Gets the assets channel while admitted (the join page's image loader). */
@@ -165,6 +169,8 @@ export class PlayerSession {
   /** The client asked for the revealed scenes (`cutscene-ready`): asked again on every admission. */
   private cutsceneReady = false;
   private readonly cutsceneExtras = new CutsceneExtrasInbox();
+  /** The player wants the GM's music: asked again on every admission. */
+  private musicReady = false;
   /** The number of this player's latest request on their sheet. */
   private sheetSeq = 0;
 
@@ -333,6 +339,14 @@ export class PlayerSession {
     return true;
   }
 
+  /** Asks the GM to send Atlas's music, or to stop. Remembered, and asked again on every admission; false when it cannot go now. */
+  sendMusicReady(on: boolean): boolean {
+    this.musicReady = on;
+    if (this.finished || this.state.status !== 'admitted' || !this.link) return false;
+    this.link.send('control', encodeControl({ v: 1, type: 'music-ready', on }));
+    return true;
+  }
+
   /** The cutscene is over for this client (it ended, the link dropped, the GM left or the player did): the view is told once. */
   private endCutscene(): void {
     this.cutsceneExtras.clear();
@@ -436,6 +450,11 @@ export class PlayerSession {
 
   private receive(link: PeerLink, data: unknown): void {
     if (this.finished || this.link !== link) return;
+    // The only bytes on this channel, and only for a page that asked.
+    if (typeof data !== 'string' && this.musicReady) {
+      if (this.state.status === 'admitted') this.options.onMusicData?.(data);
+      return;
+    }
     const decoded = decodeControl(data);
     this.inbox.invalid(decoded);
     if (decoded.kind !== 'message') return;
@@ -447,6 +466,7 @@ export class PlayerSession {
         this.attempt = 0;
         // A new admission takes no thrown dice until the GM offers them again (it does right after).
         this.takesDiceResults = false;
+        if (this.musicReady) link.send('control', encodeControl({ v: 1, type: 'music-ready', on: true }));
         if (this.cutsceneReady) link.send('control', encodeControl({ v: 1, type: 'cutscene-ready', on: true }));
         this.tableProof = message.table ?? null;
         this.update({ status: 'admitted', playerId: message.playerId, title: message.session.title, reason: null });
@@ -548,6 +568,9 @@ export class PlayerSession {
         if (whole) this.options.onCutsceneExtras?.(message.runId, message.key, whole);
         break;
       }
+      case 'music':
+        this.options.onMusic?.(message.playing);
+        break;
       case 'cutscene-camera':
         this.options.onCutsceneCamera?.(message.runId, { eye: message.eye, target: message.target });
         break;

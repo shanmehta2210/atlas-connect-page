@@ -2,7 +2,7 @@
 import type { BoardLook, GmCutscene } from './sceneContracts';
 import type { HandoutSource } from '../handouts';
 import type { StageSource } from '../stage';
-import { sideOfPlayers } from './stageHeroes';
+import { heroesOf } from './heroes';
 import type { CollectionGridDefaults, ConditionDefinition, FogOperation, InitiativeRules, ResourceDefinition, SceneSnapshot } from '@atlas-vtt/api-types';
 import type { PresentedSceneSource } from '../atlas/presentedSource';
 import type { AssetRegistry } from './AssetRegistry';
@@ -62,7 +62,7 @@ export interface SceneProjectionOptions {
   handout?: HandoutSource;
   /** What the GM lays over the map (the picture of a place, an entrance); without it no scene carries any. */
   stage?: StageSource;
-  /** Whether a player controls a token of the presented map, or Atlas knows it as a player's character: its portrait stands under the picture of a place. */
+  /** Whether a player controls a token of the presented map: its portrait stands under the picture of a place, and players keep it in view on the map. Without it nobody's does. */
   isHero?: (tokenId: string) => boolean;
   /** What the GM lets players see of each resource per token and statblock; without it, what the collection shows. */
   resourceVisibility?: ResourceVisibilitySource;
@@ -232,11 +232,12 @@ export function readGiven(board: Pick<BoardSource, 'rangeMarks'>, mapPath: strin
 export function sceneContext(
   snapshot: SceneSnapshot,
   options: Pick<SceneProjectionOptions, 'collectionGrid' | 'coneAngle' | 'resources' | 'conditions' | 'initiativeRules' | 'handout' | 'stage' | 'isHero' | 'resourceVisibility' | 'minis' | 'movement' | 'board'>,
-): Pick<ProjectionContext, 'mapSize' | 'mapAlignment' | 'collectionGrid' | 'coneAngle' | 'resources' | 'conditions' | 'initiativeRules' | 'handout' | 'stage' | 'resourceShows' | 'minis' | 'movement' | 'ranges' | 'cuts' | 'areaLights'> {
+): Pick<ProjectionContext, 'mapSize' | 'mapAlignment' | 'collectionGrid' | 'coneAngle' | 'resources' | 'conditions' | 'initiativeRules' | 'handout' | 'stage' | 'isHero' | 'resourceShows' | 'minis' | 'movement' | 'ranges' | 'cuts' | 'areaLights'> {
   const { mapPath } = snapshot;
   const mapAlignment = readAlignment((snapshot as { mapAlignment?: unknown }).mapAlignment);
   const coneAngle = options.coneAngle?.(mapPath);
   const initiativeRules = options.initiativeRules?.(mapPath);
+  const movement = options.movement?.(mapPath);
   return {
     mapSize: snapshot.mapSize,
     ...(mapAlignment ? { mapAlignment } : {}),
@@ -246,10 +247,11 @@ export function sceneContext(
     ...(options.resourceVisibility ? { resourceShows: options.resourceVisibility.forMap(mapPath) } : {}),
     conditions: options.conditions?.(mapPath) ?? [],
     ...(options.handout ? { handout: options.handout.current() } : {}),
-    ...(options.stage ? { stage: { picture: options.stage.picture(), entrance: options.stage.entrance(), isHero: sideOfPlayers(snapshot, options) } } : {}),
+    ...(options.stage ? { stage: { picture: options.stage.picture(), entrance: options.stage.entrance() } } : {}),
     ...(initiativeRules && { initiativeRules }),
     ...(options.minis ? { minis: options.minis.forMap(mapPath) } : {}),
-    ...(options.movement ? { movement: options.movement(mapPath) } : {}),
+    ...(options.isHero ? { isHero: heroesOf(snapshot, options.isHero, movement ?? null) } : {}),
+    ...(movement !== undefined ? { movement } : {}),
     ...(options.board?.rangeMarks ? { ranges: readGiven(options.board, mapPath, snapshot) } : {}),
     ...(options.board?.measureCuts ? { cuts: readCutsGiven(options.board, mapPath, snapshot) } : {}),
     // Only a Tabletop that tells the lights of areas (an older one's look has none: then the field is left out).

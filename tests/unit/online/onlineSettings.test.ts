@@ -81,6 +81,7 @@ describe('online settings', () => {
       shareableProperties: ['tags', 'aliases'],
       campaign: 'auto',
       tableName: '',
+      music: true,
     });
     expect([{ campaign: 'sea' }, { campaign: 'off' }, { campaign: 5 }, { campaign: '' }].map((stored) => resolveOnlineSettings(stored).campaign)).toEqual(['sea', 'off', 'auto', 'auto']);
   });

@@ -74,7 +74,7 @@ export class ConnectSettingTab extends PluginSettingTab {
   private rows(): SettingRow[] {
     const notice = this.sharingNotice();
     return [
-      ...(sessionCheck.open ? [this.checkRow()] : []), this.signalingRow(), this.addressRow(), this.keyRow(), this.secondWayRow(), this.relayRow(), this.pageRow(), this.nameRow(), this.tableKeyRow(), this.campaignRow(),
+      ...(sessionCheck.open ? [this.checkRow()] : []), this.signalingRow(), this.addressRow(), this.keyRow(), this.secondWayRow(), this.relayRow(), this.pageRow(), this.nameRow(), this.tableKeyRow(), this.campaignRow(), this.musicRow(),
       ...(notice ? [this.sharingRow(notice)] : []), this.propertiesRow(), this.imagesRow(), this.logRow(),
     ];
   }
@@ -296,6 +296,19 @@ export class ConnectSettingTab extends PluginSettingTab {
   /** Shown while the bound Atlas cannot share: an older Atlas without `scenes` and `bundles`. */
   private sharingRow(notice: string): SettingRow {
     return { name: 'Sharing notes and maps', desc: notice, aliases: ['sharing', 'share', 'update'], render: () => undefined };
+  }
+
+  private musicRow(): SettingRow {
+    return {
+      name: "Players hear Atlas's music",
+      desc: 'While you host, the music and ambience of your Atlas also play on the player page, mixed as you hear them. Atlas\'s master volume stays your own; each player sets theirs, or turns it off. About 43 MB an hour for each player who listens.',
+      aliases: ['sound', 'music', 'ambience', 'audio', 'volume'],
+      render: (setting) => {
+        setting.addToggle((toggle) => toggle
+          .setValue(this.settings.get().music)
+          .onChange((music) => this.settings.set({ music })));
+      },
+    };
   }
 
   private propertiesRow(): SettingRow {

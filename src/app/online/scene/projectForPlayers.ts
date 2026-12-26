@@ -89,6 +89,8 @@ export interface ProjectionContext {
   handout?: Handout | null;
   /** What the GM lays over the map; undefined where the session has no stage (the field is then left out). */
   stage?: GivenStage;
+  /** Whether a token is one of the heroes: players keep it in view whatever hides it, but for the GM's own "hidden". Without it none is. */
+  isHero?: (tokenId: string) => boolean;
   /** What Tabletop's board tells players of the GM's range marks on this map (`rangeMarks`); null for none, undefined where there is no such board (the field is then left out). */
   ranges?: GivenRanges | null;
   /** Where Tabletop's board says walls cut the kept areas of this map (`measureCuts`); null for none, undefined where there is no such board (the field is then left out). */
@@ -160,7 +162,13 @@ export function projectForPlayers(state: ProjectionInput, context: ProjectionCon
   // one kept beside the map (Atlas 0.9's `offMap`), which is no part of the map.
   // The distinct videos of the tokens sent: a scene sends at most `MAX_TOKEN_VIDEOS` (Atlas plays no more at once).
   const videos = new Set<string>();
-  const seen = projectRecord(onMapTokens(objects?.tokens), (token, id) => (lighting && !lighting.seen(id) ? null : projectToken(token, id, context, cellSize, videos, memo)));
+  const seen = projectRecord(onMapTokens(objects?.tokens), (token, id) => {
+    const inView = lighting && !lighting.seen(id) ? null : projectToken(token, id, context, cellSize, videos, memo);
+    if (inView || closed || context.isHero?.(id) !== true) return inView;
+    // A hero stays: one who goes down loses their sight in Atlas, and would vanish from a lit map just then.
+    const kept = projectToken(token, id, { ...context, coverage: FogCoverage.EMPTY }, cellSize, videos, memo);
+    return kept && { ...kept, kept: true as const };
+  });
   const initiative = projectInitiative(state, listedTokenIds(seen, objects?.tokens, closed), context.rules, context.resources ?? NO_RESOURCES, initiativeRules, context.resourceShows ?? COLLECTION_SHOWS, context.assets);
   const tokens = withTokenLooks(withCombatantSides(seen, initiative, objects?.tokens), state);
   const fog = projectFog(objects?.fog, memo);
@@ -193,7 +201,7 @@ export function projectForPlayers(state: ProjectionInput, context: ProjectionCon
     // A lit scene's, where players see the light's place: the darkness over them hides the rest (and Atlas's own reveal already counts these lights).
     ...(context.areaLights !== undefined ? { areaLights: curtained || closed ? null : areaLightsFor(context.areaLights, state.lighting?.enabled === true, { unitDistance: measurement.unitDistance, cellSize }, (x, y) => visible.shows({ x, y, width: 0, height: 0 })) } : {}),
     ...(context.handout !== undefined ? { handout: context.handout && !curtained ? { asset: context.assets.idFor(context.handout.path), title: context.handout.title } : null } : {}),
-    ...(context.stage ? { stage: projectStage(context.stage, (isHero) => projectPortraits(objects?.tokens, isHero, context, memo), context.assets, curtained) } : {}),
+    ...(context.stage ? { stage: projectStage(context.stage, () => projectPortraits(objects?.tokens, context, memo), context.assets, curtained) } : {}),
   };
 }
 
@@ -418,10 +426,10 @@ function tokenVideo(path: unknown, assets: ProjectionContext['assets'], videos: 
 }
 
 /** The heroes' portraits, in the order the scene holds their tokens. No fog, light or edge of the map hides one: none says where the hero is. */
-function projectPortraits(tokens: Readonly<Record<string, TokenEntity>> | undefined, isHero: (tokenId: string) => boolean, context: ProjectionContext, memo: Pick<ProjectionMemo, 'hits'>): PlayerPortrait[] {
+function projectPortraits(tokens: Readonly<Record<string, TokenEntity>> | undefined, context: ProjectionContext, memo: Pick<ProjectionMemo, 'hits'>): PlayerPortrait[] {
   const anywhere = { ...context, coverage: FogCoverage.EMPTY };
   return Object.entries(tokens ?? {}).flatMap(([id, token]): PlayerPortrait[] => {
-    if (!isSceneId(id) || !isHero(id)) return [];
+    if (!isSceneId(id) || context.isHero?.(id) !== true) return [];
     const shown = projectToken(token, id, anywhere, DEFAULT_GRID_SIZE, new Set(), memo);
     if (!shown) return [];
     const { image, ring, resources, downed, hits } = shown;

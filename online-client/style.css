@@ -139,6 +139,17 @@ button:disabled { opacity: 0.5; cursor: default; }
   .icon-button.has-offer::after { animation: offer-beat 1.6s ease-in-out 3; }
   @keyframes offer-beat { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 28%, transparent); } }
 }
+/* The GM's music: how loud, above its button. */
+.music-panel {
+  position: absolute; right: 0; bottom: calc(100% + 10px); z-index: 3; width: min(260px, calc(100vw - 24px)); padding: 6px 12px 6px 6px;
+  background: var(--card); border: var(--panel-border) solid var(--border); border-radius: var(--panel-radius); box-shadow: var(--shadow);
+}
+.music-panel[hidden], .music-button[hidden] { display: none; }
+.music-row { display: flex; align-items: center; gap: 6px; }
+.music-row input { flex: 1; min-width: 0; height: 28px; margin: 0; accent-color: var(--accent); }
+.music-row input:disabled { opacity: 0.4; }
+.music-note { margin: 4px 0 4px 6px; font-size: 13px; color: var(--muted); }
+.music-note[hidden] { display: none; }
 .top-actions { position: absolute; right: calc(var(--end) + max(12px, env(safe-area-inset-right))); bottom: max(12px, env(safe-area-inset-bottom)); }
 /* Their icons are for where there is no room for their words. While the view follows the GM, only the way to one's own token is of use. */
 .view-buttons.is-following > :not(#locate-token) { display: none; }

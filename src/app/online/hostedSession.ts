@@ -8,6 +8,7 @@ import { PlayerColors } from './tools/playerColors';
 import type { ViewsApi } from '@atlas-vtt/api-types';
 import { Notice } from 'obsidian';
 import { AssetServer } from './assets/AssetServer';
+import { MusicSender, type MusicSwitch, type TableSound } from './music/MusicSender';
 import type { TokenControl } from './control/TokenControl';
 import { GmSession, type SessionPlayer } from './GmSession';
 import { eyesOf, playersOnly } from './gmSessionTypes';
@@ -132,6 +133,8 @@ export interface OptionalParts {
   notes?: (context: HostedContext) => HostedPart;
   /** The fonts of the map's texts, sent to a page that asks. Without it a page writes them in its own. */
   fonts?: (context: HostedContext) => HostedPart;
+  /** The music and ambience of the GM's Atlas, to the pages that play it. Without it players hear nothing. */
+  music?: { sound: TableSound; wanted: MusicSwitch };
 }
 
 export interface HostEnvironment extends OptionalParts {
@@ -175,6 +178,8 @@ export interface HostedSession {
   readonly scenes: SceneHub;
   /** The GM's own rolls players were not shown; null without dice. */
   readonly privateRolls: { has(rollId: string): boolean; show(rollId: string): boolean; last(): string | null } | null;
+  /** Whether the GM's music plays on this player's page now. */
+  hearsMusic(playerId: string): boolean;
   stop(): void;
 }
 
@@ -322,6 +327,7 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
 
   const notes = env.notes?.(context) ?? null;
   const fonts = env.fonts?.(context) ?? null;
+  const music = env.music ? new MusicSender({ session, ...env.music }) : null;
   const rollFor = dice?.rollFor ? (player: SessionPlayer, formula: string, extras?: PlayerRollExtras): number | null => dice.rollFor?.(player, formula, extras) ?? null : null;
   const rolls = dice && 'rollDice' in dice ? dice as PlayerRolls : null;
   const sheets = tokenControl && env.sheets ? env.sheets({ ...context, control: tokenControl.control, notify, ...(env.tableLog ? { log: env.tableLog } : {}), ...(env.conditionText ? { conditionText: env.conditionText } : {}), askRests: showRestNotice, ...(rollFor ? { rollFor } : {}), ...(rolls ? { rolls } : {}) }) : null;
@@ -345,7 +351,7 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
     stopSharing = null;
     stopErrors();
     assetServer.stop();
-    for (const part of given([arViews, fonts, notes, templates, doors, pings, sheets, tokenControl, laser, dice])) part.stop();
+    for (const part of given([music, arViews, fonts, notes, templates, doors, pings, sheets, tokenControl, laser, dice])) part.stop();
     colors.stop();
     cutsceneSender.stop();
     boardSender.stop();
@@ -372,7 +378,7 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
     boardSender.start();
     cutsceneSender.start();
     assetServer.start();
-    for (const part of given([tokenControl, dice, laser, sheets, pings, doors, templates, notes, fonts, arViews])) {
+    for (const part of given([tokenControl, dice, laser, sheets, pings, doors, templates, notes, fonts, arViews, music])) {
       part.start();
       parts.push(part);
     }
@@ -388,7 +394,7 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
   }
   return {
     session, requests, table, hostId: host.id, joinUrl, linkError: linkWorks ? null : RELAY_TOO_LONG, tokenControl: tokenControl?.control ?? null, templates,
-    scenes: hub, stop,
+    scenes: hub, stop, hearsMusic: (playerId) => music?.hears(playerId) ?? false,
     privateRolls: dice ? { has: (id) => dice.isPrivate?.(id) ?? false, show: (id) => dice.show?.(id) ?? false, last: () => dice.lastPrivate?.() ?? null } : null,
   };
 }

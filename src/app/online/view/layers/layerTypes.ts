@@ -49,6 +49,8 @@ export interface LayerFrame {
 
 export interface PlayerLayer {
   draw(surface: ViewSurface, frame: LayerFrame): void;
+  /** What of the layer goes over the fog, once `draw` and the fog are done. */
+  drawOverFog?(surface: ViewSurface): void;
   /** Frees what the layer caches (the fog image). */
   dispose?(): void;
   /** Whether the layer moves on its own (a token gliding): the view keeps drawing. */

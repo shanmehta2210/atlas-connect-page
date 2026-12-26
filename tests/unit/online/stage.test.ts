@@ -80,7 +80,7 @@ describe('what players get of it', () => {
     const state = stateWith({ anna: hero('anna'), wolf: hero('wolf'), gone: hero('gone', { isHidden: true } as Partial<Character>) });
     expect(projectForPlayers(state, context())).not.toHaveProperty('stage');
     expect(projectForPlayers(state, context({ stage: { picture: null, entrance: null } })).stage).toBeNull();
-    const scene = projectForPlayers(state, context({ stage: { ...given, isHero: (id) => id !== 'wolf' } }));
+    const scene = projectForPlayers(state, context({ stage: given, isHero: (id) => id !== 'wolf' }));
     // A token the GM hid has no portrait.
     expect(scene.stage?.picture?.title).toBe('The harbour');
     expect(scene.stage?.picture?.heroes).toEqual([{ id: 'anna', name: 'anna', image: expect.any(String), ring: expect.any(String), resources: [], downed: false }]);
@@ -92,15 +92,15 @@ describe('what players get of it', () => {
   it('has the heroes under it wherever their tokens are, and says nothing of where', () => {
     const fog = coverageOfFog({ f: { id: 'f', kind: 'fog', type: 'rectangle', timestamp: 1, isErasing: false, x: 0, y: 0, width: 1000, height: 800 } });
     const state = stateWith({ anna: hero('anna', { resources: { hp: { current: 0, max: 10 } } }), ben: hero('ben', { offMap: true } as Partial<Character>) });
-    const scene = projectForPlayers(state, context({ coverage: fog, rules: { ...RULES, showTokenNameplates: false }, stage: { ...given, isHero: () => true } }));
-    expect(scene.tokens).toEqual({});
+    const scene = projectForPlayers(state, context({ coverage: fog, rules: { ...RULES, showTokenNameplates: false }, stage: given, isHero: () => true }));
+    expect(Object.keys(scene.tokens)).toEqual(['anna']);
     expect(scene.stage?.picture?.heroes.map(({ id, name, downed }) => [id, name, downed])).toEqual([['anna', 'anna', true], ['ben', 'ben', false]]);
     expect(Object.keys(scene.stage!.picture!.heroes[0]!)).not.toContain('x');
     expect(isPlayerSceneBody(sceneBody(scene))).toBe(true);
   });
 
   it('loses the picture behind the curtain, while an entrance plays over it', () => {
-    const scene = projectForPlayers(stateWith({ anna: hero('anna') }), context({ stage: { ...given, isHero: () => true }, rules: { ...RULES, curtain: true } as ProjectionContext['rules'] }));
+    const scene = projectForPlayers(stateWith({ anna: hero('anna') }), context({ stage: given, isHero: () => true, rules: { ...RULES, curtain: true } as ProjectionContext['rules'] }));
     expect(scene.stage?.picture).toBeNull();
     expect(scene.stage?.entrance?.id).toBe(4);
   });

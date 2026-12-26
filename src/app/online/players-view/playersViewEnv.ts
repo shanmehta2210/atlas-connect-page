@@ -4,6 +4,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { PresentationApi, ViewsApi } from '@atlas-vtt/api-types';
 import type { Curtain } from '../atlas/curtain';
 import type { Handouts } from '../handouts';
+import type { MusicChoice } from '../music/MusicSender';
 import type { Stage } from '../stage';
 import type { OnlineSessionService } from '../OnlineSessionService';
 import type { PresentedSceneSummaries } from '../ui/presentedSceneSummary';
@@ -12,7 +13,7 @@ export const PLAYERS_VIEW_TYPE = 'atlas-connect-players-view';
 export const PLAYERS_VIEW_LABEL = "Players' view";
 
 export interface PlayersViewEnv {
-  service: Pick<OnlineSessionService, 'start' | 'stop' | 'allow' | 'deny' | 'watch' | 'lines' | 'hasPrivateRoll' | 'showRoll'>;
+  service: Pick<OnlineSessionService, 'start' | 'stop' | 'allow' | 'deny' | 'watch' | 'lines' | 'hasPrivateRoll' | 'showRoll' | 'hearsMusic'>;
   /** The player page's address now. */
   pageUrl(): string;
   presentation: Pick<PresentationApi, 'current' | 'present' | 'subscribe'>;
@@ -23,6 +24,8 @@ export interface PlayersViewEnv {
   /** Lets the GM pick an image and shows it to players. */
   pickHandout(): void;
   stage: Pick<Stage, 'picture' | 'showPicture' | 'subscribe'>;
+  /** Whether players hear Atlas's music. */
+  music: MusicChoice;
   /** Lets the GM pick the picture of a place and lays it over the players' map. */
   pickPicture(): void;
 }

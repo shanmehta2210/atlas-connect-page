@@ -14,21 +14,19 @@ import type { PlayerPortrait, PlayerStage } from './sceneTypes';
 export interface GivenStage {
   picture: StagePicture | null;
   entrance: StageEntrance | null;
-  /** Whether a token is one of the players' heroes; without it no portrait stands under a picture. */
-  isHero?: (tokenId: string) => boolean;
 }
 
 const RING = /^#[0-9a-f]{6}$/i;
 
 /** `portraits` makes those of the heroes, and is asked only while there is a picture. */
-export function projectStage(given: GivenStage, portraits: (isHero: (tokenId: string) => boolean) => PlayerPortrait[], assets: Pick<AssetIds, 'idFor'>, curtained: boolean): PlayerStage | null {
+export function projectStage(given: GivenStage, portraits: () => PlayerPortrait[], assets: Pick<AssetIds, 'idFor'>, curtained: boolean): PlayerStage | null {
   const picture = curtained ? null : given.picture;
-  const { entrance, isHero } = given;
+  const { entrance } = given;
   if (!picture && !entrance) return null;
   return {
     picture: picture ? {
       asset: assets.idFor(picture.path), title: picture.title.slice(0, SCENE_LIMITS.stageText),
-      heroes: isHero ? portraits(isHero).slice(0, SCENE_LIMITS.stageHeroes) : [],
+      heroes: portraits().slice(0, SCENE_LIMITS.stageHeroes),
     } : null,
     entrance: entrance ? {
       id: entrance.id, asset: assets.idFor(entrance.path), name: entrance.name.slice(0, SCENE_LIMITS.stageText), line: entrance.line.slice(0, SCENE_LIMITS.stageText),

@@ -68,10 +68,23 @@ export function createTokensLayer(options: { now?: () => number; reducedMotion?:
   const minis = options.minis ?? NO_MINIS;
   // Whether the last frame drew moving art (a video, an animated picture): the layer then asks to be drawn again, at its own pace.
   let moving = false;
+  // The heroes nothing shows (`PlayerToken.kept`), of the last frame: drawn whole over the fog, with what is on them.
+  let overFog: Array<() => void> = [];
+  // Their bars and badges are asked for only then: those two end their frame after it.
+  let open = false;
+  const endUi = (): void => {
+    if (!open) return;
+    open = false;
+    fills.end();
+    entrances.end();
+  };
   const busy = (): boolean => glides.animating() || fills.animating() || entrances.animating() || downedFades.animating() || jolts.animating() || emphasis.animating() || minis.animating();
   return {
     draw(surface, frame): void {
       let drawnMoving = false;
+      overFog = [];
+      endUi();
+      open = true;
       const cellSize = frame.scene.map.cellSize;
       const stroke = computeTokenStrokeWidth(cellSize);
       const { controlled, positions, held, selected = null, hovered = null } = frame.overlay;
@@ -93,7 +106,7 @@ export function createTokensLayer(options: { now?: () => number; reducedMotion?:
       const raised: Array<() => void> = [];
       const marks: Array<() => void> = [];
       // Under the neighbours' art where nothing lights the scene, as ever; where something does, over the light.
-      const mark = (draw: () => void): void => { if (options.light && frame.scene.light) marks.push(draw); else draw(); };
+      const markOver = (draw: () => void): void => { if (options.light && frame.scene.light) marks.push(draw); else draw(); };
       for (const [id, inScene] of byLayer(frame.scene.tokens)) {
         const target = positions.get(id) ?? inScene;
         const at = glides.position(id, { x: target.x, y: target.y }, id === held, !lit || controlled.has(id));
@@ -107,9 +120,14 @@ export function createTokensLayer(options: { now?: () => number; reducedMotion?:
         const ringScale = token.ringScale ?? 1;
         const ringRadius = getTokenRingCenterRadius(size * ringScale, stroke, ringScale);
         const downed = downedFades.progress(id, token.downed === true);
-        if (drawArt(surface, frame, token, size, stroke, jolts.frame(id, token.hits ?? 0), downed)) drawnMoving = true;
+        const jolt = jolts.frame(id, token.hits ?? 0);
+        const own = controlled.has(id);
+        const kept = token.kept === true;
+        if (kept) overFog.push(() => { if (drawArt(surface, frame, token, size, stroke, jolt, downed)) moving = true; });
+        else if (drawArt(surface, frame, token, size, stroke, jolt, downed)) drawnMoving = true;
         if (token.mini) minis.add(id, token, token.x, token.y, size);
-        if (controlled.has(id)) mark(() => surface.circle(token.x, token.y, ringRadius + stroke * 1.5, { stroke: CONTROLLED_RING_COLOR, lineWidth: stroke }));
+        const mark = kept ? (draw: () => void): void => { overFog.push(draw); } : markOver;
+        if (own) mark(() => surface.circle(token.x, token.y, ringRadius + stroke * 1.5, { stroke: CONTROLLED_RING_COLOR, lineWidth: stroke }));
         // Whose turn it is, outside the player's own ring so both show.
         if (id === turnToken) mark(() => surface.circle(token.x, token.y, ringRadius + stroke * 3, { stroke: TURN_RING_COLOR, lineWidth: stroke, alpha: 0.9 }));
         entrances.seeToken(id);
@@ -124,19 +142,25 @@ export function createTokensLayer(options: { now?: () => number; reducedMotion?:
           dark: frame.dark ?? true,
         });
         // The selected token's UI is raised above its neighbours', as Atlas raises it.
-        if (id === selected) raised.push(ui);
+        if (kept) overFog.push(ui);
+        else if (id === selected) raised.push(ui);
         else uis.push(ui);
       }
       minis.draw(surface, frame);
       options.light?.draw(surface, frame);
       for (const ui of [...marks, ...uis, ...raised]) ui();
       glides.end();
-      fills.end();
-      entrances.end();
+      if (overFog.length === 0) endUi();
       downedFades.end();
       jolts.end();
       emphasis.end();
       moving = drawnMoving;
+    },
+    drawOverFog(): void {
+      const late = overFog;
+      overFog = [];
+      for (const draw of late) draw();
+      endUi();
     },
     animating: () => moving || busy(),
     // Alone, moving art is drawn at its own pace; with anything else animating the view draws every frame.

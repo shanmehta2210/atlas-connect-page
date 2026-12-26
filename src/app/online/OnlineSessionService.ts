@@ -157,6 +157,7 @@ export class OnlineSessionService {
         // Atlas's own fonts, which its texts on the map are written in, from the style sheets of this window.
         fonts: ({ session }) => new FontHost({ session, faces: (family) => windowFonts(activeDocument, family) }),
         ...(deps.laser ? { laser: deps.laser } : {}),
+        ...(deps.music ? { music: deps.music } : {}),
         ...(deps.attachBoard ? { attachBoard: deps.attachBoard } : {}),
         ...(deps.resourceShows ? { resourceShows: deps.resourceShows } : {}),
         ...(deps.people ? { people: deps.people } : {}),
@@ -245,6 +246,8 @@ export class OnlineSessionService {
   }
   /** How each connected player is reached now. */
   lines(): Record<string, PlayerLine> { return this.hosted?.session.lines() ?? {}; }
+  /** Whether the GM's music plays on this player's page now. */
+  hearsMusic(playerId: string): boolean { return this.hosted?.hearsMusic(playerId) ?? false; }
 
   /**
    * Split party (the panel's "Present to:" and the eye's menu): shows `tab` to the player, switching the GM's view to

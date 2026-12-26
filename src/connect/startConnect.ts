@@ -35,6 +35,8 @@ import type { MigrationSettings } from './migrateFromFork';
 import { migrationGate, startMigration, type MigrationStart } from './startMigration';
 import { startJoining, type JoinSettings } from './startJoining';
 import { tabletopBoard, tabletopMinis } from './tabletopMinis';
+import { AtlasSound } from './atlasSound';
+import type { MusicChoice } from '../app/online/music/MusicSender';
 import { resourceVisibilityForMap } from '../app/online/gm-ui/resourceVisibilitySection';
 
 export interface ConnectOptions {
@@ -69,7 +71,7 @@ interface Hosting {
 }
 
 /** Hosting online sessions: the session service, its commands, the status bar item and the presentation target. */
-async function startHosting(plugin: Plugin, api: AtlasApi, atlas: AtlasExtension, options: ConnectOptions, gone: () => boolean): Promise<Hosting> {
+async function startHosting(plugin: Plugin, api: AtlasApi, atlas: AtlasExtension, options: ConnectOptions, gone: () => boolean, sound: AtlasSound): Promise<Hosting> {
   const paths = await connectStorage(api, atlas);
   // Atlas went (and may be back) while the folder was asked for: a newer setup owns the service and the commands.
   if (!paths || gone()) return { service: null, stop: () => undefined };
@@ -89,8 +91,14 @@ async function startHosting(plugin: Plugin, api: AtlasApi, atlas: AtlasExtension
   const texts = new ConditionTexts(plugin.app);
   // Players' abilities go into Atlas's table log, and rolls the GM kept to themself can be shown from it.
   const tableLog = new TableLog(plugin.app, { isPrivate: (id) => service.isPrivateRoll(id), show: (id) => service.showRoll(id) });
+  const music: MusicChoice = {
+    on: () => options.settings.get().music,
+    set: (on) => options.settings.set({ music: on }),
+    subscribe: (listener) => options.settings.onChange(listener),
+  };
   const deps: Deps = {
     ...asAtlas,
+    music: { sound, wanted: music },
     createHost: (hosting) => hostByBothWays(createPeerHost({ ...hosting, neighbours: lanNeighbours }), secondWayIn(options.settings.get().secondWay)),
     tableLog: (note) => tableLog.write(note),
     conditions: (mapPath) => withConditionTexts(asAtlas.conditions?.(mapPath) ?? [], texts),
@@ -138,12 +146,12 @@ async function startHosting(plugin: Plugin, api: AtlasApi, atlas: AtlasExtension
     hosting: { state: () => onlineSessionStore.getState(), subscribe: (listener) => onlineSessionStore.subscribe(listener) },
     notify: (name) => { new Notice(`Campaign "${name}": tokens marked as player characters keep their values on every map.`); },
   });
-  const stopOnline = registerOnline(plugin, service, { presentation: atlas.presentation, splitParty: api.has('scene-tabs'), curtain, ...(gmUi ? { gmUi } : {}) });
+  const stopOnline = registerOnline(plugin, service, { presentation: atlas.presentation, splitParty: api.has('scene-tabs'), curtain, music, ...(gmUi ? { gmUi } : {}) });
   // The pane with what players see: Obsidian's from the start, working from here on.
   const view: PlayersViewEnv = {
     service, curtain, handouts, presentation: atlas.presentation, views: atlas.views, summaries: presentedSceneSummaries(deps.presented, atlas.views),
     pageUrl: () => options.settings.get().playerPageUrl, pickHandout: () => pickHandout(plugin.app),
-    stage, pickPicture: () => pickScenePicture(plugin.app, atlas.presentation),
+    stage, music, pickPicture: () => pickScenePicture(plugin.app, atlas.presentation),
   };
   playersViewEnv.setState({ env: view });
   plugin.addCommand({ id: 'players-view', name: PLAYERS_VIEW_LABEL, callback: () => openPlayersView(plugin.app) });
@@ -196,8 +204,12 @@ export function startConnect(plugin: Plugin, atlas: AtlasExtension, api: AtlasAp
   keep(joining.stop);
   let sessions: Promise<OnlineSessionService | null> = Promise.resolve(null);
   if (canHost(api, atlas)) {
+    // Before anything can play: Atlas's music is only noticed as it starts.
+    const sound = new AtlasSound();
+    sound.start();
+    keep(() => sound.stop());
     // A binding that ended before the migration let it start never starts (`ready` is false).
-    const hosting = migration.ready.then((ok) => (ok ? startHosting(plugin, api, atlas, options, gone) : { service: null, stop: () => undefined }));
+    const hosting = migration.ready.then((ok) => (ok ? startHosting(plugin, api, atlas, options, gone, sound) : { service: null, stop: () => undefined }));
     sessions = hosting.then((started) => {
       keep(started.stop);
       return started.service;

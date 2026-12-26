@@ -6,7 +6,8 @@ import { tabBadge } from './gm-ui/tabBadge';
 import { EVERYONE_BACK_COMMAND } from './split/splitCopy';
 import { canBringEveryoneBack } from './splitStore';
 import type { Curtain } from './atlas/curtain';
-import { CLEAR_TEMPLATES_LABEL, CURTAIN_DOWN_LABEL, ONLINE_SESSION_LABEL, SHOW_HANDOUT_LABEL, SHOW_LAST_ROLL_LABEL, START_SESSION_LABEL, SHOW_PICTURE_LABEL, STOP_HANDOUT_LABEL, STOP_PICTURE_LABEL, STOP_SESSION_LABEL } from './ui/onlineCopy';
+import type { MusicChoice } from './music/MusicSender';
+import { CLEAR_TEMPLATES_LABEL, CURTAIN_DOWN_LABEL, MUSIC_OFF_LABEL, MUSIC_ON_LABEL, ONLINE_SESSION_LABEL, SHOW_HANDOUT_LABEL, SHOW_LAST_ROLL_LABEL, START_SESSION_LABEL, SHOW_PICTURE_LABEL, STOP_HANDOUT_LABEL, STOP_PICTURE_LABEL, STOP_SESSION_LABEL } from './ui/onlineCopy';
 import { HandoutModal } from './ui/handoutModal';
 import { handouts } from './handouts';
 import { stage } from './stage';
@@ -24,6 +25,8 @@ export interface RegisterOnlineOptions {
   gmUi?: PanelOpener;
   /** The curtain: a command lowers or lifts Connect's own, which blacks out every player's scene. */
   curtain?: Curtain;
+  /** Whether players hear Atlas's music: commands turn it on and off. */
+  music?: MusicChoice;
 }
 
 /** The GM picks an image of the vault, and players are shown it. */
@@ -127,6 +130,22 @@ export function registerOnline(plugin: Plugin, service: OnlineSessionService, op
         return true;
       },
     });
+  }
+
+  const { music } = options;
+  if (music) {
+    commands.push('share-music', 'keep-music');
+    for (const [id, name, on] of [['share-music', MUSIC_ON_LABEL, true], ['keep-music', MUSIC_OFF_LABEL, false]] as const) {
+      plugin.addCommand({
+        id,
+        name,
+        checkCallback: (checking) => {
+          if (onlineSessionStore.getState().status !== 'hosting' || music.on() === on) return false;
+          if (!checking) music.set(on);
+          return true;
+        },
+      });
+    }
   }
 
   // Handouts: an image from the vault shown to every player, until the GM takes it away or stops hosting.

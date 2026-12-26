@@ -203,7 +203,11 @@ export type ControlMessage =
   /** GM to a ready player: the board extras of `key`'s scene, in parts of one `seq`. */
   | { v: 1; type: 'cutscene-extras'; runId: string; key: string; seq: number; part: number; parts: number; extras: BoardExtras }
   /** GM to a ready player, live runs only: the GM's camera, at most every 100 ms. */
-  | { v: 1; type: 'cutscene-camera'; runId: string; eye: Vec3; target: Vec3 };
+  | { v: 1; type: 'cutscene-camera'; runId: string; eye: Vec3; target: Vec3 }
+  /** GM to every player, on admission and when it changes: whether music of the GM's Atlas plays now. The music itself is binary (`music/musicWire.ts`). */
+  | { v: 1; type: 'music'; playing: boolean }
+  /** Player to GM: this page can play it, and the player wants it; start (or stop) sending it. */
+  | { v: 1; type: 'music-ready'; on: boolean };
 
 /** Why a template or a spell was not kept: the GM's Atlas holds another map, the player or the scene has as many as it may, or the level holds no more. */
 export type MeasureRefusal = 'not-held' | 'limit' | 'full';
@@ -213,7 +217,7 @@ type Vec3 = { x: number; y: number; z: number };
 
 /** What an admitted player may send besides `ping`, `pong` and `bye`; the GM drops every other type from a player. */
 export const PLAYER_MESSAGE_TYPES: ReadonlySet<ControlMessage['type']> = new Set<ControlMessage['type']>([
-  'scene-resync', 'token-move', 'dice-roll', 'dice-look', 'dice-result', 'laser', 'sheet-roll', 'sheet-play', 'map-ping', 'map-template', 'map-door', 'note-request', 'font-request', 'board-request', 'ar-view', 'ar-survey', 'map-spell', 'player-color', 'cutscene-ready',
+  'scene-resync', 'token-move', 'dice-roll', 'dice-look', 'dice-result', 'laser', 'sheet-roll', 'sheet-play', 'map-ping', 'map-template', 'map-door', 'note-request', 'font-request', 'board-request', 'ar-view', 'ar-survey', 'map-spell', 'player-color', 'cutscene-ready', 'music-ready',
 ]);
 
 /** What the GM's own look at what players see may ask: only what it needs to show it. */
@@ -319,6 +323,8 @@ const VALIDATORS: Record<ControlMessage['type'], (m: Fields) => boolean> = {
     && isFogRecords((m.scene as Fields).fog) && isDrawingRecords((m.scene as Fields).drawings),
   'cutscene-extras': (m) => isCutsceneRunId(m.runId) && isCutsceneKeyName(m.key) && isBoardPart(m) && isBoardExtras(m.extras),
   'cutscene-camera': (m) => isCutsceneRunId(m.runId) && isCutscenePose(m.eye) && isCutscenePose(m.target),
+  music: (m) => typeof m.playing === 'boolean',
+  'music-ready': (m) => typeof m.on === 'boolean',
 };
 
 export function encodeControl(message: ControlMessage): string {

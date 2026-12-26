@@ -225,7 +225,7 @@ export class SceneHub extends SlotReads implements SessionHandler {
 
   /** Who controls which token changed: only the portraits under a picture tell of it. */
   heroesChanged(): void {
-    if (this.options.stage?.picture()) this.rulesChanged();
+    this.rulesChanged();
   }
 
   /** D8: parked scenes too, from what they kept: a GM who hides something expects it hidden everywhere. */

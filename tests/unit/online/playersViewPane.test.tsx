@@ -17,11 +17,14 @@ function pane() {
   const curtainHears = new Set<() => void>();
   const handouts = new Handouts();
   const stage = new Stage();
-  const service = { start: vi.fn(() => Promise.resolve()), stop: vi.fn(), allow: vi.fn(), deny: vi.fn(), watch: vi.fn(() => true), lines: vi.fn(() => ({ a: { way: 'second' as const, delay: 90 } })), hasPrivateRoll: vi.fn(() => false), showRoll: vi.fn(() => true) };
+  const service = { start: vi.fn(() => Promise.resolve()), stop: vi.fn(), allow: vi.fn(), deny: vi.fn(), watch: vi.fn(() => true), lines: vi.fn(() => ({ a: { way: 'second' as const, delay: 90 } })), hasPrivateRoll: vi.fn(() => false), showRoll: vi.fn(() => true), hearsMusic: vi.fn(() => true) };
+  let music = true;
+  const musicHears = new Set<() => void>();
   const present = vi.fn(() => { shown = { viewId: 'v', tabId: 'cave' }; return Promise.resolve(); });
   const view = { viewId: 'v', kind: 'map', activeTabId: 'mill', tabs: [{ tabId: 'mill', name: 'Old mill' }, { tabId: 'cave', name: 'Cave' }] };
   const env = {
     service, handouts, pageUrl: () => 'https://page.example.org/', pickHandout: vi.fn(), stage, pickPicture: vi.fn(),
+    music: { on: () => music, set: (to: boolean) => { music = to; for (const hear of musicHears) hear(); }, subscribe: (hear: () => void) => { musicHears.add(hear); return () => musicHears.delete(hear); } },
     presentation: { current: () => shown, present, subscribe: () => () => undefined },
     views: { active: () => null, list: () => [view], subscribe: () => () => undefined },
     summaries: { read: () => NOTHING, subscribe: () => () => undefined },
@@ -49,6 +52,20 @@ describe("the players' view pane", () => {
     expect(host.querySelector('iframe')).toBeNull();
     press('Start online session');
     expect(service.start).toHaveBeenCalledOnce();
+  });
+
+  it("keeps Atlas's music from players and gives it back, and says who hears it", () => {
+    const { host, show, press, button, env } = pane();
+    show();
+    hosting([ADA]);
+    press('How your players');
+    expect(host.textContent).toContain('second way in, 90 ms, hears the music');
+    expect(button("Keep Atlas's music")!.classList.contains('is-active')).toBe(false);
+    press("Keep Atlas's music");
+    expect(env.music.on()).toBe(false);
+    expect(button("Let players hear")!.classList.contains('is-active')).toBe(true);
+    press("Let players hear");
+    expect(env.music.on()).toBe(true);
   });
 
   it('shows the page while hosting, and lets in who is waiting', () => {

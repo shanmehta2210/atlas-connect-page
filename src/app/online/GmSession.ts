@@ -126,6 +126,16 @@ export class GmSession {
     if (entry?.player.status === 'admitted') entry.link?.send('control', encodeControl(message));
   }
 
+  /**
+   * Bytes on the control channel, for what may be lost (the music): a player whose line is behind gets none, so what the
+   * game says never waits for it.
+   */
+  sendBytes(playerId: string, bytes: ArrayBuffer): void {
+    const entry = this.anyone(playerId);
+    if (entry?.player.status !== 'admitted' || !entry.link || entry.link.bufferedAmount('control') > SESSION_LIMITS.maxWaitingBytes) return;
+    entry.link.send('control', bytes);
+  }
+
   /** An admitted player's assets channel on their current link, for the image server; null for anyone else. */
   assetChannel(playerId: string): ChannelPort | null {
     const entry = this.anyone(playerId);
