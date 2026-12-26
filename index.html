@@ -6,10 +6,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Defence in depth (GitHub Pages sets no headers). connect-src stays broad: the join link names the signalling server, which may be a plain http/ws one on a LAN. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; frame-src 'none'; connect-src 'self' https: wss: http: ws: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <meta name="connect-build" content="2026-12-27">
+  <meta name="connect-build" content="2026-12-27b">
   <title>Atlas VTT · Join</title>
-  <script type="module" crossorigin src="./assets/index-7NoNIBcw.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DzRIFM26.css">
+  <script type="module" crossorigin src="./assets/index-JL5fL0sQ.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CJtt59-f.css">
 </head>
 <body>
   <div id="screen" class="screen">
@@ -52,10 +52,13 @@
         </div>
       </div>
       <div class="top-pill top-actions">
+        <button id="music-button" class="icon-button music-button" type="button" aria-label="Music" aria-expanded="false" aria-controls="music-panel" hidden></button>
         <button id="dice-log-button" class="icon-button" type="button" aria-label="Dice log" aria-expanded="false" aria-controls="dice-log"></button>
         <button id="sheet-button" class="icon-button" type="button" aria-label="Your sheets" aria-expanded="false" aria-controls="sheet-panel" hidden></button>
         <button id="handout-button" class="icon-button" type="button" aria-label="Shown image" aria-expanded="false" aria-controls="handout" hidden></button>
         <button id="menu-button" class="icon-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu">☰</button>
+        <!-- How loud the GM's music is here (`musicView.mts`). -->
+        <div id="music-panel" class="music-panel" role="group" aria-label="Music" hidden></div>
       </div>
       <!-- The GM's Fear, countdowns and timers, always in sight and only to look at (`countersView.mts`). -->
       <div id="counters" class="counters" role="group" aria-label="Counters" hidden></div>
