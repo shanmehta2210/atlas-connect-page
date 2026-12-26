@@ -25,8 +25,11 @@ import { createJoinSession } from '../src/app/online/preview/joinSession';
 import { playerLines } from '../src/app/online/preview/sceneSummary';
 import { normalizePlayerName } from '../src/app/online/protocol';
 import type { PlayerScene } from '../src/app/online/scene/sceneTypes';
+import type { SheetPlay } from '../packages/atlas-host/src/sheets/cardPlay';
 import { createPeerClient } from '../src/app/online/transport/PeerTransport';
 import { clientByBothWays } from '../src/app/online/transport/waysIn';
+import { PANE_HASH, paneClient } from '../src/app/online/transport/paneLink';
+import type { ClientTransport } from '../src/app/online/transport/types';
 import { AssetsPanel, rememberedKeep } from './assetsPanel.mts';
 import { createCanvasSurface } from '../src/app/online/view/canvasSurface';
 import { CountersView } from './countersView.mts';
@@ -72,7 +75,11 @@ const rejoinButton = element<HTMLButtonElement>('rejoin-button');
 const playerList = element<HTMLUListElement>('players');
 const canvas = element<HTMLCanvasElement>('map');
 
-const cache = new AssetCache({ keep: rememberedKeep(), openStore: openIndexedDbImageStore });
+const framed = window.top !== window.self;
+/** The GM looks at the page in a pane of their own Obsidian: it shows what players see, and does nothing for anyone. */
+const looking = framed && location.hash === PANE_HASH;
+// In the GM's own pane nothing is kept: the pictures are the vault's already.
+const cache = new AssetCache({ keep: !looking && rememberedKeep(), openStore: openIndexedDbImageStore });
 const panel = new AssetsPanel(cache);
 const menu = new Menu(element<HTMLButtonElement>('menu-button'), element<HTMLElement>('menu'), element<HTMLButtonElement>('menu-close'));
 const surface = createCanvasSurface(canvas);
@@ -85,6 +92,8 @@ const locateButton = element<HTMLButtonElement>('locate-token');
 locateButton.prepend(iconElement(toolIconUrl('circle-user-round')));
 /** Set once the player joins; until then a drop, a laser or a roll has nowhere to go. */
 let session: PlayerSession | null = null;
+/** The session as a player acts in it; nothing while the GM only looks. */
+const acting = (): PlayerSession | null => (looking ? null : session);
 /** A cutscene runs: the tools are locked. */
 let cutsceneLocked = false;
 /** Whether the 3D board died here last time even drawn its leanest (from the board's chunk, once it is loaded). */
@@ -102,10 +111,10 @@ let boardDice: BoardDiceOffer | null = null;
 const mapOptions = (): MapViewOptions => ({
     canvas, surface: createCanvasSurface(canvas) ?? surface!, images: (id) => loader.image(id),
     viewButtons: element('view-buttons'), followButton, fitButton, locateButton,
-    sendMove: (tokenId, x, y) => session?.sendTokenMove(tokenId, x, y) ?? false,
-    sendLaser: (points, lifted, dt, color, size) => session?.sendLaser(points, lifted, dt, color, size) ?? false,
-    sendPing: (x, y) => session?.sendPing(x, y) ?? false,
-    sendTemplate: (change) => session?.sendTemplate(change) ?? false,
+    sendMove: (tokenId, x, y) => acting()?.sendTokenMove(tokenId, x, y) ?? false,
+    sendLaser: (points, lifted, dt, color, size) => acting()?.sendLaser(points, lifted, dt, color, size) ?? false,
+    sendPing: (x, y) => acting()?.sendPing(x, y) ?? false,
+    sendTemplate: (change) => acting()?.sendTemplate(change) ?? false,
     laserColor: loadLaserColor(() => localStorage),
     onLaserColor: (color) => saveLaserColor(color, () => localStorage),
     laserSize: loadLaserSize(() => localStorage),
@@ -122,7 +131,7 @@ const mapOptions = (): MapViewOptions => ({
     note: { panel: element('note-panel'), title: element('note-title'), body: element('note-body'), closeButton: element('note-close') },
     requestNote: (pinId) => session?.sendNoteRequest(pinId) ?? false,
     fonts: () => textFonts.arrived,
-    sendDoor: (doorId, open) => session?.sendDoor(doorId, open) ?? false,
+    sendDoor: (doorId, open) => acting()?.sendDoor(doorId, open) ?? false,
     onToolsChange: () => syncToolbar(),
   });
 /** Atlas's fonts for the GM's texts on the map. */
@@ -145,12 +154,12 @@ const map: SceneSwitch | null = surface
       image: (id) => loader.image(id),
       imageUrl: (id) => urlOf(loader.image(id)),
       model: (id) => loader.model(id),
-      sendMove: (tokenId, x, y) => session?.sendTokenMove(tokenId, x, y) ?? false,
-      sendLaser: (points, lifted, dt, color, size) => session?.sendLaser(points, lifted, dt, color, size) ?? false,
-      sendPing: (x, y) => session?.sendPing(x, y) ?? false,
-      sendTemplate: (change) => session?.sendTemplate(change) ?? false,
-      sendSpell: (change) => session?.sendSpell(change) ?? false,
-      sendDiceResult: (result) => session?.sendDiceResult(result) ?? false,
+      sendMove: (tokenId, x, y) => acting()?.sendTokenMove(tokenId, x, y) ?? false,
+      sendLaser: (points, lifted, dt, color, size) => acting()?.sendLaser(points, lifted, dt, color, size) ?? false,
+      sendPing: (x, y) => acting()?.sendPing(x, y) ?? false,
+      sendTemplate: (change) => acting()?.sendTemplate(change) ?? false,
+      sendSpell: (change) => acting()?.sendSpell(change) ?? false,
+      sendDiceResult: (result) => acting()?.sendDiceResult(result) ?? false,
       diceRules: () => boardDice?.rules ?? null,
       onEyeChange: () => map?.eyesChanged(),
       requestNote: (pinId) => session?.sendNoteRequest(pinId) ?? false,
@@ -200,8 +209,8 @@ const map: SceneSwitch | null = surface
       syncToolbar();
     },
     tokenName: (tokenId) => scene?.tokens[tokenId]?.name ?? 'Token',
-    sendArView: (pose) => session?.sendArView(pose) ?? false,
-    sendArSurvey: (survey) => session?.sendArSurvey(survey) ?? false,
+    sendArView: (pose) => acting()?.sendArView(pose) ?? false,
+    sendArSurvey: (survey) => acting()?.sendArSurvey(survey) ?? false,
     onError: (message, error) => { console.warn(message, error); },
   })
   : null;
@@ -210,7 +219,7 @@ followButton.addEventListener('click', () => { if (map?.showsBoard) map.followGm
 fitButton.addEventListener('click', () => { if (map?.showsBoard) map.fitMap(); });
 const diceTray = new DiceTrayView({
   root: element('dice-tray'),
-  roll: (dice, modifier, advantage) => session?.sendDiceRoll(dice, modifier, advantage) ?? false,
+  roll: (dice, modifier, advantage) => acting()?.sendDiceRoll(dice, modifier, advantage) ?? false,
   rollAdded: (modifier, side) => sheets.rollAdded(modifier, side),
   added: () => sheets.addedText,
   onClose: () => setDiceOpen(false),
@@ -221,7 +230,7 @@ const diceDisplay = new DiceDisplayView(element('dice-display'), loadDiceDisplay
 });
 const diceLook = new DiceLookView(element('dice-look'), loadDiceLook(() => localStorage), (look) => {
   saveDiceLook(look, () => localStorage);
-  session?.sendDiceLook(look);
+  acting()?.sendDiceLook(look);
 });
 const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 // Each player sees their own rolls thrown; three.js and the dice load with the first throw.
@@ -244,8 +253,9 @@ const ownRolls = new OwnRollThrows({
 const sheets = new SheetView({
   panel: element('sheet-panel'), body: element('sheet-body'), tabs: element('sheet-tabs'),
   closeButton: element('sheet-close'), toggleButton: element('sheet-button'),
-  onRoll: (tokenId, roll) => session?.sendSheetRoll(tokenId, roll) ?? false,
-  onPlay: (tokenId, play) => session?.sendSheetPlay(tokenId, play) ?? null,
+  onRoll: (tokenId, roll) => acting()?.sendSheetRoll(tokenId, roll) ?? false,
+  // Without it a card is only read.
+  ...(looking ? {} : { onPlay: (tokenId: string, play: SheetPlay) => acting()?.sendSheetPlay(tokenId, play) ?? null }),
 });
 const diceLog = new DiceLogView({
   panel: element('dice-log'), list: element('dice-log-list'), empty: element('dice-log-empty'),
@@ -267,7 +277,7 @@ const toolbar = new PageToolbar({
   onLaserColor: (color) => {
     map?.selectLaserColor(color);
     saveLaserColor(color, () => localStorage);
-    session?.sendColor(color);
+    acting()?.sendColor(color);
   },
   onLaserSize: (size) => map?.selectLaserSize(size),
   onDice: () => setDiceOpen(!diceTray.isOpen),
@@ -476,8 +486,95 @@ function renderScene(): void {
 window.addEventListener('focus', () => { map?.measure(); });
 window.addEventListener('pageshow', () => { map?.measure(); });
 
+/** Joins the session: a player by their link, or the GM's own look over the pane's. */
+function begin(hostId: string, name: string, playerKey: string, transport: ClientTransport): void {
+  session = createJoinSession({
+    loader,
+    // The colour the player picked last time goes to the GM on each admission.
+    color: () => loadLaserColor(() => localStorage),
+    diceLook: () => diceLook.value,
+    hostId,
+    name,
+    playerKey,
+    clientVersion: VERSION,
+    transport,
+    onChange: render,
+    onScene: (next) => {
+      log.event('scene', { sceneId: next?.sceneId ?? null, tokens: next ? Object.keys(next.tokens).length : 0 });
+      scene = next;
+      renderScene();
+      sheets.receiveScene(next);
+    },
+    onCamera: (camera) => {
+      log.event('camera', { sceneId: camera.sceneId, centerX: camera.centerX, centerY: camera.centerY });
+      map?.setGmCamera(camera);
+    },
+    onControl: (tokenIds) => {
+      log.event('control', { tokens: tokenIds.length });
+      map?.setControlled(tokenIds);
+    },
+    onMoveRefused: (tokenId, reason) => {
+      log.event('move refused', { tokenId, reason: reason ?? null });
+      map?.moveRefused(tokenId, reason);
+    },
+    onSceneState: (paused) => {
+      log.event('scene state', { paused });
+      map?.setPaused(paused);
+    },
+    onDiceLog: (entries, replay) => {
+      log.event('dice log', { entries: entries.length, replay });
+      diceLog.receive(entries, replay);
+    },
+    // Not logged: lasers arrive up to twenty times a second per person.
+    onLaser: (laser) => map?.receiveLaser(laser),
+    onPing: (ping) => map?.receivePing(ping),
+    onTemplates: (sceneId, templates) => map?.receiveTemplates(sceneId, templates),
+    onSpells: (sceneId, spells, asks) => map?.receiveSpells(sceneId, spells, asks),
+    onSheets: (entries) => {
+      sheets.receive(entries);
+      map?.setSheets(entries);
+    },
+    onSheetState: (change) => {
+      sheets.receiveState(change);
+      map?.setSheets(sheets.entries);
+    },
+    onSheetRefused: (refused) => {
+      log.event('sheet refused', { reason: refused.refusal.reason });
+      sheets.receiveRefusal(refused);
+    },
+    onPinNote: (answer) => map?.receiveNote(answer),
+    onFont: (face) => { void textFonts.take(face); },
+    onDoorRefused: (refused) => {
+      log.event('door refused', { doorId: refused.doorId, reason: refused.reason ?? null });
+      map?.doorRefused(refused);
+    },
+    onBoardOffer: (available, dice) => {
+      log.event('board offer', { available });
+      boardDice = dice ?? null;
+      diceTray.setRules(dice?.rules ?? null);
+      map?.boardOffer(available);
+    },
+    onBoardExtras: (extras) => {
+      loader.setBoard(extras);
+      map?.boardExtras(extras);
+    },
+    onBoardCamera: (camera) => map?.setBoardCamera(camera),
+    onCutscene: (cutscene) => {
+      log.event('cutscene', { runId: cutscene?.runId ?? null });
+      cutscenes.cutscene(cutscene);
+    },
+    onCutsceneScene: (runId, key, scene) => cutscenes.scene(runId, key, scene),
+    onCutsceneExtras: (runId, key, extras) => cutscenes.extras(runId, key, extras),
+    onCutsceneCamera: (runId, camera) => cutscenes.camera(runId, camera),
+  });
+  session.start();
+}
+
 const target = parseJoinFragment(location.hash);
-if (window.top !== window.self) {
+if (looking && map) {
+  table.classList.add('is-looking');
+  begin('pane', 'GM', randomId(), paneClient(() => { session?.reconnect(); }));
+} else if (framed) {
   // Inside another site's page, that page could lay itself over the button.
   status.textContent = FRAMED_TEXT;
 } else if (!target) {
@@ -505,87 +602,8 @@ if (window.top !== window.self) {
     } catch { /* private window */ }
     started = true;
     form.hidden = true;
-    session = createJoinSession({
-      loader,
-      // The colour the player picked last time goes to the GM on each admission.
-      color: () => loadLaserColor(() => localStorage),
-      diceLook: () => diceLook.value,
-      hostId: target.hostId,
-      name,
-      // One key per GM session, so different GMs cannot recognise or pose as the same player.
-      playerKey: playerKeyFor(sessionKeyName(target)),
-      clientVersion: VERSION,
-      transport: clientByBothWays(createPeerClient(target.server), target.door),
-      onChange: render,
-      onScene: (next) => {
-        log.event('scene', { sceneId: next?.sceneId ?? null, tokens: next ? Object.keys(next.tokens).length : 0 });
-        scene = next;
-        renderScene();
-        sheets.receiveScene(next);
-      },
-      onCamera: (camera) => {
-        log.event('camera', { sceneId: camera.sceneId, centerX: camera.centerX, centerY: camera.centerY });
-        map.setGmCamera(camera);
-      },
-      onControl: (tokenIds) => {
-        log.event('control', { tokens: tokenIds.length });
-        map.setControlled(tokenIds);
-      },
-      onMoveRefused: (tokenId, reason) => {
-        log.event('move refused', { tokenId, reason: reason ?? null });
-        map.moveRefused(tokenId, reason);
-      },
-      onSceneState: (paused) => {
-        log.event('scene state', { paused });
-        map.setPaused(paused);
-      },
-      onDiceLog: (entries, replay) => {
-        log.event('dice log', { entries: entries.length, replay });
-        diceLog.receive(entries, replay);
-      },
-      // Not logged: lasers arrive up to twenty times a second per person.
-      onLaser: (laser) => map.receiveLaser(laser),
-      onPing: (ping) => map.receivePing(ping),
-      onTemplates: (sceneId, templates) => map.receiveTemplates(sceneId, templates),
-      onSpells: (sceneId, spells, asks) => map.receiveSpells(sceneId, spells, asks),
-      onSheets: (entries) => {
-        sheets.receive(entries);
-        map.setSheets(entries);
-      },
-      onSheetState: (change) => {
-        sheets.receiveState(change);
-        map.setSheets(sheets.entries);
-      },
-      onSheetRefused: (refused) => {
-        log.event('sheet refused', { reason: refused.refusal.reason });
-        sheets.receiveRefusal(refused);
-      },
-      onPinNote: (answer) => map.receiveNote(answer),
-      onFont: (face) => { void textFonts.take(face); },
-      onDoorRefused: (refused) => {
-        log.event('door refused', { doorId: refused.doorId, reason: refused.reason ?? null });
-        map.doorRefused(refused);
-      },
-      onBoardOffer: (available, dice) => {
-        log.event('board offer', { available });
-        boardDice = dice ?? null;
-        diceTray.setRules(dice?.rules ?? null);
-        map.boardOffer(available);
-      },
-      onBoardExtras: (extras) => {
-        loader.setBoard(extras);
-        map.boardExtras(extras);
-      },
-      onBoardCamera: (camera) => map.setBoardCamera(camera),
-      onCutscene: (cutscene) => {
-        log.event('cutscene', { runId: cutscene?.runId ?? null });
-        cutscenes.cutscene(cutscene);
-      },
-      onCutsceneScene: (runId, key, scene) => cutscenes.scene(runId, key, scene),
-      onCutsceneExtras: (runId, key, extras) => cutscenes.extras(runId, key, extras),
-      onCutsceneCamera: (runId, camera) => cutscenes.camera(runId, camera),
-    });
-    session.start();
+    // One key per GM session, so different GMs cannot recognise or pose as the same player.
+    begin(target.hostId, name, playerKeyFor(sessionKeyName(target)), clientByBothWays(createPeerClient(target.server), target.door));
   });
   // Reconnecting: try again at once, without waiting for the next retry.
   reconnectButton.addEventListener('click', () => { session?.reconnect(); });

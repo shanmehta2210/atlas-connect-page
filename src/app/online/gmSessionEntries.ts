@@ -17,6 +17,9 @@ export interface Entry {
   earlier: string | null;
   /** A waiting entry's own earlier player: the same browser under another name. Theirs is the place it gets where no player has that name. */
   own: string | null;
+  /** The last ping sent, and how long its answer took. */
+  pinged?: number;
+  delay?: number;
 }
 
 const plainName = (name: string): string => name.normalize('NFKC').toLocaleLowerCase();
@@ -81,6 +84,8 @@ export interface LinkState {
   joining: boolean;
   /** The time limit of that check; cleared with the connection. */
   reissueTimer: number | null;
+  /** The GM's own look, and as which player (`GmSession.watch`): only the GM's Connect sets it, never a message. */
+  watch?: { as: string | null };
   unsubscribe: Unsubscribe[];
 }
 

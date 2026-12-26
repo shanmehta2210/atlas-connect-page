@@ -10,6 +10,7 @@ import { Notice } from 'obsidian';
 import { AssetServer } from './assets/AssetServer';
 import type { TokenControl } from './control/TokenControl';
 import { GmSession, type SessionPlayer } from './GmSession';
+import { eyesOf, playersOnly } from './gmSessionTypes';
 import { buildJoinUrl, parseJoinFragment } from './joinLink';
 import { createOnlineLog, loggedSession, logPresentedScene } from './onlineLog';
 import { onlineSessionStore } from './onlineSessionStore';
@@ -199,6 +200,8 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
   let current: GmSession | null = null;
   // The scene hub, once made; the session tells it of player changes.
   let hubRef: SceneHub | null = null;
+  const assignments = new SceneAssignments();
+  let controlRef: TokenControl | null = null;
   // The cutscene sender, once made: a kicked player is no longer ready for the reveal.
   let cutsceneRef: CutsceneSender | null = null;
   const requests = new HostIdentity({
@@ -225,12 +228,15 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
     onJoinRequest: (player, device) => requests.joinRequest(player, device),
     onRequestClosed: (playerId) => requests.requestClosed(playerId),
     onPlayersChanged: (players) => {
+      // The GM's own looks see through a player's eyes before anything is sent to them.
+      assignments.lookAs(eyesOf(players));
+      controlRef?.lookAs(eyesOf(players));
       log.event('players', { players: players.map((player) => `${player.name}: ${player.status}`).join(', ') });
       // The hub first: a kicked player's assignment and scene go before the parts and the store hear of it.
       hubRef?.playersChanged(players);
       cutsceneRef?.playersChanged(players);
       for (const part of parts) part.playersChanged?.(players);
-      onlineSessionStore.setState({ players, error: null });
+      onlineSessionStore.setState({ players: playersOnly(players), error: null });
     },
   });
   current = session;
@@ -259,7 +265,7 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
   const scenes = loggedSession(session, log);
   const { tabScenes, ...sceneOptions } = env.scene;
   const tabs = tabScenes?.() ?? null;
-  const hub: SceneHub = new SceneHub({ ...sceneOptions, session: scenes, assets: registry, notify, tabs, assignments: new SceneAssignments() });
+  const hub: SceneHub = new SceneHub({ ...sceneOptions, session: scenes, assets: registry, notify, tabs, assignments });
   hubRef = hub;
   // Tabletop's board on the GM's side hears what players do, as Connect's own view does.
   const boardHub = env.attachBoard ? new BoardSessionHub({
@@ -287,6 +293,7 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
   const assetServer = new AssetServer({ session, projection: hub, files: registry, cutscene: cutsceneSender });
   // Started in this order, after the asset server: control lists follow snapshots and cameras, dice and lasers come last.
   const tokenControl = env.tokenControl?.(context) ?? null;
+  controlRef = tokenControl?.control ?? null;
   const dice = env.dice?.(context) ?? null;
   // Only Tabletop's board throws dice in a player's hands: without one nobody states what they rolled.
   dice?.useBoard?.(() => env.scene.board?.available() ?? false);
@@ -303,9 +310,9 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
   }
   // A token the GM moves to another scene on Tabletop's board stays its players', and they are shown that scene.
   // The "Controlled by" menu on Tabletop's board, as on Atlas's own.
-  boardHub?.useControl(tokenControl ? { control: tokenControl.control, players: () => session.getPlayers() } : null);
+  boardHub?.useControl(tokenControl ? { control: tokenControl.control, players: () => playersOnly(session.getPlayers()) } : null);
   // The "Present to" menu of Tabletop's scene tabs, as the eye's on Atlas's own (a split party needs Atlas's scene tabs).
-  boardHub?.useSplit(tabs ? { scenes: hub, players: () => session.getPlayers(), nameOf: (tab) => tabs.tab(tab)?.name ?? null } : null);
+  boardHub?.useSplit(tabs ? { scenes: hub, players: () => playersOnly(session.getPlayers()), nameOf: (tab) => tabs.tab(tab)?.name ?? null } : null);
   // And "Players see" in Tabletop's token menu, as in Atlas's Edit Token dialog.
   boardHub?.useResourceShows(env.resourceShows ? (mapPath, tokenId) => env.resourceShows?.(mapPath, tokenId) ?? null : null);
 

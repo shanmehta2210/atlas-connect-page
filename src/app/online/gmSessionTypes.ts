@@ -1,5 +1,6 @@
 /** The GM session's limits, and what its handlers and its owner see. */
 import type { ControlMessage, DeviceProof, TableProof } from './protocol';
+import type { LinkWay } from './transport/types';
 
 export const SESSION_LIMITS = {
   joinTimeoutMs: 10_000,
@@ -33,6 +34,23 @@ export interface SessionPlayer {
   sameNameAs?: 'connected' | 'disconnected';
   /** Set on a waiting player whose browser is in the session under this other name already. */
   knownAs?: string;
+  /** Not a player: the GM's own look at what players see (`GmSession.watch`). It gets what a player gets, and may do nothing. */
+  watcher?: true;
+  /** The player a watcher looks as: their scene, their tokens, their sheets. Without it, as a player without a hero. */
+  as?: string;
+}
+
+/** The players themselves, without the GM's own looks. */
+export const playersOnly = (players: readonly SessionPlayer[]): SessionPlayer[] => players.filter((player) => player.watcher !== true);
+
+/** Which player each of the GM's looks looks as, by the look's id. */
+export const eyesOf = (players: readonly SessionPlayer[]): ReadonlyMap<string, string> => new Map(players.flatMap((player) => (player.watcher && player.as !== undefined ? [[player.playerId, player.as] as const] : [])));
+
+/** How a connected player is reached, and how long a message and its answer take. */
+export interface PlayerLine {
+  way: LinkWay | null;
+  /** In milliseconds; null before the first answer. */
+  delay: number | null;
 }
 
 /** Who the GM admits a player as: the person id, and the table proof that tells the player. */

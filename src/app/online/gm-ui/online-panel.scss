@@ -54,7 +54,7 @@ $connect-mark-size: 8px;
 }
 
 // A filled square reads as "stop", like a media control.
-.atlas-connect-panel__status svg {
+.atlas-connect-panel__status svg.lucide-square {
   fill: currentColor;
 }
 

@@ -961,3 +961,6 @@ button.sheet-condition[aria-expanded='true']::after { margin-top: 3px; transform
 /* The turn banner (atlas-turn-banner.css draws it; the markup is Atlas's, `turnBannerView.mts`): over the whole table, 2D or 3D,
    above the lists and tools, under a cutscene's black. It takes no clicks. */
 .table .turn-banner { z-index: 10; }
+
+/* In a pane of the GM's own Obsidian the page is only looked at: a player's tools are not there. */
+.table.is-looking .toolbar { display: none; }

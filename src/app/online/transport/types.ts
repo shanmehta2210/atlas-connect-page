@@ -20,9 +20,14 @@ export const SAME_NETWORK = 'same-network';
 /** Told a client: nobody hosts under this id. */
 export const NOBODY_HOSTS = 'peer-unavailable';
 
+/** How a player's messages go: straight, over a relay (TURN), by the second way in, or nowhere (the GM's own pane). */
+export type LinkWay = 'direct' | 'relay' | 'second' | 'here';
+
 /** One player's connection, both channels. */
 export interface PeerLink {
   readonly remoteId: string;
+  /** The way it goes now, where the link can say. */
+  readonly way?: LinkWay | undefined;
   /** Sending on a closed link does nothing. */
   send(channel: Channel, data: string | ArrayBuffer): void;
   /** Bytes sent on `channel` that have not left this side yet; 0 once closed. */

@@ -6,6 +6,7 @@
 import type { LiveScene } from '../atlas/presentedSource';
 import type { TabScenes } from '../atlas/tabScenes';
 import type { SessionPlayer } from '../GmSession';
+import { playersOnly } from '../gmSessionTypes';
 import type { AssignResult, SceneAssignments } from '../split/SceneAssignments';
 import { closedNotice, couldntOpen } from '../split/splitCopy';
 import { sameTab, type TabKey } from '../split/tabKey';
@@ -71,7 +72,7 @@ export function dropClosedTabs(deps: Omit<SplitActionDeps, 'tabs' | 'presented'>
 export function scenesInUse(slots: Iterable<SceneSlot>, presentedSlot: SceneSlot | null, players: readonly SessionPlayer[], assignments: SceneAssignments, presented: TabKey | null): SceneUse[] {
   return [...slots].map((slot) => ({
     tab: { ...slot.tab }, name: slot.name, presented: slot === presentedSlot, state: slot.state,
-    playerIds: players.map((player) => player.playerId).filter((playerId) => sameTab(assignments.sceneOf(playerId, presented), slot.tab)),
+    playerIds: playersOnly(players).map((player) => player.playerId).filter((playerId) => sameTab(assignments.sceneOf(playerId, presented), slot.tab)),
   }));
 }
 

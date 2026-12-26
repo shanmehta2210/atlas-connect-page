@@ -13,15 +13,20 @@ export class TokenControl {
   /** Token id → its controllers; a token with none has no entry. Insertion order is assignment order. */
   private readonly byToken = new Map<string, Set<string>>();
   private readonly listeners = new Set<ControlListener>();
+  private eyes: ReadonlyMap<string, string> = new Map();
 
   controls(playerId: string, tokenId: string): boolean {
-    return this.byToken.get(tokenId)?.has(playerId) ?? false;
+    return this.byToken.get(tokenId)?.has(this.eyes.get(playerId) ?? playerId) ?? false;
   }
+
+  /** The GM's own looks (`eyesOf`): each has the tokens of the player it looks as, to be shown them and never to move them. */
+  lookAs(eyes: ReadonlyMap<string, string>): void { this.eyes = eyes; }
 
   /** The player's tokens, in the order they were first assigned. */
   tokensOf(playerId: string): string[] {
     const tokenIds: string[] = [];
-    for (const [tokenId, players] of this.byToken) if (players.has(playerId)) tokenIds.push(tokenId);
+    const whose = this.eyes.get(playerId) ?? playerId;
+    for (const [tokenId, players] of this.byToken) if (players.has(whose)) tokenIds.push(tokenId);
     return tokenIds;
   }
 
@@ -88,6 +93,7 @@ export class TokenControl {
   }
 
   private emit(playerIds: readonly string[]): void {
-    for (const listener of [...this.listeners]) listener(playerIds);
+    const looking = [...this.eyes].filter(([, playerId]) => playerIds.includes(playerId)).map(([eye]) => eye);
+    for (const listener of [...this.listeners]) listener([...playerIds, ...looking]);
   }
 }

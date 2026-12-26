@@ -4,7 +4,7 @@
  * connections close, and pacing on each data channel's buffer.
  */
 import type { DataConnection } from 'peerjs';
-import type { Channel, PeerLink, Unsubscribe } from './types';
+import type { Channel, LinkWay, PeerLink, Unsubscribe } from './types';
 
 /** Messages kept for a link nobody listens to yet. */
 const MAX_BUFFERED_MESSAGES = 64;
@@ -88,6 +88,18 @@ function closeAfterFlush(connections: DataConnection[]): Promise<void> {
   });
 }
 
+/** Whether a connection goes straight or over a relay, by the pair of addresses it uses; undefined before there is one. */
+export async function wayOf(pc: Pick<RTCPeerConnection, 'getStats'>): Promise<LinkWay | undefined> {
+  const stats = new Map<string, Record<string, unknown>>();
+  (await pc.getStats()).forEach((entry: Record<string, unknown> & { id: string }) => { stats.set(entry.id, entry); });
+  const entries = [...stats.values()];
+  const chosen = entries.find(({ type, selectedCandidatePairId }) => type === 'transport' && typeof selectedCandidatePairId === 'string')?.selectedCandidatePairId;
+  // Firefox names no chosen pair on the transport; it marks the pair.
+  const pair = typeof chosen === 'string' ? stats.get(chosen) : entries.find(({ type, selected, nominated, state }) => type === 'candidate-pair' && (selected === true || (nominated === true && state === 'succeeded')));
+  if (!pair) return undefined;
+  return [pair.localCandidateId, pair.remoteCandidateId].some((id) => stats.get(String(id))?.candidateType === 'relay') ? 'relay' : 'direct';
+}
+
 /**
  * A player's two data connections as one link. Closing it is immediate for the
  * sessions (no more sends or messages, close listeners fire), while the
@@ -96,6 +108,8 @@ function closeAfterFlush(connections: DataConnection[]): Promise<void> {
 export class PeerJsLink implements PeerLink {
   private closed = false;
   private readonly closeListeners = new Set<() => void>();
+  private known: LinkWay | undefined;
+  private asking = false;
 
   constructor(
     readonly remoteId: string,
@@ -109,6 +123,16 @@ export class PeerJsLink implements PeerLink {
       connection.on('close', () => this.shut(false));
       connection.on('error', () => this.shut(false));
     }
+  }
+
+  /** As the browser last said; each reading asks it again, as a connection may find a better way later. */
+  get way(): LinkWay | undefined {
+    const pc = this.channels.control.peerConnection as RTCPeerConnection | null | undefined;
+    if (!this.closed && !this.asking && typeof pc?.getStats === 'function') {
+      this.asking = true;
+      void wayOf(pc).then((way) => { this.known = way ?? this.known; }, () => undefined).finally(() => { this.asking = false; });
+    }
+    return this.known;
   }
 
   send(channel: Channel, data: string | ArrayBuffer): void {

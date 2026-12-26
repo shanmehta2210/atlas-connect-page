@@ -29,6 +29,8 @@ export interface GmUiOptions {
   presented: PresentedSceneSource;
   /** Opens "Join online session…"; without it the panel offers no join. */
   joinSession?: () => void;
+  /** Opens the pane with what players see. */
+  openPlayersView?: () => void;
   /** What players see of each resource, set in the Edit Token dialog of a stock Atlas; without it the dialog has no such section. */
   resourceVisibility?: Pick<ResourceVisibilityMenuDeps, 'store' | 'resources'>;
 }
@@ -48,7 +50,7 @@ export function registerGmUi(atlas: GmUiAtlas, service: PanelService, options: G
   const { on } = atlas;
   // Tab renames reach the panel's scene names through 'tabs-changed' (API 1.17.0); an older Atlas never fires it.
   const tabsChanged = on ? (listener: () => void): Disposer => on('tabs-changed', () => listener()) : undefined;
-  const env = { service, summaries, presentation, views, ...(tabsChanged ? { tabsChanged } : {}), ...(options.joinSession ? { joinSession: options.joinSession } : {}) };
+  const env = { service, summaries, presentation, views, ...(tabsChanged ? { tabsChanged } : {}), ...(options.joinSession ? { joinSession: options.joinSession } : {}), ...(options.openPlayersView ? { openPlayersView: options.openPlayersView } : {}) };
   // The toolbar button follows the panel: Atlas reads it again when the panel opens or closes, however that happens.
   const panel: PanelHandle = ui.addPanel({
     id: 'online',

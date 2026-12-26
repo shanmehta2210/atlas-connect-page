@@ -2,6 +2,8 @@ import { Notice, Plugin } from 'obsidian';
 import './styles/main.scss';
 import { CanvasSceneView } from './src/app/online/obsidian/CanvasSceneView';
 import { ONLINE_SCENE_VIEW_TYPE } from './src/app/online/obsidian/onlineSceneTab';
+import { PLAYERS_VIEW_TYPE } from './src/app/online/players-view/playersViewEnv';
+import { PlayersViewPane } from './src/app/online/players-view/PlayersViewPane';
 import { keyPerHost } from './src/app/online/obsidian/keyPerHost';
 import { AtlasLink } from './src/connect/atlasLink';
 import { ConnectSettingsStore } from './src/connect/settingsStore';
@@ -28,6 +30,8 @@ export default class AtlasVttConnectPlugin extends Plugin {
     registerNewTableKey(this, this.settings);
     // Registered at load, so a scene tab Obsidian restores at startup exists and closes itself cleanly.
     this.registerView(ONLINE_SCENE_VIEW_TYPE, (leaf) => new CanvasSceneView(leaf));
+    // So is the GM's look at what players see: a restored one waits for Atlas and a session.
+    this.registerView(PLAYERS_VIEW_TYPE, (leaf) => new PlayersViewPane(leaf));
     this.addSettingTab(new ConnectSettingTab(this.app, this, this.settings, () => (this.canShare === false ? UPDATE_ATLAS_TO_SHARE : null)));
     // Heard from load on, before Atlas is bound: what the metadata cache parsed, and the vault's renames and deletions.
     const lifetime = sharingLifetime(this);

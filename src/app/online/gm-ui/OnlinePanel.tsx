@@ -1,12 +1,12 @@
 import React from 'react';
-import { Copy, QrCode, Square } from 'lucide-react';
-import { Notice } from 'obsidian';
+import { Copy, MonitorPlay, QrCode, Square } from 'lucide-react';
 import type { ViewContext } from '@atlas-vtt/api-types';
 import { Button } from '../../ui/primitives/Button';
 import { LabelTooltip } from '../../ui/primitives/LabelTooltip';
 import { TOKENS_UNAVAILABLE_NOTICE } from '../control/TokenControlHost';
 import type { OnlineSessionService } from '../OnlineSessionService';
 import type { OnlineSessionState } from '../onlineSessionStore';
+import { copyJoinLink } from '../ui/copyJoinLink';
 import { CHECK_SESSION_LABEL, JOIN_SESSION_LABEL, START_SESSION_LABEL, STOP_SESSION_LABEL } from '../ui/onlineCopy';
 import { sessionCheck } from '../ui/sessionCheckSlot';
 import { JoinQrCode } from './JoinQrCode';
@@ -14,6 +14,7 @@ import { OnlinePlayerList } from './OnlinePlayerList';
 import { OnlinePresenting } from './OnlinePresenting';
 import { tabNameIn, type PresentingEnv } from './presentingHere';
 import { sceneChip } from '../split/splitCopy';
+import { PLAYERS_VIEW_LABEL } from '../players-view/playersViewEnv';
 import { useInJoinedSession, useOnlineSession, useViewTabsKey } from './useOnlineState';
 
 export const START_HELP = 'Start a session to get a link your players can open in a browser. You approve each player who joins.';
@@ -26,6 +27,8 @@ export interface PanelEnv extends PresentingEnv {
   service: PanelService;
   /** Opens "Join online session…"; without it the panel offers no join. */
   joinSession?: () => void;
+  /** Opens the pane with what players see. */
+  openPlayersView?: () => void;
 }
 
 interface PanelProps { env: PanelEnv; ctx: ViewContext }
@@ -74,6 +77,13 @@ function HostingView({ session, env, ctx }: { session: OnlineSessionState; env: 
         <p className="atlas-connect-panel__status">
           <span className="atlas-connect-panel__dot" aria-hidden="true" />
           <span className="atlas-connect-panel__status-text">Connected</span>
+          {env.openPlayersView && (
+            <LabelTooltip label={PLAYERS_VIEW_LABEL}>
+              <Button variant="ghost" size="sm" aria-label={PLAYERS_VIEW_LABEL} onClick={env.openPlayersView}>
+                <MonitorPlay />
+              </Button>
+            </LabelTooltip>
+          )}
           <LabelTooltip label={STOP_SESSION_LABEL}>
             <Button variant="ghost" size="sm" aria-label={STOP_SESSION_LABEL} onClick={() => env.service.stop()}>
               <Square />
@@ -102,12 +112,5 @@ function HostingView({ session, env, ctx }: { session: OnlineSessionState; env: 
       <OnlinePlayerList players={session.players} requests={session.requests} control={session.tokenControl} service={env.service} summaries={env.summaries} sceneChips={chips} />
       <OnlinePresenting env={env} ctx={ctx} actions={env.service} />
     </>
-  );
-}
-
-function copyJoinLink(url: string): void {
-  void navigator.clipboard.writeText(url).then(
-    () => new Notice('Join link copied'),
-    () => new Notice('Could not copy the join link'),
   );
 }

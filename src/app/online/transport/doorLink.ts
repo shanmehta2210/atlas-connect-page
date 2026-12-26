@@ -163,6 +163,7 @@ export class DoorChannel {
 
 /** A player's two sealed sockets as one link. */
 export class DoorLink implements PeerLink {
+  readonly way = 'second' as const;
   private closed = false;
   private readonly closeListeners = new Set<() => void>();
 

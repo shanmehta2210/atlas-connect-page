@@ -19,6 +19,7 @@ export function resolveScene(assigned: TabKey | null | undefined, presented: Tab
 export class SceneAssignments {
   private readonly tabs = new Map<string, TabKey>();
   private readonly listeners = new Set<ChangeListener>();
+  private eyes: ReadonlyMap<string, string> = new Map();
 
   /** Pins `playerId` to `tab`, moving them from any other; the presented tab unpins them instead (they follow it). */
   assign(playerId: string, tab: TabKey, presented: TabKey | null): AssignResult {
@@ -43,9 +44,12 @@ export class SceneAssignments {
     return this.dropWhere(() => true);
   }
 
+  /** The GM's own looks (`eyesOf`): each is where the player it looks as is. */
+  lookAs(eyes: ReadonlyMap<string, string>): void { this.eyes = eyes; }
+
   /** The tab `playerId` is pinned to; null when they follow. */
   tabOf(playerId: string): TabKey | null {
-    const tab = this.tabs.get(playerId);
+    const tab = this.tabs.get(this.eyes.get(playerId) ?? playerId);
     return tab ? { viewId: tab.viewId, tabId: tab.tabId } : null;
   }
 

@@ -9,6 +9,7 @@ import { handouts, type HandoutSource } from './handouts';
 import type { CollectionGridDefaults, ConditionDefinition, InitiativeRules, ResourceDefinition, ViewsApi } from '@atlas-vtt/api-types';
 import { vaultImageFiles } from './assets/vaultImageFiles';
 import type { GmSession, SessionPlayer } from './GmSession';
+import type { PlayerLine } from './gmSessionTypes';
 import { hostSession, type HostedSession, type HostedSharingHooks, type OptionalParts } from './hostedSession';
 import { onlineSessionStore, resetOnlineSessionStore } from './onlineSessionStore';
 import type { OnlineSettings } from './onlineSettings';
@@ -24,7 +25,7 @@ import { ensureTableIdentity } from './sharing/identity/tableKey';
 import type { PeopleBook } from './sharing/people/PeopleBook';
 import type { TabKey } from './split/tabKey';
 import { createPeerHost, type PeerServerOptions } from './transport/PeerTransport';
-import type { HostTransport } from './transport/types';
+import type { HostTransport, PeerLink } from './transport/types';
 import { showJoinRequestNotice, type JoinRequestInfo } from './ui/joinRequestNotice';
 import type { EditTokenSectionSpec } from './gm-ui/editTokenSection';
 
@@ -231,6 +232,14 @@ export class OnlineSessionService {
   linkPlaceholder(playerId: string, placeholderId: string): void { this.hosted?.requests.linkPlaceholder(playerId, placeholderId); }
   deny(playerId: string): void { this.hosted?.requests.deny(playerId); }
   kick(playerId: string): void { this.hosted?.session.kick(playerId); }
+
+  /** The GM looks at what players see, over a link of Connect's own (`GmSession.watch`); false while not hosting. */
+  watch(link: PeerLink, as: string | null): boolean {
+    this.hosted?.session.watch(link, as);
+    return this.hosted !== null;
+  }
+  /** How each connected player is reached now. */
+  lines(): Record<string, PlayerLine> { return this.hosted?.session.lines() ?? {}; }
 
   /**
    * Split party (the panel's "Present to:" and the eye's menu): shows `tab` to the player, switching the GM's view to

@@ -7,7 +7,10 @@ import { isInSession, joinedSessionStore } from '../app/online/obsidian/joinedSe
 import { openJoinSessionModal } from '../app/online/obsidian/ui/JoinSessionModal';
 import { OnlineSessionService, type Deps } from '../app/online/OnlineSessionService';
 import { registerGmUi } from '../app/online/gm-ui/registerGmUi';
-import { registerOnline } from '../app/online/registerOnline';
+import { pickHandout, registerOnline } from '../app/online/registerOnline';
+import { handouts } from '../app/online/handouts';
+import { openPlayersView, PLAYERS_VIEW_LABEL, playersViewEnv, type PlayersViewEnv } from '../app/online/players-view/playersViewEnv';
+import { presentedSceneSummaries } from '../app/online/ui/presentedSceneSummary';
 import { ResourceVisibilityStore, resourceVisibilityFile } from '../app/online/scene/resourceVisibility';
 import { SHARE_PROPERTY } from '../app/online/sharing/model/shareRule';
 import { PeopleBook } from '../app/online/sharing/people/PeopleBook';
@@ -113,7 +116,7 @@ async function startHosting(plugin: Plugin, api: AtlasApi, atlas: AtlasExtension
   const ui = need(api, atlas, 'ui');
   const resources = deps.resources;
   const gmUi = ui ? registerGmUi({ ui, presentation: atlas.presentation, views: atlas.views, on: atlas.on.bind(atlas) }, service, {
-    presented: deps.presented, joinSession: () => openJoinSessionModal(plugin.app),
+    presented: deps.presented, joinSession: () => openJoinSessionModal(plugin.app), openPlayersView: () => openPlayersView(plugin.app),
     ...(resourceVisibility && resources ? { resourceVisibility: { store: resourceVisibility, resources } } : {}),
   }) : undefined;
   const { vault } = plugin.app;
@@ -133,6 +136,13 @@ async function startHosting(plugin: Plugin, api: AtlasApi, atlas: AtlasExtension
     notify: (name) => { new Notice(`Campaign "${name}": tokens marked as player characters keep their values on every map.`); },
   });
   const stopOnline = registerOnline(plugin, service, { presentation: atlas.presentation, splitParty: api.has('scene-tabs'), curtain, ...(gmUi ? { gmUi } : {}) });
+  // The pane with what players see: Obsidian's from the start, working from here on.
+  const view: PlayersViewEnv = {
+    service, curtain, handouts, presentation: atlas.presentation, views: atlas.views, summaries: presentedSceneSummaries(deps.presented, atlas.views),
+    pageUrl: () => options.settings.get().playerPageUrl, pickHandout: () => pickHandout(plugin.app),
+  };
+  playersViewEnv.setState({ env: view });
+  plugin.addCommand({ id: 'players-view', name: PLAYERS_VIEW_LABEL, callback: () => openPlayersView(plugin.app) });
   const stopConditions = registerConditions(plugin, { views: atlas.views, rules: atlas.rules, ...(ui ? { ui } : {}) }, texts);
   const stopCheck = registerSessionCheck(plugin, {
     settings: () => options.settings.get(), atlas,
@@ -144,6 +154,8 @@ async function startHosting(plugin: Plugin, api: AtlasApi, atlas: AtlasExtension
   return {
     service,
     stop: () => {
+      plugin.removeCommand('players-view');
+      if (playersViewEnv.getState().env === view) playersViewEnv.setState({ env: null });
       stopCheck();
       stopConditions();
       texts.dispose();

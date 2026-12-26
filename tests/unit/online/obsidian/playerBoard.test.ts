@@ -210,7 +210,9 @@ describe('the join page and the Roll dice tray', () => {
   it('gives the page\'s board the dice the Roll dice button throws: a board with no sendDiceResult makes no button, and a cutscene leaves the page no way to roll', () => {
     const main = readFileSync('online-client/main.mts', 'utf8');
     const made = main.slice(main.indexOf('makeBoard:'), main.indexOf('loadBoard:'));
-    expect(made).toContain('sendDiceResult: (result) => session?.sendDiceResult(result)');
+    expect(made).toContain('sendDiceResult: (result) => acting()?.sendDiceResult(result)');
+    // `acting()` is the player's session, but for the GM's own pane, which only looks.
+    expect(main).toContain('const acting = (): PlayerSession | null => (looking ? null : session);');
     expect(made).toContain('diceRules: () => boardDice?.rules');
     expect(main).toMatch(/onBoardOffer: \(available, dice\) => \{[\s\S]{0,120}boardDice = dice \?\? null/);
   });

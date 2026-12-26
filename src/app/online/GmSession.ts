@@ -1,7 +1,8 @@
 import { admit, joinSession, type AdmissionHost } from './gmSessionAdmission';
 import { cancelReissue, playerView, presenceOf, sameName, setClient, type Entry, type LinkState } from './gmSessionEntries';
-import { SESSION_LIMITS, type Admission, type GmSessionOptions, type PlayerStatus, type SessionHandler, type SessionPlayer } from './gmSessionTypes';
-import { decodeControl, encodeControl, PLAYER_MESSAGE_TYPES, type ControlMessage, type DenyReason, type DeviceProof } from './protocol';
+import { SESSION_LIMITS, type Admission, type GmSessionOptions, type PlayerLine, type PlayerStatus, type SessionHandler, type SessionPlayer } from './gmSessionTypes';
+import { randomId } from './ids';
+import { decodeControl, encodeControl, PLAYER_MESSAGE_TYPES, WATCHER_MESSAGE_TYPES, type ControlMessage, type DenyReason, type DeviceProof } from './protocol';
 import { channelPort } from './transport/channelPort';
 import type { ChannelPort, HostTransport, PeerLink, Unsubscribe } from './transport/types';
 
@@ -14,6 +15,8 @@ export type { Admission, GmSessionOptions, PlayerStatus, SessionHandler, Session
  */
 export class GmSession {
   private readonly entries = new Map<string, Entry>();
+  /** The GM's own looks (`watch`), apart from the players: nobody is asked about them, told of them or loses a place to them. */
+  private readonly watchers = new Map<string, Entry>();
   private readonly links = new Map<PeerLink, LinkState>();
   private readonly handlers = new Set<SessionHandler>();
   private pingTimer: number | null = null;
@@ -46,8 +49,25 @@ export class GmSession {
     return () => this.handlers.delete(handler);
   }
 
+  /** The players in their order, and after them the GM's own looks (`watcher`). */
   getPlayers(): SessionPlayer[] {
-    return [...this.entries.values()].map((entry) => playerView(this.entries, entry));
+    return [...[...this.entries.values()].map((entry) => playerView(this.entries, entry)), ...[...this.watchers.values()].map((entry) => ({ ...entry.player }))];
+  }
+
+  /**
+   * The GM looks at what players see, over a link of Connect's own: let in at once, and shown what a player without a
+   * hero sees, or what the player `as` does. It may only look (`WATCHER_MESSAGE_TYPES`).
+   */
+  watch(link: PeerLink, as: string | null = null): void {
+    this.accept(link);
+    const state = this.links.get(link);
+    if (state) state.watch = { as };
+  }
+
+  /** How each connected player is reached. */
+  lines(): Record<string, PlayerLine> {
+    return Object.fromEntries([...this.entries.values()].filter((entry) => entry.player.status === 'admitted' && entry.link)
+      .map((entry) => [entry.player.playerId, { way: entry.link?.way ?? null, delay: entry.delay ?? null }]));
   }
 
   /** Admits a waiting player; `admission` gives them a person id and tells them with the table proof. */
@@ -102,13 +122,13 @@ export class GmSession {
   }
 
   send(playerId: string, message: ControlMessage): void {
-    const entry = this.entries.get(playerId);
+    const entry = this.anyone(playerId);
     if (entry?.player.status === 'admitted') entry.link?.send('control', encodeControl(message));
   }
 
   /** An admitted player's assets channel on their current link, for the image server; null for anyone else. */
   assetChannel(playerId: string): ChannelPort | null {
-    const entry = this.entries.get(playerId);
+    const entry = this.anyone(playerId);
     return entry?.player.status === 'admitted' && entry.link ? channelPort(entry.link, 'assets') : null;
   }
 
@@ -124,6 +144,7 @@ export class GmSession {
       link.close();
     }
     this.entries.clear();
+    this.watchers.clear();
     this.transport.close();
     this.changed();
   }
@@ -166,15 +187,19 @@ export class GmSession {
     }
     const message = decoded.message;
     if (message.type === 'join') {
-      if (!state.entry && !state.joining) joinSession(this.host, link, state, message);
+      if (!state.entry && state.watch) this.startWatching(link, state, state.watch.as);
+      else if (!state.entry && !state.joining) joinSession(this.host, link, state, message);
       return;
     }
     const entry = state.entry;
     if (!entry || entry.player.status !== 'admitted') return;
-    if (message.type === 'pong') entry.lastPong = Date.now();
+    if (message.type === 'pong') {
+      entry.lastPong = Date.now();
+      if (message.t === entry.pinged) entry.delay = Math.max(0, entry.lastPong - message.t);
+    }
     else if (message.type === 'ping') link.send('control', encodeControl({ v: 1, type: 'pong', t: message.t }));
     else if (message.type === 'bye') link.close();
-    else if (PLAYER_MESSAGE_TYPES.has(message.type)) for (const handler of this.handlers) handler.onMessage?.({ ...entry.player }, message);
+    else if ((entry.player.watcher ? WATCHER_MESSAGE_TYPES : PLAYER_MESSAGE_TYPES).has(message.type)) for (const handler of this.handlers) handler.onMessage?.({ ...entry.player }, message);
   }
 
   /** Assets-channel data counts only from an admitted player's current link; handlers decode it. */
@@ -192,6 +217,12 @@ export class GmSession {
     const entry = state.entry;
     if (!entry || entry.link !== link || this.stopped) return;
     entry.link = null;
+    if (entry.player.watcher) {
+      this.watchers.delete(entry.player.playerId);
+      this.changed();
+      for (const handler of this.handlers) handler.onGone?.({ ...entry.player });
+      return;
+    }
     if (entry.player.status === 'pending') {
       this.closeRequest(entry);
       this.entries.delete(entry.player.playerId);
@@ -206,19 +237,38 @@ export class GmSession {
 
   // ── Helpers ───────────────────────────────────────────────
 
+  /** A player or one of the GM's own looks. */
+  private anyone(playerId: string): Entry | undefined { return this.entries.get(playerId) ?? this.watchers.get(playerId); }
+
+  private startWatching(link: PeerLink, state: LinkState, as: string | null): void {
+    if (state.joinTimer) window.clearTimeout(state.joinTimer);
+    state.joinTimer = null;
+    const player: SessionPlayer = { playerId: randomId(), name: 'GM', status: 'admitted', watcher: true, ...(as !== null && this.entries.has(as) ? { as } : {}) };
+    const entry: Entry = { player, playerKey: '', link, lastPong: Date.now(), requestTimer: null, device: null, table: null, earlier: null, own: null };
+    state.entry = entry;
+    this.watchers.set(player.playerId, entry);
+    link.send('control', encodeControl({ v: 1, type: 'admitted', playerId: player.playerId, session: { title: this.options.title } }));
+    this.changed();
+    link.send('control', encodeControl({ v: 1, type: 'presence', players: presenceOf(this.entries.values()) }));
+    for (const handler of this.handlers) handler.onAdmitted?.({ ...player });
+  }
+
   private pingAll(): void {
     const now = Date.now();
-    for (const entry of this.entries.values()) {
+    for (const entry of [...this.entries.values(), ...this.watchers.values()]) {
       if (entry.player.status !== 'admitted' || !entry.link) continue;
       if (now - entry.lastPong > SESSION_LIMITS.pingTimeoutMs) entry.link.close();
-      else entry.link.send('control', encodeControl({ v: 1, type: 'ping', t: now }));
+      else {
+        entry.pinged = now;
+        entry.link.send('control', encodeControl({ v: 1, type: 'ping', t: now }));
+      }
     }
   }
 
   private broadcastPresence(): void {
     const players = presenceOf(this.entries.values());
     const message = encodeControl({ v: 1, type: 'presence', players });
-    for (const entry of this.entries.values()) {
+    for (const entry of [...this.entries.values(), ...this.watchers.values()]) {
       if (entry.player.status === 'admitted') entry.link?.send('control', message);
     }
   }

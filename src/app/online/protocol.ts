@@ -216,6 +216,9 @@ export const PLAYER_MESSAGE_TYPES: ReadonlySet<ControlMessage['type']> = new Set
   'scene-resync', 'token-move', 'dice-roll', 'dice-look', 'dice-result', 'laser', 'sheet-roll', 'sheet-play', 'map-ping', 'map-template', 'map-door', 'note-request', 'font-request', 'board-request', 'ar-view', 'ar-survey', 'map-spell', 'player-color', 'cutscene-ready',
 ]);
 
+/** What the GM's own look at what players see may ask: only what it needs to show it. */
+export const WATCHER_MESSAGE_TYPES: ReadonlySet<ControlMessage['type']> = new Set<ControlMessage['type']>(['scene-resync', 'note-request', 'font-request', 'board-request', 'cutscene-ready']);
+
 export type Decoded =
   | { kind: 'message'; message: ControlMessage }
   | { kind: 'ignored' }

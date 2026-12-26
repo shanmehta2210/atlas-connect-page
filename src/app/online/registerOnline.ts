@@ -1,4 +1,4 @@
-import { Notice, type Plugin } from 'obsidian';
+import { Notice, type App, type Plugin } from 'obsidian';
 import type { Disposer, PresentationApi } from '@atlas-vtt/api-types';
 import { onlineSessionStore, type OnlineSessionState } from './onlineSessionStore';
 import type { OnlineSessionService } from './OnlineSessionService';
@@ -22,6 +22,14 @@ export interface RegisterOnlineOptions {
   gmUi?: PanelOpener;
   /** The curtain: a command lowers or lifts Connect's own, which blacks out every player's scene. */
   curtain?: Curtain;
+}
+
+/** The GM picks an image of the vault, and players are shown it. */
+export function pickHandout(app: App): void {
+  new HandoutModal(app, (file) => {
+    handouts.show({ path: file.path, title: file.basename });
+    new Notice(`Showing ${file.basename} to your players.`);
+  }).open();
 }
 
 function statusText(state: OnlineSessionState): string {
@@ -133,12 +141,7 @@ export function registerOnline(plugin: Plugin, service: OnlineSessionService, op
     name: SHOW_HANDOUT_LABEL,
     checkCallback: (checking) => {
       if (onlineSessionStore.getState().status !== 'hosting') return false;
-      if (!checking) {
-        new HandoutModal(plugin.app, (file) => {
-          handouts.show({ path: file.path, title: file.basename });
-          new Notice(`Showing ${file.basename} to your players.`);
-        }).open();
-      }
+      if (!checking) pickHandout(plugin.app);
       return true;
     },
   });
