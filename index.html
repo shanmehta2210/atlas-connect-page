@@ -6,10 +6,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Defence in depth (GitHub Pages sets no headers). connect-src stays broad: the join link names the signalling server, which may be a plain http/ws one on a LAN. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; frame-src 'none'; connect-src 'self' https: wss: http: ws: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <meta name="connect-build" content="2026-12-26">
+  <meta name="connect-build" content="2026-12-27">
   <title>Atlas VTT · Join</title>
-  <script type="module" crossorigin src="./assets/index-DVVKkoI4.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DaAXSAM5.css">
+  <script type="module" crossorigin src="./assets/index-7NoNIBcw.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DzRIFM26.css">
 </head>
 <body>
   <div id="screen" class="screen">
@@ -38,6 +38,10 @@
     <!-- Augmented reality: the phone's back camera, under the board. -->
     <video id="ar-video" class="ar-video" playsinline muted autoplay hidden></video>
     <div id="board-3d" class="board-3d atlas-tabletop-atlas" hidden></div>
+    <!-- The picture of a place over the map, its name as it comes up, and the heroes' portraits along its foot (`pictureView.mts`). -->
+    <div id="stage" class="stage" hidden></div>
+    <p id="stage-title" class="stage-title" role="status" hidden></p>
+    <ul id="stage-heroes" class="stage-heroes" aria-label="Heroes" hidden></ul>
     <header id="top-bar" class="top-bar">
       <div class="top-pill top-info">
         <span id="connection" class="connection" role="status"></span>
@@ -99,6 +103,12 @@
       <p id="handout-status" class="handout-status">Loading…</p>
       <canvas id="handout-canvas" class="handout-canvas" role="img" aria-label="Shown image"></canvas>
     </section>
+    <!-- Someone's entrance over everything, for a few seconds (`entranceView.mts`). -->
+    <div id="entrance" class="entrance" role="status" hidden>
+      <canvas id="entrance-art" class="entrance-art" aria-hidden="true"></canvas>
+      <p id="entrance-name" class="entrance-name"></p>
+      <p id="entrance-line" class="entrance-line"></p>
+    </div>
     <aside id="dice-log" class="dice-log" hidden aria-label="Dice log">
       <div class="dice-log-header">
         <h2>Dice log</h2>
