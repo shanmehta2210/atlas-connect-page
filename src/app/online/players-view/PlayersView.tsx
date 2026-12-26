@@ -1,12 +1,12 @@
 import React from 'react';
-import { Dices, Eye, EyeOff, Image, ImageOff, Link, RotateCw, Square } from 'lucide-react';
+import { Dices, Eye, EyeOff, Image, ImageOff, Link, Map as MapIcon, Mountain, RotateCw, Square } from 'lucide-react';
 import { Button } from '../../ui/primitives/Button';
 import { confirmAction } from '../../ui/confirmDialog';
 import { useOnlineSession, usePresentedSceneSummary } from '../gm-ui/useOnlineState';
 import type { PlayerLine } from '../gmSessionTypes';
 import type { SessionPlayer } from '../GmSession';
 import { copyJoinLink } from '../ui/copyJoinLink';
-import { CURTAIN_DOWN_LABEL, SHOW_HANDOUT_LABEL, SHOW_LAST_ROLL_LABEL, START_SESSION_LABEL, STOP_HANDOUT_LABEL, STOP_SESSION_LABEL } from '../ui/onlineCopy';
+import { CURTAIN_DOWN_LABEL, SHOW_HANDOUT_LABEL, SHOW_LAST_ROLL_LABEL, SHOW_PICTURE_LABEL, START_SESSION_LABEL, STOP_HANDOUT_LABEL, STOP_PICTURE_LABEL, STOP_SESSION_LABEL } from '../ui/onlineCopy';
 import { PaneFrame, type PaneState } from './paneFrame';
 import type { PlayersViewEnv } from './playersViewEnv';
 
@@ -120,6 +120,7 @@ function Bar({ env, here, as, onAs }: BarProps): React.ReactElement {
   const connected = here.filter((player) => player.status === 'admitted').length;
   const curtain = React.useSyncExternalStore((changed) => env.curtain.subscribe(changed), () => env.curtain.down());
   const handout = React.useSyncExternalStore((changed) => env.handouts.subscribe(changed), () => env.handouts.current());
+  const picture = React.useSyncExternalStore((changed) => env.stage.subscribe(changed), () => env.stage.picture());
   const lines = env.service.lines();
   return (
     <>
@@ -135,6 +136,9 @@ function Bar({ env, here, as, onAs }: BarProps): React.ReactElement {
         <ShowMyMap env={env} />
         <span className="atlas-connect-view__space" />
         <IconButton label={curtain ? CURTAIN_UP_LABEL : CURTAIN_DOWN_LABEL} on={curtain} disabled={curtain && !env.curtain.ownDown} onClick={() => env.curtain.setOwn(!env.curtain.ownDown)}><EyeOff /></IconButton>
+        {picture
+          ? <IconButton label={STOP_PICTURE_LABEL} on onClick={() => env.stage.showPicture(null)}><MapIcon /></IconButton>
+          : <IconButton label={SHOW_PICTURE_LABEL} onClick={() => env.pickPicture()}><Mountain /></IconButton>}
         {handout
           ? <IconButton label={STOP_HANDOUT_LABEL} on onClick={() => env.handouts.show(null)}><ImageOff /></IconButton>
           : <IconButton label={SHOW_HANDOUT_LABEL} onClick={() => env.pickHandout()}><Image /></IconButton>}

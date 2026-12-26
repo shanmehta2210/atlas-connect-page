@@ -62,7 +62,7 @@ describe('hosting through the Atlas API', () => {
   it('registers the session commands, not Atlas\'s own present commands, beside the join command', async () => {
     const { connect } = connected();
     await vi.advanceTimersByTimeAsync(0);
-    expect([...connect.commands.entries()].filter(([id]) => !SHARE_COMMANDS.includes(id)).map(([, command]) => command.name)).toEqual(['Join online session…', 'Online session…', 'Start online session', 'Stop online session', 'Hide the map from players', "Clear players' templates", 'Show my last roll to players', 'Show image to players…', 'Stop showing image to players', "Players' view", 'What conditions do', 'Check before a session']);
+    expect([...connect.commands.entries()].filter(([id]) => !SHARE_COMMANDS.includes(id)).map(([, command]) => command.name)).toEqual(['Join online session…', 'Online session…', 'Start online session', 'Stop online session', 'Hide the map from players', 'Show a scene picture to players…', 'Take the scene picture away: back to the map', "Clear players' templates", 'Show my last roll to players', 'Show image to players…', 'Stop showing image to players', "Players' view", 'What conditions do', 'Check before a session']);
     expect(connect.statusBar.children).toHaveLength(1);
     expect((connect.statusBar.children[0] as HTMLElement).style.display).toBe('none');
   });
@@ -99,7 +99,7 @@ describe('hosting through the Atlas API', () => {
     // The first setup adds nothing once its folder arrives: the newer one's commands stay, once each.
     expect(connect.added()).toBe(added);
     expect(new Set(connect.commands.keys()).size).toBe(connect.commands.size);
-    expect(withoutSharing(connect.commands.keys())).toEqual(['join-online-session', 'online-session', 'start-online-session', 'stop-online-session', 'toggle-curtain', 'clear-templates', 'show-last-roll', 'show-handout', 'stop-handout', 'players-view', 'conditions', 'check-session']);
+    expect(withoutSharing(connect.commands.keys())).toEqual(['join-online-session', 'online-session', 'start-online-session', 'stop-online-session', 'toggle-curtain', 'show-scene-picture', 'stop-scene-picture', 'clear-templates', 'show-last-roll', 'show-handout', 'stop-handout', 'players-view', 'conditions', 'check-session']);
     expect(connect.statusBar.children).toHaveLength(1);
     expect(connect.run('start-online-session')).toBe(true);
     await vi.advanceTimersByTimeAsync(0);
@@ -118,7 +118,7 @@ describe('hosting through the Atlas API', () => {
     const again = new FakeAtlas({ capabilities: HOSTING });
     fire('atlas-vtt:api-ready', again);
     await vi.advanceTimersByTimeAsync(0);
-    expect(withoutSharing(connect.commands.keys())).toHaveLength(12);
+    expect(withoutSharing(connect.commands.keys())).toHaveLength(14);
     expect(playersViewEnv.getState().env).not.toBe(first);
     expect(playersViewEnv.getState().env).not.toBeNull();
     expect(connect.statusBar.children).toHaveLength(1);

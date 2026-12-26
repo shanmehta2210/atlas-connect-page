@@ -199,7 +199,7 @@ function isPlayerToken(value: unknown): boolean {
     && Array.isArray(value.conditions) && value.conditions.length <= SCENE_LIMITS.conditions
     && value.conditions.every((condition) => isCondition(condition))
     && nullable(isString)(value.name) && optional(nullable(isLegacyBar))(value.hp) && optional(nullable(isLegacyBar))(value.stress)
-    && optional(isResources)(value.resources) && optional(isWheels)(value.wheels) && optional(isBoolean)(value.downed) && optional(oneOf(PLAYER_SIDES))(value.side)
+    && optional(isResources)(value.resources) && optional(isWheels)(value.wheels) && optional(isBoolean)(value.downed) && optional(inRange(SCENE_RANGES.hits))(value.hits) && optional(oneOf(PLAYER_SIDES))(value.side)
     && optional((n: unknown) => Number.isInteger(n) && inRange(SCENE_RANGES.instance)(n))(value.instance)
     && optional(inRange(SCENE_RANGES.ringScale))(value.ringScale) && optional(isPlayerMini)(value.mini)
     && optional(isAssetId)(value.video)
@@ -387,6 +387,27 @@ function isPlayerHandout(value: unknown): boolean {
   return isFields(value) && (value.asset === null || isText(value.asset, SCENE_LIMITS.idLength)) && isText(value.title, SCENE_LIMITS.pinTitle);
 }
 
+const isAssetOrNone = (value: unknown): boolean => value === null || isText(value, SCENE_LIMITS.idLength);
+
+function isPortrait(value: unknown): boolean {
+  return isFields(value) && isSceneId(value.id) && isString(value.name) && isAssetOrNone(value.image) && nullable(isString)(value.ring)
+    && isResources(value.resources) && isBoolean(value.downed) && optional(inRange(SCENE_RANGES.hits))(value.hits);
+}
+
+function isPlayerPicture(value: unknown): boolean {
+  return isFields(value) && isAssetOrNone(value.asset) && isText(value.title, SCENE_LIMITS.stageText)
+    && Array.isArray(value.heroes) && value.heroes.length <= SCENE_LIMITS.stageHeroes && value.heroes.every(isPortrait);
+}
+
+function isPlayerEntrance(value: unknown): boolean {
+  return isFields(value) && Number.isSafeInteger(value.id) && isAssetOrNone(value.asset) && isText(value.name, SCENE_LIMITS.stageText) && isText(value.line, SCENE_LIMITS.stageText)
+    && (value.ring === null || (typeof value.ring === 'string' && HEX_COLOR.test(value.ring)));
+}
+
+function isPlayerStage(value: unknown): boolean {
+  return isFields(value) && nullable(isPlayerPicture)(value.picture) && nullable(isPlayerEntrance)(value.entrance);
+}
+
 const FIELD_CHECKS: Record<SceneFieldKey, Check> = {
   map: isPlayerMap,
   grid: nullable(isPlayerGrid),
@@ -396,6 +417,7 @@ const FIELD_CHECKS: Record<SceneFieldKey, Check> = {
   pins: isPlayerPins,
   doors: isPlayerDoors,
   handout: nullable(isPlayerHandout),
+  stage: nullable(isPlayerStage),
   // Never refuses a scene: malformed marks are left out by the reader (`readRanges`), the scene beside them still reads.
   ranges: () => true,
   // The same: `readCuts` leaves a malformed area out.
@@ -438,7 +460,7 @@ const RECORD_CHECKS: Record<SceneRecordKey, Check> = {
 export function isPlayerSceneBody(value: unknown): boolean {
   return isFields(value) && isSceneId(value.sceneId)
     // An older GM sends no measurement; the mirror fills it in.
-    && SCENE_FIELD_KEYS.every((key) => (Object.hasOwn(value, key) ? FIELD_CHECKS[key](value[key]) : key === 'measurement' || key === 'pins' || key === 'doors' || key === 'handout' || key === 'ranges' || key === 'cuts' || key === 'areaLights' || key === 'light'))
+    && SCENE_FIELD_KEYS.every((key) => (Object.hasOwn(value, key) ? FIELD_CHECKS[key](value[key]) : key === 'measurement' || key === 'pins' || key === 'doors' || key === 'handout' || key === 'stage' || key === 'ranges' || key === 'cuts' || key === 'areaLights' || key === 'light'))
     && isRecordOf(value.tokens, isPlayerToken) && isRecordOf(value.texts, isPlayerText)
     // Absent from a body made before measures were sent: the mirror then has none.
     && optional((measures: unknown) => isRecordOf(measures, isPlayerMeasure))(value.measures) && optional(isLampRecords)(value.lamps);

@@ -193,6 +193,8 @@ export interface PlayerToken {
   wheels?: PlayerWheel[];
   /** The window greys the token out and marks it with a skull: a resource that defeats it is spent, whether players see that resource or not. */
   downed?: boolean;
+  /** How often the token lost some of what defeats it since this scene was first sent (`countHits`): it jolts each time the number grows. Absent while it was not hit, and from an older GM. */
+  hits?: number;
   /** The side the list by sides puts this combatant under; sent only for a token with an initiative entry while the list is by sides. */
   side?: PlayerSide;
   /**
@@ -508,6 +510,8 @@ export interface PlayerScene {
   doors?: PlayerDoor[];
   /** The image the GM shows players, or null; absent from an older GM. */
   handout?: PlayerHandout | null;
+  /** What the GM lays over the map: the picture of a place, someone's entrance; null for neither, absent from an older GM. */
+  stage?: PlayerStage | null;
   /** The GM's range marks players may see (the rings of Ranges, the range check), or null for none; absent from an older GM. `sceneRanges.ts`. */
   ranges?: PlayerRanges | null;
   /** Where the GM's walls cut the kept areas players are sent, by area id, for a page without walls; null for none, absent from an older GM or without a Tabletop that tells them. `sceneCuts.ts`. */
@@ -548,6 +552,40 @@ export interface PlayerHandout {
   title: string;
 }
 
+/** A hero under the picture of a place: what players see of their token, wherever it stands on the map. */
+export interface PlayerPortrait extends Pick<PlayerToken, 'image' | 'ring' | 'hits'> {
+  /** The token's id, by which a player knows their own. */
+  id: string;
+  name: string;
+  /** The bars players see on the token (`PlayerToken.resources`). */
+  resources: PlayerResource[];
+  downed: boolean;
+}
+
+/** The picture of a place over the whole map (its asset null while the GM is still reading it), with the heroes whose portraits stand under it. */
+export interface PlayerPicture {
+  asset: string | null;
+  /** What it is called as it comes up; empty for nothing. */
+  title: string;
+  heroes: PlayerPortrait[];
+}
+
+/** Someone's entrance: their art and name over the whole screen for a few seconds, once for each `id`. */
+export interface PlayerEntrance {
+  id: number;
+  asset: string | null;
+  name: string;
+  line: string;
+  /** The colour of the ring around their art, `#rrggbb`; null for art shown without one. */
+  ring: string | null;
+}
+
+/** What the GM lays over the map (`stage.ts`). */
+export interface PlayerStage {
+  picture: PlayerPicture | null;
+  entrance: PlayerEntrance | null;
+}
+
 /** A note pin players may read: its place, its number or letter, and its note's title. Never the note's path. */
 export interface PlayerPin {
   /** An alias, not Atlas's pin id. */
@@ -583,7 +621,7 @@ export type PlayerSceneBody = Omit<PlayerScene, 'fog' | 'drawings'>;
 export const SCENE_RECORD_KEYS = ['tokens', 'fog', 'texts', 'drawings', 'measures', 'lamps'] as const;
 export type SceneRecordKey = typeof SCENE_RECORD_KEYS[number];
 /** Fields replaced as a whole when they differ. */
-export const SCENE_FIELD_KEYS = ['map', 'grid', 'widgets', 'initiative', 'measurement', 'pins', 'doors', 'handout', 'ranges', 'cuts', 'areaLights', 'light'] as const;
+export const SCENE_FIELD_KEYS = ['map', 'grid', 'widgets', 'initiative', 'measurement', 'pins', 'doors', 'handout', 'stage', 'ranges', 'cuts', 'areaLights', 'light'] as const;
 export type SceneFieldKey = typeof SCENE_FIELD_KEYS[number];
 
 export interface ScenePatchBody {

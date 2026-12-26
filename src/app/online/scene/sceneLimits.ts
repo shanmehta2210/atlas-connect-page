@@ -61,6 +61,10 @@ export const SCENE_LIMITS = {
   /** Atlas 0.15's `MAX_MOVEMENT_STEPS` and `MAX_STEP_NAME`. */
   movementSteps: 4,
   stepName: 24,
+  /** The heroes whose portraits stand under the picture of a place. */
+  stageHeroes: 12,
+  /** The name of a place, and the name and line of an entrance. */
+  stageText: 120,
 } as const;
 
 type Range = readonly [min: number, max: number];
@@ -105,4 +109,6 @@ export const SCENE_RANGES = {
   speed: [0, 100_000],
   /** A movement step's multiple of the speed, above 0 (Atlas 0.15's `MAX_STEP_MULTIPLE`). */
   stepMultiple: [0, 100],
+  /** How often a token was hit while its players had the scene. */
+  hits: [0, 1_000_000],
 } as const satisfies Record<string, Range>;

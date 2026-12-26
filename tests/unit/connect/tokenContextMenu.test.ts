@@ -50,6 +50,19 @@ describe("Connect in Atlas's right-click menu of a token", () => {
     expect(menu.children[1]?.classList.contains('atlas-connect-ctx')).toBe(true);
   });
 
+  it('closes before an entry acts, so its Escape cannot shut the window the entry opens', async () => {
+    const told: string[] = [];
+    const t = setup({ items: () => [{ label: 'Boss entrance…', icon: 'sparkles', onClick: () => told.push('opens') }] });
+    document.addEventListener('keydown', (event) => told.push(event.key), { once: true });
+    t.rightPress();
+    atlasMenu();
+    await vi.advanceTimersByTimeAsync(0);
+    const row = t.rows()[0]!;
+    expect(row.querySelector<HTMLElement>('.atlas-ctx-icon')?.dataset.icon).toBe('sparkles');
+    row.click();
+    expect(told).toEqual(['Escape', 'opens']);
+  });
+
   it('opens the players on a press, ticks one on a press and keeps the menu open', async () => {
     const t = setup();
     t.rightPress();

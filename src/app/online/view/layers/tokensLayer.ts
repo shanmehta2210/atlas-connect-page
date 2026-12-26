@@ -22,6 +22,7 @@ import { drawTokenUi } from './tokenUiDrawing';
 import { BarFills } from './barFills';
 import { BadgeEntrances } from './badgeEntrances';
 import { DOWNED_MOTION, DownedFades } from './downedFades';
+import { HitJolts, type Jolt } from './hitJolts';
 import { TokenEmphasis } from './tokenEmphasis';
 import { restingTokenUIScale, selectedTokenUIScale } from '@atlas-vtt/shared/draw';
 import type { MiniLayer } from '../minis/miniLayer';
@@ -37,6 +38,8 @@ export const CONTROLLED_RING_COLOR = '#facc15';
 /** The ring around the token whose turn it is in a fight in turn order, for every player. */
 export const TURN_RING_COLOR = '#f8fafc';
 
+/** The flush over a token that is hit. */
+const HIT_COLOR = '#c81e1e';
 /** Milliseconds between the frames a token's video or animated picture asks for (25 a second: a video's rate, and above a picture's). */
 export const MOVING_ART_FRAME_MS = 40;
 
@@ -57,13 +60,15 @@ export function createTokensLayer(options: { now?: () => number; reducedMotion?:
   const entrances = new BadgeEntrances(now, reducedMotion);
   // Going down and being healed fade as Atlas's do.
   const downedFades = new DownedFades(now, reducedMotion);
+  // A token that is hit jolts.
+  const jolts = new HitJolts(now, reducedMotion);
   // A selected token's UI grows, and its numbers show while it is hovered or selected, as on Atlas's scene.
   const emphasis = new TokenEmphasis(now, reducedMotion);
   // The 3D minis standing on tokens (the Tabletop extension's), over the art and under the bars and badges.
   const minis = options.minis ?? NO_MINIS;
   // Whether the last frame drew moving art (a video, an animated picture): the layer then asks to be drawn again, at its own pace.
   let moving = false;
-  const busy = (): boolean => glides.animating() || fills.animating() || entrances.animating() || downedFades.animating() || emphasis.animating() || minis.animating();
+  const busy = (): boolean => glides.animating() || fills.animating() || entrances.animating() || downedFades.animating() || jolts.animating() || emphasis.animating() || minis.animating();
   return {
     draw(surface, frame): void {
       let drawnMoving = false;
@@ -76,6 +81,7 @@ export function createTokensLayer(options: { now?: () => number; reducedMotion?:
       fills.begin(frame.scene.sceneId);
       entrances.begin(frame.scene.sceneId);
       downedFades.begin(frame.scene.sceneId);
+      jolts.begin(frame.scene.sceneId);
       emphasis.begin(frame.scene.sceneId);
       minis.begin(frame);
       const turnToken = turnOf(frame.scene, controlled).tokenId;
@@ -101,7 +107,7 @@ export function createTokensLayer(options: { now?: () => number; reducedMotion?:
         const ringScale = token.ringScale ?? 1;
         const ringRadius = getTokenRingCenterRadius(size * ringScale, stroke, ringScale);
         const downed = downedFades.progress(id, token.downed === true);
-        if (drawArt(surface, frame, token, size, stroke, ringRadius, downed)) drawnMoving = true;
+        if (drawArt(surface, frame, token, size, stroke, jolts.frame(id, token.hits ?? 0), downed)) drawnMoving = true;
         if (token.mini) minis.add(id, token, token.x, token.y, size);
         if (controlled.has(id)) mark(() => surface.circle(token.x, token.y, ringRadius + stroke * 1.5, { stroke: CONTROLLED_RING_COLOR, lineWidth: stroke }));
         // Whose turn it is, outside the player's own ring so both show.
@@ -128,6 +134,7 @@ export function createTokensLayer(options: { now?: () => number; reducedMotion?:
       fills.end();
       entrances.end();
       downedFades.end();
+      jolts.end();
       emphasis.end();
       moving = drawnMoving;
     },
@@ -147,7 +154,8 @@ export function createTokensLayer(options: { now?: () => number; reducedMotion?:
  * ring. Unframed (no ring): the whole artwork, contain-fitted, with neither (`syncTokenArtwork`). Only the art turns with
  * the token's rotation; the dome and ring stay upright, as Atlas rotates the sprite alone.
  */
-function drawArt(surface: ViewSurface, frame: LayerFrame, token: PlayerToken, size: number, stroke: number, _ringRadius: number, downed: number): boolean {
+function drawArt(surface: ViewSurface, frame: LayerFrame, standing: PlayerToken, size: number, stroke: number, jolt: Jolt, downed: number): boolean {
+  const token = jolt.shift === 0 ? standing : { ...standing, x: standing.x + jolt.shift * size };
   const radius = size / 2;
   // A video token's video, once it has come; else its picture (a still, or an animated picture, which plays as it is touched).
   const clip = token.video ? frame.images(token.video) : null;
@@ -183,6 +191,8 @@ function drawArt(surface: ViewSurface, frame: LayerFrame, token: PlayerToken, si
     const scale = DOWNED_MOTION.emblemScale - (DOWNED_MOTION.emblemScale - 1) * downed;
     surface.downedEmblem(token.x, token.y, size * scale, downed * DOWNED_MOTION.emblemOpacity);
   }
+  // The flush of a hit, over framed art only: art without a ring has no edge to hold it.
+  if (jolt.flush > 0 && framed) surface.circle(token.x, token.y, radius, { fill: HIT_COLOR, alpha: jolt.flush });
   if (token.instance !== undefined) drawInstanceBadge(surface, token, size, stroke, token.instance);
   // Whether this token's art moves: the view draws again for it.
   return moves;

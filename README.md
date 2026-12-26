@@ -31,6 +31,10 @@ Left out of this copy: the pictures in `docs/media` and the GitHub workflows.
 - **From map to map:** while hosting, one of Atlas's campaigns is played (setting "Campaign to play"), so tokens marked as player characters keep their values on every map.
 - **Lines and texts on the map:** dashed and dotted lines, arrowheads, outlined and wrapped texts and Atlas's own fonts look as they do in Atlas. One that is only partly in view is sent, and the dark or the fog covers the rest of it, as in Atlas's own player window; one wholly out of view is never sent.
 - **Coming back:** a page that is loaded again, as phones do with one left in the background, joins again by itself. a player who joins again from the same browser under the same name has their place back at once. Under another name the GM is asked first, as a name brings its heroes with it.
+- **Scene pictures:** any picture of the vault laid over the players' map, for a scene played without one: it fills their screen, drifts slowly, shows the place's name as it comes up, and has the heroes' portraits with their bars along its foot. Sheets, dice, Fear and the log stay in reach.
+- **Boss entrance:** in a token's right-click menu: their art, name and a line of your choice over every player's screen for a few seconds, when you say so.
+- **Hits:** a token that loses hit points jolts and flushes for a moment on the players' screens, its portrait too. It tells that a blow landed, never how hard.
+- **The sheet stays:** players keep their hero's sheet, and can play from it, while the token is out of their sight: down on a lit map, in the dark, under fog, or with the map hidden. A token the GM hides takes its sheet along, as before.
 - **Players' view:** a pane in the GM's Obsidian (command **Players' view**, or the button in the session window) with the very page players have, as any player or as one of them, with their tokens and sheet. It only looks: players are not told of it, and nothing in it moves or rolls. A slim bar over it shows who is in and how each is connected (direct, over a relay or the second way in, and the delay), lets in who is waiting, shows players the map the GM has open, hides the map, shows an image or the last roll, copies the link and stops the session. It can stand beside the map or in a window of its own on another screen.
 - **Second way in** (off unless switched on; needs Cloudflare's free program `cloudflared` on the GM's computer, no account): with each session a tunnel opens, and the join link carries its address and a key. A player whose network lets no direct connection through comes in by it on their own after four seconds, over ordinary web traffic; everyone else stays connected directly. What passes is sealed with the link's key, so Cloudflare cannot read it. It also lets players in while the server for joining is down.
 - **When joining fails** the page looks at the player's own network and says what it finds: closed to direct connections, a new address for every connection, or open.
@@ -196,6 +200,16 @@ While you host, run **Hide the map from players** to black out every player's sc
 Run **Show image to players…** and pick an image. Players can zoom, pan, close and reopen it; **Stop showing image to players** takes it away.
 
 ![Show an image](https://raw.githubusercontent.com/evolJoaoBento/atlas-vtt-connect/main/docs/media/33-show-image.gif)
+
+### Show a scene without a map
+
+Run **Show a scene picture to players…** (or press the mountain in the Players' view), pick any picture of your vault, and give the place a name if you like. It lies over the map you are showing, so nothing has to be set up: the heroes' tokens on that map become portraits under the picture (the tokens players control, and those Atlas knows as player characters), and each player's own portrait opens their sheet. Pick another picture to move on. **Take the scene picture away: back to the map**, or showing another map, ends it.
+
+Players who joined from a tab inside Obsidian see the map instead of the picture.
+
+### Boss entrance
+
+While a session runs, right-click a token and choose **Boss entrance…**. Enter sends it: the players' screens go dark, the token's art comes up large with its name and, if you write one, a line under it. After six seconds the table is back; a tap ends it sooner for that player. It works on a hidden token too, so you can unhide it meanwhile. The token's name and art are shown even where players see neither on the map, and while the map is hidden.
 
 ### Split the party
 

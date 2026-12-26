@@ -79,6 +79,8 @@ export class SceneHub extends SlotReads implements SessionHandler {
       this.options.watchResources?.(() => this.rulesChanged()) ?? (() => undefined),
       // The GM showed players an image or took it away: every scene in use carries it.
       this.options.handout?.subscribe(() => this.rulesChanged()) ?? (() => undefined),
+      // The GM laid something over the map or took it away: the same.
+      this.options.stage?.subscribe(() => this.rulesChanged()) ?? (() => undefined),
       // The GM changed what players see of a resource on a token or statblock: every scene in use shows it.
       this.options.resourceVisibility?.subscribe(() => this.rulesChanged()) ?? (() => undefined),
       // A mini was placed on a token, changed or taken off: every scene in use shows it.
@@ -219,6 +221,11 @@ export class SceneHub extends SlotReads implements SessionHandler {
   /** Only the range marks changed: each scene in use sets just that field, after one tick (`SceneSlot.rangesChanged`). */
   private rangesChanged(): void {
     for (const slot of this.slots.values()) slot.rangesChanged();
+  }
+
+  /** Who controls which token changed: only the portraits under a picture tell of it. */
+  heroesChanged(): void {
+    if (this.options.stage?.picture()) this.rulesChanged();
   }
 
   /** D8: parked scenes too, from what they kept: a GM who hides something expects it hidden everywhere. */

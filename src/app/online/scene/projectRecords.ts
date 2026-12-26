@@ -11,6 +11,7 @@ import {
   PLAYER_DRAWING_TYPES, PLAYER_TEXT_ALIGNS, type PlayerDrawing, type PlayerFogOp, type PlayerText, type ScenePoint,
 } from './sceneTypes';
 import { SCENE_LIMITS, SCENE_RANGES } from './sceneLimits';
+import type { HitRecord } from './projectStage';
 import { pieceHeights } from './wallPieces';
 import { isSceneId } from './sceneValidation';
 import { lineIsSeen, seenLetters, textIsSeen } from './seenParts';
@@ -24,10 +25,12 @@ import { annotationOrder } from '../../../../packages/atlas-shared/src/index';
 export interface ProjectionMemo {
   fog: WeakMap<FogOperation, PlayerFogOp | null>;
   drawings: WeakMap<DrawingStroke, PlayerDrawing | null>;
+  /** How often each token of the scene was hit (`countHits`). */
+  hits: Map<string, HitRecord>;
 }
 
 export function createProjectionMemo(): ProjectionMemo {
-  return { fog: new WeakMap(), drawings: new WeakMap() };
+  return { fog: new WeakMap(), drawings: new WeakMap(), hits: new Map() };
 }
 
 function memoized<K extends object, V>(memo: WeakMap<K, V>, key: K, project: (key: K) => V): V {

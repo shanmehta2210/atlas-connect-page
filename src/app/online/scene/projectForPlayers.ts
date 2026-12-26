@@ -12,8 +12,9 @@ import type { Character, CollectionGridDefaults, ConditionDefinition, GridState,
 import { resolvePinIcon } from '../view/pinIcons';
 import type { AssetIds } from './sceneContracts';
 import type { Handout } from '../handouts';
+import { countHits, projectStage, type GivenStage } from './projectStage';
 import { finiteOr, finiteOrNull, oneOf, positiveOr, textOr, textOrNull, unitOr } from './coerce';
-import type { FogCoverage, Shows } from './FogCoverage';
+import { FogCoverage, type Shows } from './FogCoverage';
 import { mapMatrix, type MapAlignment } from './mapPlacement';
 import { hasWalls, projectDoors } from './projectDoors';
 import { projectLiquids } from './projectLiquids';
@@ -25,10 +26,11 @@ import type { PlayerViewRules } from './playerViewRules';
 import { projectInitiative, projectWidgets, withCombatantSides } from './projectPanels';
 import { projectDrawings, projectFog, projectRecord, projectTexts, type ProjectionMemo } from './projectRecords';
 import { isDowned, projectBars, projectWheels } from './projectResources';
+import { isSceneId } from './sceneValidation';
 import { COLLECTION_SHOWS, type TokenResourceShows } from './resourceVisibility';
 import {
   PLAYER_DIAGONAL_RULES, PLAYER_GRID_LINES, PLAYER_GRID_TYPES, PLAYER_HEX_NUMBERS, PLAYER_MEASUREMENT_MODES, PLAYER_UNIT_TYPES,
-  type MapSize, type PlayerCondition, type PlayerSnapGrid, type PlayerGrid, type PlayerMap, type PlayerMeasurement, type PlayerPin, type PlayerScene, type PlayerToken,
+  type MapSize, type PlayerCondition, type PlayerSnapGrid, type PlayerGrid, type PlayerMap, type PlayerMeasurement, type PlayerPin, type PlayerPortrait, type PlayerScene, type PlayerToken,
 } from './sceneTypes';
 import { MAX_TOKEN_VIDEOS, SCENE_LIMITS, SCENE_RANGES } from './sceneLimits';
 import { fogLookOf } from './fogLook';
@@ -85,6 +87,8 @@ export interface ProjectionContext {
   conditions?: readonly ConditionDefinition[];
   /** The image the GM shows players, or null; undefined where the session has no handouts (the field is then left out). */
   handout?: Handout | null;
+  /** What the GM lays over the map; undefined where the session has no stage (the field is then left out). */
+  stage?: GivenStage;
   /** What Tabletop's board tells players of the GM's range marks on this map (`rangeMarks`); null for none, undefined where there is no such board (the field is then left out). */
   ranges?: GivenRanges | null;
   /** Where Tabletop's board says walls cut the kept areas of this map (`measureCuts`); null for none, undefined where there is no such board (the field is then left out). */
@@ -156,7 +160,7 @@ export function projectForPlayers(state: ProjectionInput, context: ProjectionCon
   // one kept beside the map (Atlas 0.9's `offMap`), which is no part of the map.
   // The distinct videos of the tokens sent: a scene sends at most `MAX_TOKEN_VIDEOS` (Atlas plays no more at once).
   const videos = new Set<string>();
-  const seen = projectRecord(onMapTokens(objects?.tokens), (token, id) => (lighting && !lighting.seen(id) ? null : projectToken(token, id, context, cellSize, videos)));
+  const seen = projectRecord(onMapTokens(objects?.tokens), (token, id) => (lighting && !lighting.seen(id) ? null : projectToken(token, id, context, cellSize, videos, memo)));
   const initiative = projectInitiative(state, listedTokenIds(seen, objects?.tokens, closed), context.rules, context.resources ?? NO_RESOURCES, initiativeRules, context.resourceShows ?? COLLECTION_SHOWS, context.assets);
   const tokens = withTokenLooks(withCombatantSides(seen, initiative, objects?.tokens), state);
   const fog = projectFog(objects?.fog, memo);
@@ -189,6 +193,7 @@ export function projectForPlayers(state: ProjectionInput, context: ProjectionCon
     // A lit scene's, where players see the light's place: the darkness over them hides the rest (and Atlas's own reveal already counts these lights).
     ...(context.areaLights !== undefined ? { areaLights: curtained || closed ? null : areaLightsFor(context.areaLights, state.lighting?.enabled === true, { unitDistance: measurement.unitDistance, cellSize }, (x, y) => visible.shows({ x, y, width: 0, height: 0 })) } : {}),
     ...(context.handout !== undefined ? { handout: context.handout && !curtained ? { asset: context.assets.idFor(context.handout.path), title: context.handout.title } : null } : {}),
+    ...(context.stage ? { stage: projectStage(context.stage, (isHero) => projectPortraits(objects?.tokens, isHero, context, memo), context.assets, curtained) } : {}),
   };
 }
 
@@ -412,7 +417,20 @@ function tokenVideo(path: unknown, assets: ProjectionContext['assets'], videos: 
   return { video: id };
 }
 
-function projectToken(token: TokenEntity, id: string, context: ProjectionContext, cellSize: number, videos: Set<string>): PlayerToken | null {
+/** The heroes' portraits, in the order the scene holds their tokens. No fog, light or edge of the map hides one: none says where the hero is. */
+function projectPortraits(tokens: Readonly<Record<string, TokenEntity>> | undefined, isHero: (tokenId: string) => boolean, context: ProjectionContext, memo: Pick<ProjectionMemo, 'hits'>): PlayerPortrait[] {
+  const anywhere = { ...context, coverage: FogCoverage.EMPTY };
+  return Object.entries(tokens ?? {}).flatMap(([id, token]): PlayerPortrait[] => {
+    if (!isSceneId(id) || !isHero(id)) return [];
+    const shown = projectToken(token, id, anywhere, DEFAULT_GRID_SIZE, new Set(), memo);
+    if (!shown) return [];
+    const { image, ring, resources, downed, hits } = shown;
+    // By name, whether or not the map's nameplates show: they know each other.
+    return [{ id, name: token.kind === 'character' ? displayName(token) ?? '' : '', image, ring, resources: resources ?? [], downed: downed === true, ...(hits !== undefined ? { hits } : {}) }];
+  });
+}
+
+function projectToken(token: TokenEntity, id: string, context: ProjectionContext, cellSize: number, videos: Set<string>, memo: Pick<ProjectionMemo, 'hits'>): PlayerToken | null {
   // The cell players draw a token's size with: the wire's grid size and map cell size, both clamped to this range.
   const wireCell = positiveOr(cellSize, DEFAULT_GRID_SIZE, SCENE_RANGES.cellSize);
   // Any truthy value hides, as in the local window (`playerSafeFrame`, `PlayerInitiativePanel`).
@@ -432,6 +450,7 @@ function projectToken(token: TokenEntity, id: string, context: ProjectionContext
   const showOf = character ? (context.resourceShows ?? COLLECTION_SHOWS)(id, character) : null;
   // Sent only when there are some, so a scene without wheels is what an older GM sent.
   const wheels = character && showOf ? projectWheels(character, definitions, showOf) : [];
+  const hits = character ? countHits(memo.hits, id, character, definitions) : 0;
   return {
     x: wire.x,
     y: wire.y,
@@ -449,6 +468,7 @@ function projectToken(token: TokenEntity, id: string, context: ProjectionContext
     resources: character && showOf ? projectBars(character, definitions, showOf) : [],
     ...(wheels.length > 0 ? { wheels } : {}),
     downed: isDowned(token, definitions),
+    ...(hits > 0 ? { hits } : {}),
     ...projectMini(context.minis?.[id], context),
     ...projectMovement(token, context),
   };

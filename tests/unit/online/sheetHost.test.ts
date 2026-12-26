@@ -89,11 +89,19 @@ describe('players\' own sheets', () => {
     expect(w.sheetsFor('p1').at(-1)).toEqual([]);
   });
 
-  it('leaves out a controlled token the player\'s scene does not show', () => {
+  it('keeps the sheet of a hero nobody sees (down in the dark, in the fog, the map hidden), not of one whose token the GM hid', () => {
     const w = world();
     delete w.shown.hero;
     w.control.set('hero', 'p1', true);
-    expect(w.sheetsFor('p1')).toEqual([[]]);
+    expect(w.sheetsFor('p1').at(-1)?.map(({ tokenId }) => tokenId)).toEqual(['hero']);
+    w.handler().onMessage?.(ANA, { v: 1, type: 'sheet-roll', tokenId: 'hero', roll: { kind: 'text', section: 0, item: 0, index: 1, text: '1d8 + 3' } });
+    expect(w.rollFor).toHaveBeenCalledOnce();
+    w.control.set('hero', 'p1', false);
+    (w.tokens.hero as { isHidden?: boolean }).isHidden = true;
+    w.control.set('hero', 'p1', true);
+    expect(w.sheetsFor('p1').at(-1)).toEqual([]);
+    w.handler().onMessage?.(ANA, { v: 1, type: 'sheet-roll', tokenId: 'hero', roll: { kind: 'text', section: 0, item: 0, index: 1, text: '1d8 + 3' } });
+    expect(w.rollFor).toHaveBeenCalledOnce();
   });
 
   it('rolls what the sheet offers, as the player, and nothing for a token they do not control or a roll not there', () => {

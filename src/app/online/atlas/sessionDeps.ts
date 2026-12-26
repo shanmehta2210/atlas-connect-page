@@ -11,6 +11,7 @@ import type { StockFear } from '../../../connect/stockFear';
 import type { StockValues } from '../../../connect/stockValues';
 import type { ProjectedMovement } from '../scene/projectForPlayers';
 import { handouts } from '../handouts';
+import { stage } from '../stage';
 import { createTabScenes } from './tabScenes';
 import { diceHostPart, doorHostPart, gmRollsShared, laserRelayPart, movesOnTurn, offeredRulesOf, pingRelayPart, sheetHostPart, measureHostPart, tokenControlPart, type StatblockSource } from './toolParts';
 
@@ -34,7 +35,7 @@ export interface OptionalNamespaces {
 }
 
 export type AtlasSessionDeps = Pick<Deps,
-  'presented' | 'views' | 'diceLook' | 'collectionGrid' | 'coneAngle' | 'movement' | 'resources' | 'conditions' | 'initiativeRules' | 'watchResources' | 'playerViewSettings' | 'dice' | 'diceRules' | 'laser' | 'lighting' | 'tokenControl' | 'sheets' | 'pings' | 'templates' | 'handout'
+  'presented' | 'views' | 'diceLook' | 'collectionGrid' | 'coneAngle' | 'movement' | 'resources' | 'conditions' | 'initiativeRules' | 'watchResources' | 'playerViewSettings' | 'dice' | 'diceRules' | 'laser' | 'lighting' | 'tokenControl' | 'sheets' | 'pings' | 'templates' | 'handout' | 'stage'
   | 'tabScenes' | 'doors'
 >;
 
@@ -100,6 +101,7 @@ export function sessionDeps(atlas: SessionAtlas, { dice, lasers, lighting, token
     // Atlas's kept measures hold players' templates and spells: a stock Atlas 0.15 offers its store (`stockAtlas.ts`).
     templates: measureHostPart((atlas as { measures?: StockMeasures }).measures ?? null),
     handout: handouts,
+    stage,
     ...(lighting ? { lighting: liveLighting(lighting) } : {}),
     // One per hosted session, disposed with it.
     ...(sceneTabs === true && typeof atlas.views.showTab === 'function' ? { tabScenes: () => createTabScenes(atlas) } : {}),

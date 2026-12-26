@@ -149,6 +149,7 @@ export class PlayerSceneMirror {
       ...(body.doors ? { doors: body.doors } : {}),
       ...(body.light ? { light: body.light, lamps: body.lamps ?? {} } : {}),
       ...(body.handout !== undefined ? { handout: body.handout } : {}),
+      ...(body.stage !== undefined ? { stage: body.stage } : {}),
       ...(body.ranges !== undefined ? { ranges: readRanges(body.ranges) } : {}),
       ...(body.cuts !== undefined ? { cuts: readCuts(body.cuts) } : {}),
       ...(body.areaLights !== undefined ? { areaLights: readAreaLights(body.areaLights) } : {}),

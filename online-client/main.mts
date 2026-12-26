@@ -53,6 +53,8 @@ import { toolIconUrl } from '../src/app/online/page/toolIcons';
 import { TableLayout } from './tableLayout.mts';
 import { PageToolbar } from './toolbar.mts';
 import { pictureOf } from './initiativeView.mts';
+import { PictureView } from './pictureView.mts';
+import { EntranceView } from './entranceView.mts';
 import { TextFonts } from './textFonts.mts';
 import { TurnBannerView } from './turnBannerView.mts';
 
@@ -106,10 +108,13 @@ function showBoardHeld(): void {
 }
 /** Whether the GM takes dice thrown on the board, and its rules: the board's Roll dice (the one tool a cutscene leaves) throws and sends them. */
 let boardDice: BoardDiceOffer | null = null;
+/** The picture of a place lies over the map: the map is not drawn meanwhile, and what works on it alone is put away. */
+let covered = false;
 // The lookup runs at draw time, in a later animation frame, so `loader` below is already set;
 // it asks the loader every time, so a released image is never drawn.
 const mapOptions = (): MapViewOptions => ({
     canvas, surface: createCanvasSurface(canvas) ?? surface!, images: (id) => loader.image(id),
+    isHidden: () => document.hidden || covered,
     viewButtons: element('view-buttons'), followButton, fitButton, locateButton,
     sendMove: (tokenId, x, y) => acting()?.sendTokenMove(tokenId, x, y) ?? false,
     sendLaser: (points, lifted, dt, color, size) => acting()?.sendLaser(points, lifted, dt, color, size) ?? false,
@@ -335,6 +340,8 @@ const loader: AssetLoader = new AssetLoader({
       assetsFrame = null;
       panel.showProgress(loader.progress());
       map?.refresh();
+      picture.refresh();
+      entrance.refresh();
     });
   },
 });
@@ -459,6 +466,23 @@ const turnBanner = new TurnBannerView({
   },
 });
 
+/** The picture of a place the GM lays over the map, and someone's entrance over everything. */
+const picture = new PictureView({
+  panel: element('stage'), title: element('stage-title'), heroes: element('stage-heroes'),
+  images: (id) => loader.image(id),
+  onCover: (now) => {
+    covered = now;
+    table.classList.toggle('is-stage', now);
+    toolbar.fit();
+    if (!now) map?.measure();
+  },
+  onOwnHero: () => sheets.setOpen(true),
+});
+const entrance = new EntranceView({
+  panel: element('entrance'), art: element('entrance-art'), name: element('entrance-name'), line: element('entrance-line'),
+  images: (id) => loader.image(id),
+});
+
 /** The GM's counters at the top; what stands below the top bar moves down as they need more room. */
 const counters = new CountersView(element('counters'));
 const topBar = element<HTMLElement>('top-bar');
@@ -475,6 +499,8 @@ function renderScene(): void {
     map?.setScene(shown);
     textFonts.want(shown);
   }
+  picture.update(shown);
+  entrance.update(shown?.stage?.entrance);
   counters.show(shown?.widgets ?? []);
   // The turn banner over the table, 2D or 3D: it names the turn as it moves on, as Atlas's own player page does (nothing during a cutscene).
   turnBanner.update(cutsceneLocked ? null : shown);
@@ -512,6 +538,7 @@ function begin(hostId: string, name: string, playerKey: string, transport: Clien
     onControl: (tokenIds) => {
       log.event('control', { tokens: tokenIds.length });
       map?.setControlled(tokenIds);
+      picture.setOwn(tokenIds);
     },
     onMoveRefused: (tokenId, reason) => {
       log.event('move refused', { tokenId, reason: reason ?? null });

@@ -6,9 +6,11 @@ import { tabBadge } from './gm-ui/tabBadge';
 import { EVERYONE_BACK_COMMAND } from './split/splitCopy';
 import { canBringEveryoneBack } from './splitStore';
 import type { Curtain } from './atlas/curtain';
-import { CLEAR_TEMPLATES_LABEL, CURTAIN_DOWN_LABEL, ONLINE_SESSION_LABEL, SHOW_HANDOUT_LABEL, SHOW_LAST_ROLL_LABEL, START_SESSION_LABEL, STOP_HANDOUT_LABEL, STOP_SESSION_LABEL } from './ui/onlineCopy';
+import { CLEAR_TEMPLATES_LABEL, CURTAIN_DOWN_LABEL, ONLINE_SESSION_LABEL, SHOW_HANDOUT_LABEL, SHOW_LAST_ROLL_LABEL, START_SESSION_LABEL, SHOW_PICTURE_LABEL, STOP_HANDOUT_LABEL, STOP_PICTURE_LABEL, STOP_SESSION_LABEL } from './ui/onlineCopy';
 import { HandoutModal } from './ui/handoutModal';
 import { handouts } from './handouts';
+import { stage } from './stage';
+import { askPlaceName } from './ui/stageModals';
 import { openOnlineSession, type PanelOpener } from './ui/openOnlineSession';
 
 /** The presentation target Connect holds while hosting: Atlas's eye then presents to online players. */
@@ -32,10 +34,21 @@ export function pickHandout(app: App): void {
   }).open();
 }
 
+/** The GM picks the picture of a place and names it, and it lies over the players' map, the heroes' portraits under it. */
+export function pickScenePicture(app: App, presentation: Pick<PresentationApi, 'current'>): void {
+  if (!presentation.current()) {
+    new Notice('Show your players a map first: the picture goes over it, and their sheets stay open.');
+    return;
+  }
+  new HandoutModal(app, (file) => {
+    askPlaceName(app, stage.titleOf(file.path), (title) => stage.showPicture({ path: file.path, title }));
+  }, { placeholder: 'Pick the picture of a place', first: stage.recent() }).open();
+}
+
 function statusText(state: OnlineSessionState): string {
   const connected = state.players.filter((player) => player.status === 'admitted').length;
   const waiting = state.players.filter((player) => player.status === 'pending').length;
-  return `Online · ${connected} ${connected === 1 ? 'player' : 'players'}${waiting ? ` · ${waiting} waiting` : ''}`;
+  return `Online · ${connected} ${connected === 1 ? 'player' : 'players'}${waiting ? ` · ${waiting} waiting` : ''}${stage.picture() ? ' · scene picture' : ''}`;
 }
 
 interface StatusItem {
@@ -117,7 +130,26 @@ export function registerOnline(plugin: Plugin, service: OnlineSessionService, op
   }
 
   // Handouts: an image from the vault shown to every player, until the GM takes it away or stops hosting.
-  commands.push('show-last-roll', 'show-handout', 'stop-handout', 'clear-templates');
+  commands.push('show-last-roll', 'show-handout', 'stop-handout', 'clear-templates', 'show-scene-picture', 'stop-scene-picture');
+  // The picture of a place over the players' map, for scenes without one.
+  plugin.addCommand({
+    id: 'show-scene-picture',
+    name: SHOW_PICTURE_LABEL,
+    checkCallback: (checking) => {
+      if (onlineSessionStore.getState().status !== 'hosting') return false;
+      if (!checking) pickScenePicture(plugin.app, options.presentation);
+      return true;
+    },
+  });
+  plugin.addCommand({
+    id: 'stop-scene-picture',
+    name: STOP_PICTURE_LABEL,
+    checkCallback: (checking) => {
+      if (onlineSessionStore.getState().status !== 'hosting' || !stage.picture()) return false;
+      if (!checking) stage.showPicture(null);
+      return true;
+    },
+  });
   plugin.addCommand({
     id: 'clear-templates',
     name: CLEAR_TEMPLATES_LABEL,
@@ -175,8 +207,10 @@ export function registerOnline(plugin: Plugin, service: OnlineSessionService, op
   };
   render();
   const unsubscribe = onlineSessionStore.subscribe(render);
+  const stopStage = stage.subscribe(render);
   return () => {
     unsubscribe();
+    stopStage();
     service.stop();
     service.release();
     stopTarget?.();

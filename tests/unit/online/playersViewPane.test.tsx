@@ -6,6 +6,7 @@ import type { PlayersViewEnv } from '../../../src/app/online/players-view/player
 import { onlineSessionStore, resetOnlineSessionStore } from '../../../src/app/online/onlineSessionStore';
 import type { SessionPlayer } from '../../../src/app/online/GmSession';
 import { Handouts } from '../../../src/app/online/handouts';
+import { Stage } from '../../../src/app/online/stage';
 
 const ADA: SessionPlayer = { playerId: 'a', name: 'Ada', status: 'admitted' };
 const BOB: SessionPlayer = { playerId: 'b', name: 'Bob', status: 'pending' };
@@ -15,11 +16,12 @@ function pane() {
   let shown: { viewId: string; tabId: string } | null = { viewId: 'v', tabId: 'mill' };
   const curtainHears = new Set<() => void>();
   const handouts = new Handouts();
+  const stage = new Stage();
   const service = { start: vi.fn(() => Promise.resolve()), stop: vi.fn(), allow: vi.fn(), deny: vi.fn(), watch: vi.fn(() => true), lines: vi.fn(() => ({ a: { way: 'second' as const, delay: 90 } })), hasPrivateRoll: vi.fn(() => false), showRoll: vi.fn(() => true) };
   const present = vi.fn(() => { shown = { viewId: 'v', tabId: 'cave' }; return Promise.resolve(); });
   const view = { viewId: 'v', kind: 'map', activeTabId: 'mill', tabs: [{ tabId: 'mill', name: 'Old mill' }, { tabId: 'cave', name: 'Cave' }] };
   const env = {
-    service, handouts, pageUrl: () => 'https://page.example.org/', pickHandout: vi.fn(),
+    service, handouts, pageUrl: () => 'https://page.example.org/', pickHandout: vi.fn(), stage, pickPicture: vi.fn(),
     presentation: { current: () => shown, present, subscribe: () => () => undefined },
     views: { active: () => null, list: () => [view], subscribe: () => () => undefined },
     summaries: { read: () => NOTHING, subscribe: () => () => undefined },
@@ -30,7 +32,7 @@ function pane() {
   const show = (moves = 0, given: PlayersViewEnv | null = env): void => { act(() => root.render(<PlayersView env={given} moves={moves} />)); };
   const button = (name: string): HTMLButtonElement | undefined => [...host.querySelectorAll('button')].find((each) => (each.getAttribute('aria-label') ?? each.textContent ?? '').startsWith(name));
   const press = (name: string): void => { act(() => button(name)!.click()); };
-  return { host, show, button, press, service, view, present, env, handouts, close: () => act(() => root.unmount()) };
+  return { host, show, button, press, service, view, present, env, handouts, stage, close: () => act(() => root.unmount()) };
 }
 const NOTHING = { tabId: null, name: null, characters: [] };
 const hosting = (players: SessionPlayer[]): void => { act(() => onlineSessionStore.setState({ status: 'hosting', peerId: 'host', joinUrl: 'https://page.example.org/#join', players })); };
@@ -94,7 +96,7 @@ describe("the players' view pane", () => {
   });
 
   it('hides the map, shows and takes back an image, and asks before it stops with players in', () => {
-    const { show, button, press, env, handouts, service } = pane();
+    const { show, button, press, env, handouts, stage, service } = pane();
     show();
     hosting([ADA]);
     press('Hide the map from players');
@@ -106,6 +108,11 @@ describe("the players' view pane", () => {
     act(() => handouts.show({ path: 'a.png', title: 'A' }));
     press('Stop showing image to players');
     expect(handouts.current()).toBeNull();
+    press('Show a scene picture');
+    expect(env.pickPicture).toHaveBeenCalledOnce();
+    act(() => stage.showPicture({ path: 'b.png', title: '' }));
+    press('Take the scene picture away');
+    expect(stage.picture()).toBeNull();
     expect(button('Show my last roll to players')!.disabled).toBe(true);
     press('Stop online session');
     expect(service.stop).not.toHaveBeenCalled();

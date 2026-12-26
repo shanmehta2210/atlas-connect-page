@@ -1,7 +1,8 @@
 /**
  * Sends each admitted player the sheets of the tokens they control (`token-sheets`): the exact numbers of every
  * resource the token has and its linked stat block, as `atlas-host/src/sheets/sheets.ts` whitelists it. Only to that player, only for
- * tokens they control that their own scene shows them, and never part of a scene's projection. Sent on admission,
+ * tokens they control on their own scene, and never part of its projection. A hero keeps their sheet in the dark, in the
+ * fog and while the map is hidden (it says nothing of where they are); one whose token the GM hid has none. Sent on admission,
  * when their assignments change, when they move to another scene, and after each projection of their scene when
  * something on their sheets changed (a hit lowers HP). A scene whose snapshot is not at hand (parked, loading) keeps
  * the sheets its players have.
@@ -329,7 +330,7 @@ export class SheetHost implements SessionHandler {
     const scene = this.sceneOf(playerId);
     if (!scene) return { reason: 'not-held' };
     const token = scene.snapshot.objects.tokens[tokenId];
-    const play = isCharacter(token) && Object.hasOwn(scene.shown, tokenId) ? this.cardOf(token)?.play : undefined;
+    const play = isCharacter(token) && !token.isHidden ? this.cardOf(token)?.play : undefined;
     return play ? this.playedOf(tokenId, token as Character, play, scene) : { reason: 'no' };
   }
 
@@ -351,14 +352,14 @@ export class SheetHost implements SessionHandler {
   }
 
   /**
-   * A roll of the sheet of a token `player` controls and their scene shows, found again on the GM's own copy: its
+   * A roll of the sheet of a token `player` controls, found again on the GM's own copy: its
    * formula and the ability it is named after. Null when the player has no such roll.
    */
   private sheetRoll(player: SessionPlayer, tokenId: string, ref: SheetRollRef): { formula: string; written: AdvantageSide | null; label: string } | null {
     if (!this.options.control.controls(player.playerId, tokenId)) return null;
     const scene = this.sceneOf(player.playerId);
     const token = scene?.snapshot.objects.tokens[tokenId];
-    if (!scene || !isCharacter(token) || !Object.hasOwn(scene.shown, tokenId)) return null;
+    if (!scene || !isCharacter(token) || token.isHidden) return null;
     if (ref.kind === 'plain') return { formula: signed(ref.modifier), written: null, label: '' };
     if (ref.kind === 'card') {
       // The card the player was sent last, as the GM's Atlas drew it: a roll is its formula, never the player's.
@@ -412,12 +413,12 @@ export class SheetHost implements SessionHandler {
     }
   }
 
-  /** The player's scene as the GM has it now, with the tokens their projection shows; null while it is not at hand. */
-  private sceneOf(playerId: string): { snapshot: SceneSnapshot; shown: Record<string, unknown>; mapPath: string; viewId: string } | null {
+  /** The player's scene as the GM has it now; null while it is not at hand. */
+  private sceneOf(playerId: string): { snapshot: SceneSnapshot; mapPath: string; viewId: string } | null {
     const slot = this.options.projection.slotOf(playerId);
     if (!slot?.lastSent) return null;
     const snapshot = this.options.projection.shownSnapshot(slot.sceneId);
-    return snapshot ? { snapshot, shown: slot.lastSent.tokens, mapPath: slot.mapPath, viewId: slot.tab.viewId } : null;
+    return snapshot ? { snapshot, mapPath: slot.mapPath, viewId: slot.tab.viewId } : null;
   }
 
   private read(token: Character): unknown {
@@ -464,7 +465,7 @@ export class SheetHost implements SessionHandler {
     const vulnerable = this.options.conditionText?.('Vulnerable')?.slice(0, SHEET_LIMITS.vulnerable);
     for (const tokenId of controlled) {
       const token = scene.snapshot.objects.tokens[tokenId];
-      if (!Object.hasOwn(scene.shown, tokenId) || !isCharacter(token)) continue;
+      if (!isCharacter(token) || token.isHidden) continue;
       const card = this.cardOf(token);
       const state = card?.play ? this.plays.stateOf(this.playedOf(tokenId, token, card.play, scene)) : null;
       entries.push({

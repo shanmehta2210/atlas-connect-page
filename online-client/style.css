@@ -615,7 +615,7 @@ body.theme-dark .die-face__art { filter: invert(1) hue-rotate(180deg); mix-blend
     border-width: 1px 0 0; border-radius: 0; box-shadow: none;
   }
   .table.has-panel .top-actions .icon-button { flex: 1; max-width: 120px; }
-  .table.has-panel :is(.toolbar, .dice-tray, .view-buttons) { visibility: hidden; }
+  .table.has-panel :is(.toolbar, .dice-tray, .view-buttons, .stage-heroes) { visibility: hidden; }
   .table .menu, .table .sheet-panel, .table .dice-log { bottom: calc(var(--tool-size) + 13px + max(0px, env(safe-area-inset-bottom) - 6px)); padding-bottom: var(--inset); }
 }
 /* The table's name and how the page is connected, at the head of the menu. */
@@ -964,3 +964,66 @@ button.sheet-condition[aria-expanded='true']::after { margin-top: 3px; transform
 
 /* In a pane of the GM's own Obsidian the page is only looked at: a player's tools are not there. */
 .table.is-looking .toolbar { display: none; }
+
+/* The picture of a place over the map (`pictureView.mts`): under the page's own controls, darker at the foot and the head so
+   what stands there reads on any picture. What works on the map alone is put away while it is covered. */
+.stage { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
+.stage.is-leaving { opacity: 0; transition: opacity 900ms ease-in-out; pointer-events: none; }
+.stage-picture { position: absolute; left: 50%; top: 50%; max-width: none; transform: translate(-50%, -50%); animation: stage-in 900ms ease-in-out; will-change: transform; }
+.stage::after {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.28) 16%, transparent 34%, transparent 82%, rgb(0 0 0 / 0.3));
+}
+.stage:not(.is-leaving)::after { animation: stage-in 900ms ease-in-out; }
+@keyframes stage-in { from { opacity: 0; } }
+.table.is-stage :is(.view-buttons, .initiative-panel, .hover-card, .board-buttons, .toolbar-more), .table.is-stage .toolbar-item[data-control]:not([data-control="dice"]) { display: none; }
+.stage-title, .entrance-name { font-family: "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia, serif; text-wrap: balance; overflow-wrap: anywhere; }
+.stage-title {
+  grid-row: 2; grid-column: 1; z-index: 1; align-self: start; justify-self: center; margin: max(9vh, calc(var(--top-height) + var(--gap))) var(--end) 0 var(--side); padding: 0 24px; max-width: 900px;
+  color: #fff; font-size: clamp(30px, 7vmin, 68px); line-height: 1.15; letter-spacing: 0.05em; text-align: center; pointer-events: none;
+  text-shadow: 0 2px 6px rgb(0 0 0 / 0.75), 0 0 34px rgb(0 0 0 / 0.65); animation: stage-title 6s ease-in-out both;
+}
+@keyframes stage-title { 0%, 8% { opacity: 0; translate: 0 10px; } 26%, 78% { opacity: 1; translate: 0 0; } 100% { opacity: 0; } }
+
+/* The heroes along its foot: round, in their token's ring, over the toolbar and the buttons beside it. */
+.stage-heroes {
+  grid-row: 2; grid-column: 1; z-index: 1; align-self: end; justify-self: center; pointer-events: none;
+  margin: 0 var(--end) calc(var(--row-bottom) + var(--toolbar-height) + var(--inset)) var(--side); padding: 0 12px; list-style: none;
+  display: flex; flex-wrap: wrap-reverse; justify-content: center; gap: 10px clamp(8px, 1.6vw, 22px); animation: stage-in 900ms 300ms ease-in-out backwards;
+}
+.table.is-wide .stage-heroes { margin-bottom: calc(var(--row-bottom) + var(--inset)); }
+.stage-heroes.is-leaving { opacity: 0; transition: opacity 400ms; }
+.hero { --face: clamp(50px, 10.5vmin, 88px); width: calc(var(--face) + 8px); display: grid; justify-items: center; gap: 5px; }
+.hero-face {
+  position: relative; box-sizing: border-box; width: var(--face); height: var(--face); min-height: 0; padding: 0; display: block; overflow: hidden;
+  border: 3px solid var(--ring); border-radius: 50%; background: #23262b; box-shadow: 0 3px 12px rgb(0 0 0 / 0.55);
+}
+button.hero-face { pointer-events: auto; cursor: pointer; outline: 2px solid #facc15; outline-offset: 2px; }
+button.hero-face:focus-visible { outline-width: 4px; }
+.hero-face img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.hero-skull { position: absolute; inset: 18%; color: #fff; opacity: 0; transition: opacity 400ms; filter: drop-shadow(0 0 4px rgb(0 0 0 / 0.8)); }
+.hero-face img { transition: filter 400ms; }
+.hero.is-down .hero-face img { filter: grayscale(0.85) brightness(0.55); }
+.hero.is-down .hero-skull { opacity: 0.9; }
+.hero-bars { width: 100%; display: grid; gap: 3px; }
+.hero-bars i { height: 5px; border-radius: 3px; background: linear-gradient(var(--color), var(--color)) 0 0 / calc(var(--share) * 100%) 100% no-repeat, rgb(0 0 0 / 0.6); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45); transition: background-size 400ms; }
+.hero-name { max-width: calc(100% + 14px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; font-size: 13px; font-weight: 600; line-height: 1.2; text-shadow: 0 1px 3px #000, 0 0 8px rgb(0 0 0 / 0.8); }
+
+/* Someone's entrance (`entranceView.mts`): the table goes dark, their art comes nearer in its ring, then the name and its line. */
+.entrance {
+  position: absolute; inset: 0; z-index: 25; display: grid; place-content: center; justify-items: center; gap: clamp(8px, 2vmin, 20px); padding: 24px; cursor: pointer; text-align: center;
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--ring) 26%, #0a0a0d), #050507 68%); animation: stage-in 500ms ease-out;
+}
+.entrance.is-leaving { opacity: 0; transition: opacity 600ms ease-in; pointer-events: none; }
+.entrance p { margin: 0; color: #fff; }
+.entrance-art { width: min(56vmin, 520px); height: min(56vmin, 520px); animation: entrance-art 6s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.entrance-art.is-framed { box-sizing: border-box; border: clamp(4px, 0.9vmin, 8px) solid var(--ring); border-radius: 50%; background: #14151a; box-shadow: 0 0 80px color-mix(in srgb, var(--ring) 45%, transparent), 0 18px 60px #000; }
+@keyframes entrance-art { from { opacity: 0; scale: 1.35; } 14% { opacity: 1; } 20% { scale: 1; } to { opacity: 1; scale: 1.05; } }
+.entrance-name { max-width: min(92vw, 1000px); font-size: clamp(32px, 9vmin, 92px); line-height: 1.08; animation: entrance-name 1100ms 600ms cubic-bezier(0.16, 1, 0.3, 1) both; text-shadow: 0 3px 18px #000; }
+@keyframes entrance-name { from { opacity: 0; letter-spacing: 0.24em; } to { opacity: 1; letter-spacing: 0.04em; } }
+.entrance-line { max-width: min(88vw, 760px); font-size: clamp(16px, 3vmin, 26px); font-style: italic; animation: stage-in 700ms 1300ms ease-out both; }
+.entrance .entrance-line { color: rgb(255 255 255 / 0.78); }
+@media (prefers-reduced-motion: reduce) {
+  .stage-title, .entrance-art, .entrance-name { animation: stage-in 300ms ease-out; }
+  .hero-face img, .hero-skull, .hero-bars i { transition: none; }
+}

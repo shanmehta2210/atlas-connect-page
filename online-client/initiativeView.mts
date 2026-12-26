@@ -29,7 +29,7 @@ const WIDGET_ICON_VIEW_BOX = '0 0 512 512';
 /** The art is handed to a card as a picture this many pixels along its longer side: sharp at a card's size on a dense screen. */
 const ART_PIXELS = 256;
 /** Lucide's skull, the icon Atlas marks a defeated combatant with (its eyes are drawn apart). */
-const SKULL_PATHS = ['m12.5 17-.5-1-.5 1h1z', 'M15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1z'];
+export const SKULL_PATHS = ['m12.5 17-.5-1-.5 1h1z', 'M15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1z'];
 /** Lucide's user and bot, the stand-ins of a combatant without art or a name to show (Atlas's `PlayerCardIcon`). */
 const USER_PATHS = ['M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'];
 const BOT_PATHS = ['M12 8V4H8', 'M2 14h2', 'M20 14h2', 'M15 13v2', 'M9 13v2'];

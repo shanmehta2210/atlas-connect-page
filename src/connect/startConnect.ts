@@ -7,8 +7,10 @@ import { isInSession, joinedSessionStore } from '../app/online/obsidian/joinedSe
 import { openJoinSessionModal } from '../app/online/obsidian/ui/JoinSessionModal';
 import { OnlineSessionService, type Deps } from '../app/online/OnlineSessionService';
 import { registerGmUi } from '../app/online/gm-ui/registerGmUi';
-import { pickHandout, registerOnline } from '../app/online/registerOnline';
+import { pickHandout, pickScenePicture, registerOnline } from '../app/online/registerOnline';
 import { handouts } from '../app/online/handouts';
+import { stage } from '../app/online/stage';
+import { askEntrance } from '../app/online/ui/stageModals';
 import { openPlayersView, PLAYERS_VIEW_LABEL, playersViewEnv, type PlayersViewEnv } from '../app/online/players-view/playersViewEnv';
 import { presentedSceneSummaries } from '../app/online/ui/presentedSceneSummary';
 import { ResourceVisibilityStore, resourceVisibilityFile } from '../app/online/scene/resourceVisibility';
@@ -117,6 +119,7 @@ async function startHosting(plugin: Plugin, api: AtlasApi, atlas: AtlasExtension
   const resources = deps.resources;
   const gmUi = ui ? registerGmUi({ ui, presentation: atlas.presentation, views: atlas.views, on: atlas.on.bind(atlas) }, service, {
     presented: deps.presented, joinSession: () => openJoinSessionModal(plugin.app), openPlayersView: () => openPlayersView(plugin.app),
+    askEntrance: (from) => askEntrance(plugin.app, from, (asked) => stage.enter(asked)),
     ...(resourceVisibility && resources ? { resourceVisibility: { store: resourceVisibility, resources } } : {}),
   }) : undefined;
   const { vault } = plugin.app;
@@ -140,6 +143,7 @@ async function startHosting(plugin: Plugin, api: AtlasApi, atlas: AtlasExtension
   const view: PlayersViewEnv = {
     service, curtain, handouts, presentation: atlas.presentation, views: atlas.views, summaries: presentedSceneSummaries(deps.presented, atlas.views),
     pageUrl: () => options.settings.get().playerPageUrl, pickHandout: () => pickHandout(plugin.app),
+    stage, pickPicture: () => pickScenePicture(plugin.app, atlas.presentation),
   };
   playersViewEnv.setState({ env: view });
   plugin.addCommand({ id: 'players-view', name: PLAYERS_VIEW_LABEL, callback: () => openPlayersView(plugin.app) });

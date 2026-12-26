@@ -31,6 +31,7 @@ import type { ImageFiles, SceneSession } from './scene/sceneContracts';
 import type { TabScenes } from './atlas/tabScenes';
 import { SceneAssignments } from './split/SceneAssignments';
 import { syncSplitState } from './splitStore';
+import { endPictureOnNextMap, type StageOfSession } from './stageMaps';
 import type { IdentityCrypto, TableIdentity } from './sharing/identity/identityCrypto';
 import { hostedTable, tableReissuer, type HostedTable } from './sharing/identity/reissue';
 import { HostIdentity } from './sharing/people/hostIdentity';
@@ -144,7 +145,9 @@ export interface HostEnvironment extends OptionalParts {
   showRequest(player: SessionPlayer, answer: (allow: boolean) => void, info?: JoinRequestInfo): { hide(): void };
   images: ImageFiles;
   views: Pick<ViewsApi, 'list'>;
-  scene: Omit<SceneProjectionOptions, 'session' | 'assets' | 'notify'> & {
+  scene: Omit<SceneProjectionOptions, 'session' | 'assets' | 'notify' | 'stage' | 'isHero'> & {
+    /** What the GM lays over the players' map. */
+    stage?: StageOfSession;
     /** The GM's scene tabs for this session (Atlas's `scene-tabs`); without it there is no split party. */
     tabScenes?: () => TabScenes;
   };
@@ -265,7 +268,8 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
   const scenes = loggedSession(session, log);
   const { tabScenes, ...sceneOptions } = env.scene;
   const tabs = tabScenes?.() ?? null;
-  const hub: SceneHub = new SceneHub({ ...sceneOptions, session: scenes, assets: registry, notify, tabs, assignments });
+  const { stage } = sceneOptions;
+  const hub: SceneHub = new SceneHub({ ...sceneOptions, isHero: (tokenId) => (controlRef?.playersOf(tokenId).length ?? 0) > 0, session: scenes, assets: registry, notify, tabs, assignments });
   hubRef = hub;
   // Tabletop's board on the GM's side hears what players do, as Connect's own view does.
   const boardHub = env.attachBoard ? new BoardSessionHub({
@@ -327,6 +331,7 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
   let stopSharing: (() => void) | null = null;
   let stopLog: (() => void) | null = null;
   let stopSplit: (() => void) | null = null;
+  let stopStage: (() => void) | null = null;
   let stopBoard: (() => void) | null = null;
   const stop = (): void => {
     stopBoard?.();
@@ -334,6 +339,8 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
     boardHub?.stop();
     stopSplit?.();
     stopSplit = null;
+    stopStage?.();
+    stopStage = null;
     stopSharing?.();
     stopSharing = null;
     stopErrors();
@@ -357,6 +364,10 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
     hub.start();
     // The GM's panel, eye menu and badges read who is assigned where from the store.
     stopSplit = syncSplitState(hub);
+    // The portraits under a picture are those of the tokens players control.
+    const stopHeroes = stage ? controlRef?.onChange(() => hub.heroesChanged()) : undefined;
+    const stopEnding = stage ? endPictureOnNextMap(env.scene.presented, stage) : undefined;
+    stopStage = () => { stopHeroes?.(); stopEnding?.(); };
     cameraSender.start();
     boardSender.start();
     cutsceneSender.start();

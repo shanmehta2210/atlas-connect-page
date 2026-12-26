@@ -136,6 +136,9 @@ export function sceneAssetIds(scene: PlayerScene | null, options: { minis?: bool
   for (const entry of scene.initiative?.entries ?? []) if (isAssetId(entry.image)) ids.add(entry.image);
   // The GM's handout reaches the players of every scene in use.
   if (isAssetId(scene.handout?.asset)) ids.add(scene.handout.asset);
+  // So does what the GM lays over the map: the picture of a place, the art of an entrance.
+  for (const shown of [scene.stage?.picture, scene.stage?.entrance]) if (isAssetId(shown?.asset)) ids.add(shown.asset);
+  for (const hero of scene.stage?.picture?.heroes ?? []) if (isAssetId(hero.image)) ids.add(hero.image);
   // An animated map's video comes last, so its size never holds up the still, the tokens or the handout; `video: false` for a view that plays none.
   if (options.video !== false && isAssetId(scene.map.video)) ids.add(scene.map.video);
   // Then the videos of the tokens that are one (each token's still is among its art above).

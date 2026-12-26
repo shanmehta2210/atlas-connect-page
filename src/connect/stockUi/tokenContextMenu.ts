@@ -147,7 +147,13 @@ function fill(into: HTMLElement, items: MenuItem[], deps: TokenContextMenuDeps, 
       into.append(row, sub);
       continue;
     }
-    row.appendChild(make('span', 'atlas-connect-ctx-label', entry.label));
+    if (entry.icon && entry.checked === undefined) {
+      const lead = make('span', 'atlas-ctx-item__leading');
+      const icon = make('span', 'atlas-ctx-icon');
+      deps.setIcon(icon, entry.icon);
+      lead.append(icon, make('span', 'atlas-ctx-item__label', entry.label));
+      row.appendChild(lead);
+    } else row.appendChild(make('span', 'atlas-connect-ctx-label', entry.label));
     if (entry.checked === true) {
       const trail = make('span', 'atlas-ctx-item__trailing');
       const check = make('span', 'atlas-ctx-icon');
@@ -157,13 +163,14 @@ function fill(into: HTMLElement, items: MenuItem[], deps: TokenContextMenuDeps, 
     }
     if (entry.disabled !== true) {
       row.addEventListener('click', () => {
+        // The menu closes first: its Escape would shut a window the entry opens.
+        if (entry.keepOpen !== true) close();
         try {
           entry.onClick?.();
         } catch (error) {
           console.error(`[Atlas VTT Connect] Menu item ${entry.label} failed:`, error);
         }
         if (entry.keepOpen === true) redraw();
-        else close();
       });
     }
     into.appendChild(row);

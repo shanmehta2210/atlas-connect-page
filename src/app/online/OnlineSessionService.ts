@@ -6,6 +6,7 @@ import { NoteHost } from './tools/NoteHost';
 import type { ResourceVisibilitySource } from './scene/resourceVisibility';
 import type { App } from 'obsidian';
 import { handouts, type HandoutSource } from './handouts';
+import { stage, type Stage } from './stage';
 import type { CollectionGridDefaults, ConditionDefinition, InitiativeRules, ResourceDefinition, ViewsApi } from '@atlas-vtt/api-types';
 import { vaultImageFiles } from './assets/vaultImageFiles';
 import type { GmSession, SessionPlayer } from './GmSession';
@@ -69,6 +70,8 @@ export interface Deps extends OptionalParts {
   diceLook?: DiceLookSource;
   /** The image the GM shows players. */
   handout?: HandoutSource;
+  /** What the GM lays over the players' map: the picture of a place, an entrance. */
+  stage?: Stage;
   /** What the GM lets players see of each resource per token and statblock. */
   resourceVisibility?: ResourceVisibilitySource;
   /** The 3D minis on tokens, from the Tabletop extension; without it no token carries one. */
@@ -178,6 +181,7 @@ export class OnlineSessionService {
           ...(deps.watchResources ? { watchResources: deps.watchResources } : {}),
           ...(deps.diceLook ? { diceLook: deps.diceLook } : {}),
           ...(deps.handout ? { handout: deps.handout } : {}),
+          ...(deps.stage ? { stage: deps.stage } : {}),
           ...(deps.resourceVisibility ? { resourceVisibility: deps.resourceVisibility } : {}),
           ...(deps.minis ? { minis: deps.minis } : {}),
           ...(deps.board ? { board: deps.board } : {}),
@@ -208,6 +212,7 @@ export class OnlineSessionService {
     hosted?.stop();
     // A handout belongs to the session: the next one starts without it.
     handouts.show(null);
+    stage.clear();
     resetOnlineSessionStore();
   }
 

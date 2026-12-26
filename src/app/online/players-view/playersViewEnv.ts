@@ -4,6 +4,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { PresentationApi, ViewsApi } from '@atlas-vtt/api-types';
 import type { Curtain } from '../atlas/curtain';
 import type { Handouts } from '../handouts';
+import type { Stage } from '../stage';
 import type { OnlineSessionService } from '../OnlineSessionService';
 import type { PresentedSceneSummaries } from '../ui/presentedSceneSummary';
 
@@ -21,6 +22,9 @@ export interface PlayersViewEnv {
   handouts: Pick<Handouts, 'current' | 'show' | 'subscribe'>;
   /** Lets the GM pick an image and shows it to players. */
   pickHandout(): void;
+  stage: Pick<Stage, 'picture' | 'showPicture' | 'subscribe'>;
+  /** Lets the GM pick the picture of a place and lays it over the players' map. */
+  pickPicture(): void;
 }
 
 export const playersViewEnv: StoreApi<{ env: PlayersViewEnv | null }> = createStore<{ env: PlayersViewEnv | null }>(() => ({ env: null }));

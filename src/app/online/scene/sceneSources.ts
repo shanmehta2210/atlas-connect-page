@@ -1,6 +1,8 @@
 /** What the scene hub needs of its neighbours, and the change detection its slots share with them. */
 import type { BoardLook, GmCutscene } from './sceneContracts';
 import type { HandoutSource } from '../handouts';
+import type { StageSource } from '../stage';
+import { sideOfPlayers } from './stageHeroes';
 import type { CollectionGridDefaults, ConditionDefinition, FogOperation, InitiativeRules, ResourceDefinition, SceneSnapshot } from '@atlas-vtt/api-types';
 import type { PresentedSceneSource } from '../atlas/presentedSource';
 import type { AssetRegistry } from './AssetRegistry';
@@ -58,6 +60,10 @@ export interface SceneProjectionOptions {
   diceLook?: DiceLookSource;
   /** The image the GM shows players; without it no scene carries a handout. */
   handout?: HandoutSource;
+  /** What the GM lays over the map (the picture of a place, an entrance); without it no scene carries any. */
+  stage?: StageSource;
+  /** Whether a player controls a token of the presented map, or Atlas knows it as a player's character: its portrait stands under the picture of a place. */
+  isHero?: (tokenId: string) => boolean;
   /** What the GM lets players see of each resource per token and statblock; without it, what the collection shows. */
   resourceVisibility?: ResourceVisibilitySource;
   /** The 3D minis on tokens (the Tabletop extension's); without it no token carries one. */
@@ -225,8 +231,8 @@ export function readGiven(board: Pick<BoardSource, 'rangeMarks'>, mapPath: strin
 /** What the projection needs of the presented scene besides the snapshot's slice. */
 export function sceneContext(
   snapshot: SceneSnapshot,
-  options: Pick<SceneProjectionOptions, 'collectionGrid' | 'coneAngle' | 'resources' | 'conditions' | 'initiativeRules' | 'handout' | 'resourceVisibility' | 'minis' | 'movement' | 'board'>,
-): Pick<ProjectionContext, 'mapSize' | 'mapAlignment' | 'collectionGrid' | 'coneAngle' | 'resources' | 'conditions' | 'initiativeRules' | 'handout' | 'resourceShows' | 'minis' | 'movement' | 'ranges' | 'cuts' | 'areaLights'> {
+  options: Pick<SceneProjectionOptions, 'collectionGrid' | 'coneAngle' | 'resources' | 'conditions' | 'initiativeRules' | 'handout' | 'stage' | 'isHero' | 'resourceVisibility' | 'minis' | 'movement' | 'board'>,
+): Pick<ProjectionContext, 'mapSize' | 'mapAlignment' | 'collectionGrid' | 'coneAngle' | 'resources' | 'conditions' | 'initiativeRules' | 'handout' | 'stage' | 'resourceShows' | 'minis' | 'movement' | 'ranges' | 'cuts' | 'areaLights'> {
   const { mapPath } = snapshot;
   const mapAlignment = readAlignment((snapshot as { mapAlignment?: unknown }).mapAlignment);
   const coneAngle = options.coneAngle?.(mapPath);
@@ -240,6 +246,7 @@ export function sceneContext(
     ...(options.resourceVisibility ? { resourceShows: options.resourceVisibility.forMap(mapPath) } : {}),
     conditions: options.conditions?.(mapPath) ?? [],
     ...(options.handout ? { handout: options.handout.current() } : {}),
+    ...(options.stage ? { stage: { picture: options.stage.picture(), entrance: options.stage.entrance(), isHero: sideOfPlayers(snapshot, options) } } : {}),
     ...(initiativeRules && { initiativeRules }),
     ...(options.minis ? { minis: options.minis.forMap(mapPath) } : {}),
     ...(options.movement ? { movement: options.movement(mapPath) } : {}),
