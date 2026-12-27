@@ -6,10 +6,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Defence in depth (GitHub Pages sets no headers). connect-src stays broad: the join link names the signalling server, which may be a plain http/ws one on a LAN. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; frame-src 'none'; connect-src 'self' https: wss: http: ws: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <meta name="connect-build" content="2026-12-28">
+  <meta name="connect-build" content="2026-12-28b">
   <title>Atlas VTT · Join</title>
-  <script type="module" crossorigin src="./assets/index-NazdfWJm.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CK9VCsyl.css">
+  <script type="module" crossorigin src="./assets/index-C0NH69zl.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Dg-BcK5k.css">
 </head>
 <body>
   <div id="screen" class="screen">
@@ -70,10 +70,10 @@
     <div id="cutscene-overlay" class="cutscene-overlay" hidden></div>
     <div id="cutscene-curtain" class="cutscene-curtain" role="status" hidden></div>
     <button id="back-to-ar" class="back-to-ar" type="button" hidden>Back to AR</button>
-    <div id="view-buttons" class="view-buttons" hidden>
-      <button id="follow-gm" type="button"><span class="view-label">Follow GM</span></button>
-      <button id="fit-map" class="secondary" type="button"><span class="view-label">Fit map</span></button>
-      <button id="locate-token" class="secondary" type="button" hidden><span class="view-label">Locate token</span></button>
+    <div id="view-buttons" class="top-pill view-buttons" role="group" aria-label="View" hidden>
+      <button id="follow-gm" class="tool-button" type="button" aria-label="Follow GM" data-label="Follow GM"></button>
+      <button id="fit-map" class="tool-button" type="button" aria-label="Fit map" data-label="Fit map"></button>
+      <button id="locate-token" class="tool-button" type="button" aria-label="Locate token" data-label="Locate token" hidden></button>
     </div>
     <!-- The 3D board's own buttons, at the end of the toolbar: 2D/3D, seeing through one of your tokens' eyes, and AR
          (its settings in its menu while it is on). -->
