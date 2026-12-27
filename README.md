@@ -32,7 +32,12 @@ Left out of this copy: the pictures in `docs/media` and the GitHub workflows.
 - **Lines and texts on the map:** dashed and dotted lines, arrowheads, outlined and wrapped texts and Atlas's own fonts look as they do in Atlas. One that is only partly in view is sent, and the dark or the fog covers the rest of it, as in Atlas's own player window; one wholly out of view is never sent.
 - **Coming back:** a page that is loaded again, as phones do with one left in the background, joins again by itself. a player who joins again from the same browser under the same name has their place back at once. Under another name the GM is asked first, as a name brings its heroes with it.
 - **Scene pictures:** any picture of the vault laid over the players' map, for a scene played without one: it fills their screen, drifts slowly, shows the place's name as it comes up, and has the heroes' portraits with their bars along its foot. Sheets, dice, Fear and the log stay in reach.
-- **Boss entrance:** in a token's right-click menu: their art, name and a line of your choice over every player's screen for a few seconds, when you say so.
+- **Moods and weather of a scene:** a scene picture can start one of Atlas's moods and have weather over it, both remembered for that picture.
+- **Who is in the scene:** a token's art and name over the heroes' row while a scene picture is up, several at once, as "???" until the GM tells players the name.
+- **Title cards:** lines on black that come up one by one while the GM speaks, written beforehand if they like.
+- **More weather:** fireflies, falling leaves, drifting ash and dust in the light, beside Atlas's own kinds.
+- **Death moves:** as a Daggerheart hero's last Hit Point is marked, their player picks one of the three moves, and everyone sees how it goes: Risk It All rolls Hope and then Fear on every player's screen.
+- **Boss entrance:** in a token's right-click menu: their art, name and a line of your choice over every player's screen for a few seconds, when you say so, with a track of the mood you called Boss.
 - **Music:** the music and ambience Atlas's Sound page plays, on every player's page too, in the mix the GM makes. Each player sets their own volume or turns it off.
 - **Hits:** a token that loses hit points jolts and flushes for a moment on the players' screens, its portrait too. It tells that a blow landed, never how hard.
 - **The hero stays:** players keep their heroes' tokens on the map and their own hero's sheet, and can play from it, while the tokens are out of everyone's sight: down on a lit map, in the dark or under fog. The sheet stays with the map hidden too. A token the GM hides goes from the map and takes its sheet along, as before.
@@ -210,9 +215,23 @@ Run **Show a scene picture to players…** (or press the mountain in the Players
 
 Players who joined from a tab inside Obsidian see the map instead of the picture.
 
+**Its mood and weather:** the window that asks for the place's name also offers Atlas's moods and a weather. The mood starts as the picture comes up; the weather moves over the picture at the strength the slider says. Both are remembered for that picture.
+
+**Who the heroes meet:** while a scene picture is up, right-click a token and choose **Show in the scene**: their art and name stand over the heroes' row on every player's screen until you take them out. **Show in the scene as "???"** keeps the name back, and **Tell players the name** gives it away later; until then it is not sent at all. **Show someone from a picture in the scene…** (a command, and a button in **Players' view**) does the same with any picture of the vault. Another scene picture starts with nobody in it.
+
+### Title card
+
+Run **Title card…** (or its button in **Players' view**) and write a few lines. Players' screens go black and the lines come up one after another; an empty line starts a new screen. The table comes back by itself after the last line, or stays black until you run **Take the title card away** if you tick **Stay on the last screen**. **Keep for later** saves a card you wrote before the session.
+
+### Death moves
+
+On a sheet with Hope, Fear and Hit Points, marking the last Hit Point darkens that player's page and offers the three death moves. The choice waits a moment, so a slip put right at once shows nothing, and **Not now** leaves it in the sheet's bar. What they pick is shown to every player with the hero's art: for **Risk It All** the Hope Die lies first, then the Fear Die, then what it means. What is cleared is marked on the sheet, divided as the player likes; for **Avoid Death** the page says whether a scar stays, by the sheet's level. The roll brings nobody Hope or Fear, and it all stands in the GM's Table log. Once the hero has a Hit Point again, the next last one asks anew.
+
 ### Boss entrance
 
 While a session runs, right-click a token and choose **Boss entrance…**. Enter sends it: the players' screens go dark, the token's art comes up large with its name and, if you write one, a line under it. After six seconds the table is back; a tap ends it sooner for that player. It works on a hidden token too, so you can unhide it meanwhile. The token's name and art are shown even where players see neither on the map, and while the map is hidden.
+
+**With music:** name one of Atlas's moods **Boss** and fill it with tracks; the entrance then starts it, with a track by chance, and the art comes up about two seconds later so both arrive together. The window has a switch for it. Without such a mood nothing is played.
 
 ### Music and ambience
 

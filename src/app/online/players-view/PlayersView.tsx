@@ -1,12 +1,12 @@
 import React from 'react';
-import { Dices, Eye, EyeOff, Image, ImageOff, Link, Map as MapIcon, Mountain, RotateCw, Square, Volume2, VolumeX } from 'lucide-react';
+import { Dices, Eye, EyeOff, Image, ImageOff, Link, Map as MapIcon, Mountain, RotateCw, Square, Type, UserMinus, UserPlus, Volume2, VolumeX } from 'lucide-react';
 import { Button } from '../../ui/primitives/Button';
 import { confirmAction } from '../../ui/confirmDialog';
 import { useOnlineSession, usePresentedSceneSummary } from '../gm-ui/useOnlineState';
 import type { PlayerLine } from '../gmSessionTypes';
 import type { SessionPlayer } from '../GmSession';
 import { copyJoinLink } from '../ui/copyJoinLink';
-import { CURTAIN_DOWN_LABEL, MUSIC_OFF_LABEL, MUSIC_ON_LABEL, SHOW_HANDOUT_LABEL, SHOW_LAST_ROLL_LABEL, SHOW_PICTURE_LABEL, START_SESSION_LABEL, STOP_HANDOUT_LABEL, STOP_PICTURE_LABEL, STOP_SESSION_LABEL } from '../ui/onlineCopy';
+import { CURTAIN_DOWN_LABEL, MUSIC_OFF_LABEL, MUSIC_ON_LABEL, SHOW_HANDOUT_LABEL, PERSON_HIDE_LABEL, PERSON_LABEL, PERSON_OUT_LABEL, PERSON_TELL_LABEL, SHOW_LAST_ROLL_LABEL, SHOW_PICTURE_LABEL, START_SESSION_LABEL, STOP_HANDOUT_LABEL, STOP_PICTURE_LABEL, STOP_SESSION_LABEL, STOP_TITLE_CARD_LABEL, TITLE_CARD_LABEL } from '../ui/onlineCopy';
 import { PaneFrame, type PaneState } from './paneFrame';
 import type { PlayersViewEnv } from './playersViewEnv';
 
@@ -121,6 +121,7 @@ function Bar({ env, here, as, onAs }: BarProps): React.ReactElement {
   const curtain = React.useSyncExternalStore((changed) => env.curtain.subscribe(changed), () => env.curtain.down());
   const handout = React.useSyncExternalStore((changed) => env.handouts.subscribe(changed), () => env.handouts.current());
   const picture = React.useSyncExternalStore((changed) => env.stage.subscribe(changed), () => env.stage.picture());
+  const cards = React.useSyncExternalStore((changed) => env.stage.subscribe(changed), () => env.stage.cards());
   const music = React.useSyncExternalStore((changed) => env.music.subscribe(changed), () => env.music.on());
   const lines = env.service.lines();
   return (
@@ -140,6 +141,10 @@ function Bar({ env, here, as, onAs }: BarProps): React.ReactElement {
         {picture
           ? <IconButton label={STOP_PICTURE_LABEL} on onClick={() => env.stage.showPicture(null)}><MapIcon /></IconButton>
           : <IconButton label={SHOW_PICTURE_LABEL} onClick={() => env.pickPicture()}><Mountain /></IconButton>}
+        {picture && <IconButton label={PERSON_LABEL} onClick={() => env.pickPerson()}><UserPlus /></IconButton>}
+        {cards
+          ? <IconButton label={STOP_TITLE_CARD_LABEL} on onClick={() => env.stage.endCards()}><Type /></IconButton>
+          : <IconButton label={TITLE_CARD_LABEL} onClick={() => env.writeTitleCard()}><Type /></IconButton>}
         {handout
           ? <IconButton label={STOP_HANDOUT_LABEL} on onClick={() => env.handouts.show(null)}><ImageOff /></IconButton>
           : <IconButton label={SHOW_HANDOUT_LABEL} onClick={() => env.pickHandout()}><Image /></IconButton>}
@@ -148,6 +153,7 @@ function Bar({ env, here, as, onAs }: BarProps): React.ReactElement {
         <IconButton label="Copy link" disabled={!joinUrl} onClick={() => { if (joinUrl) copyJoinLink(joinUrl); }}><Link /></IconButton>
         <IconButton label={STOP_SESSION_LABEL} onClick={() => { void stopAsked(env, connected); }}><Square /></IconButton>
       </div>
+      <People stage={env.stage} />
       {listed && (
         <ul className="atlas-connect-view__lines" aria-label="Players">
           {here.length === 0 && <li>Nobody has joined yet.</li>}
@@ -155,6 +161,23 @@ function Bar({ env, here, as, onAs }: BarProps): React.ReactElement {
         </ul>
       )}
     </>
+  );
+}
+
+/** Whoever the GM stood in the scene picture: their name told or hidden, and out again with a click. */
+function People({ stage }: { stage: PlayersViewEnv['stage'] }): React.ReactElement | null {
+  const people = React.useSyncExternalStore((changed) => stage.subscribe(changed), () => stage.people());
+  if (people.length === 0) return null;
+  return (
+    <ul className="atlas-connect-view__people" aria-label="In the scene">
+      {people.map(({ id, name, known }) => (
+        <li key={id}>
+          <span className={known ? '' : 'is-unknown'}>{name || '???'}</span>
+          {name && <IconButton label={`${known ? PERSON_HIDE_LABEL : PERSON_TELL_LABEL}: ${name}`} on={!known} onClick={() => stage.tellName(id, !known)}>{known ? <Eye /> : <EyeOff />}</IconButton>}
+          <IconButton label={`${PERSON_OUT_LABEL}: ${name || '???'}`} onClick={() => stage.removePerson(id)}><UserMinus /></IconButton>
+        </li>
+      ))}
+    </ul>
   );
 }
 

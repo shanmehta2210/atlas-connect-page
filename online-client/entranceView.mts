@@ -2,10 +2,12 @@
 /**
  * Someone's entrance (`PlayerScene.stage.entrance`): the table darkens, their art comes up large in its ring, their name
  * and a line under it, and a few seconds later the table is back. It plays once for each time the GM asks for it; a tap
- * or Escape ends it for this player. It waits a moment for art that is still on its way. Text only, never markup.
+ * or Escape ends it for this player. It waits a moment for art that is still on its way, and where music begins with it
+ * until that has had its time to arrive (`after`). Text only, never markup.
  */
 import type { DecodedImage } from '../src/app/online/assets/AssetLoader';
 import type { PlayerEntrance } from '../src/app/online/scene/sceneTypes';
+import { drawArt } from './artCanvas.mts';
 
 export interface EntranceViewOptions {
   panel: HTMLElement;
@@ -25,9 +27,12 @@ const ART_PIXELS = 960;
 export class EntranceView {
   private known: number | null = null;
   private asked: PlayerEntrance | null = null;
+  /** Its time has not come yet: the music that begins with it is still on its way. */
+  private early = false;
   private playing = false;
   private drawn: DecodedImage | null = null;
   private waiting: number | undefined;
+  private held: number | undefined;
   private ending: number | undefined;
   private leaving: number | undefined;
 
@@ -53,7 +58,15 @@ export class EntranceView {
       this.known = entrance.id;
       this.forget();
       this.asked = entrance;
-      this.waiting = window.setTimeout(() => this.play(), ENTRANCE_WAIT_MS);
+      const { after = 0 } = entrance;
+      this.early = after > 0;
+      if (this.early) {
+        this.held = window.setTimeout(() => {
+          this.early = false;
+          this.refresh();
+        }, after);
+      }
+      this.waiting = window.setTimeout(() => this.play(), after + ENTRANCE_WAIT_MS);
     } else if (this.asked) this.asked = entrance;
     this.refresh();
   }
@@ -61,7 +74,7 @@ export class EntranceView {
   /** Images arrived. */
   refresh(): void {
     const { asked } = this;
-    if (!asked) return;
+    if (!asked || this.early) return;
     const image = asked.asset === null ? null : this.options.images(asked.asset);
     if (!image) return;
     if (!this.playing) this.play();
@@ -104,6 +117,8 @@ export class EntranceView {
 
   private forget(): void {
     window.clearTimeout(this.waiting);
+    window.clearTimeout(this.held);
+    this.early = false;
     this.asked = null;
   }
 
@@ -111,16 +126,7 @@ export class EntranceView {
   private draw(image: DecodedImage, framed: boolean): void {
     const { art } = this.options;
     this.drawn = image;
-    const { width, height } = image;
-    if (!(width > 0) || !(height > 0)) return;
-    const side = Math.min(ART_PIXELS, framed ? Math.min(width, height) : Math.max(width, height));
-    const fit = side / (framed ? Math.min(width, height) : Math.max(width, height));
-    art.width = Math.max(1, Math.round(side));
-    art.height = Math.max(1, Math.round(side));
-    art.hidden = false;
-    const context = art.getContext('2d');
-    if (!context) return;
-    context.imageSmoothingQuality = 'high';
-    context.drawImage(image.image, (side - width * fit) / 2, (side - height * fit) / 2, width * fit, height * fit);
+    if (image.width > 0 && image.height > 0) art.hidden = false;
+    drawArt(art, image, framed, ART_PIXELS);
   }
 }

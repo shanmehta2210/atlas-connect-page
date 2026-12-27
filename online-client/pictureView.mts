@@ -1,8 +1,8 @@
 // online-client/pictureView.mts
 /**
  * The picture of a place the GM lays over the map (`PlayerScene.stage.picture`): it fills the table under the page's own
- * controls, drifts slowly, says the place's name as it comes up, and has the heroes' portraits along its foot. The next
- * picture fades in over the last. The map stays where it is underneath, with everybody's sheet; while it is covered it
+ * controls, drifts slowly, says the place's name as it comes up, may have weather over it, and has the heroes' portraits
+ * along its foot with whoever they meet over them. The next picture fades in over the last. The map stays where it is underneath, with everybody's sheet; while it is covered it
  * is not drawn. Text only, never markup: everything comes from the GM.
  */
 import type { DecodedImage } from '../src/app/online/assets/AssetLoader';
@@ -10,18 +10,24 @@ import type { PlayerScene } from '../src/app/online/scene/sceneTypes';
 import { driftOf } from '../src/app/online/page/pictureDrift';
 import { prefersReducedMotion } from '../src/app/online/view/motion';
 import { HeroRow } from './heroRow.mts';
+import { PeopleRow } from './peopleRow.mts';
+import { PictureWeather, type PictureWeatherOptions } from './pictureWeather.mts';
 
 export interface PictureViewOptions {
   /** Where the pictures stand: over the map, under everything else. */
   panel: HTMLElement;
   title: HTMLElement;
   heroes: HTMLElement;
+  /** Whoever they meet. */
+  people: HTMLElement;
   /** A decoded image by asset id, or null while it has not arrived. */
   images(assetId: string): DecodedImage | null;
   /** The map is covered, or free again. */
   onCover(covered: boolean): void;
   /** The player pressed their own hero's portrait. */
   onOwnHero(): void;
+  /** Tests give their own. */
+  weather?: Omit<PictureWeatherOptions, 'panel'>;
 }
 
 export const PICTURE_FADE_MS = 900;
@@ -38,12 +44,16 @@ export class PictureView {
   private scene: PlayerScene | null = null;
   private covered = false;
   private readonly heroes: HeroRow;
+  private readonly people: PeopleRow;
+  private readonly weather: PictureWeather;
   private readonly resizes: ResizeObserver | null;
 
   constructor(private readonly options: PictureViewOptions) {
     options.panel.hidden = true;
     options.title.hidden = true;
     this.heroes = new HeroRow({ list: options.heroes, images: (id) => options.images(id), onOwn: () => options.onOwnHero() });
+    this.people = new PeopleRow({ list: options.people, images: (id) => options.images(id) });
+    this.weather = new PictureWeather({ panel: options.panel, ...options.weather });
     this.resizes = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.resized()) : null;
     this.resizes?.observe(options.panel);
   }
@@ -64,7 +74,10 @@ export class PictureView {
       this.title = picture.title;
       this.enter(image);
     }
-    if (this.shown) this.heroes.update(picture.heroes);
+    if (!this.shown) return;
+    this.heroes.update(picture.heroes);
+    this.people.update(picture.people ?? []);
+    this.weather.show(picture.weather);
   }
 
   /** Images arrived. */
@@ -79,18 +92,19 @@ export class PictureView {
   }
 
   private enter(image: DecodedImage): void {
-    const { panel, heroes } = this.options;
+    const { panel, heroes, people } = this.options;
     window.clearTimeout(this.leaving);
     const first = this.shown === null;
-    panel.hidden = false;
-    heroes.hidden = false;
-    panel.classList.remove('is-leaving');
-    heroes.classList.remove('is-leaving');
+    for (const part of [panel, heroes, people]) {
+      part.hidden = false;
+      part.classList.remove('is-leaving');
+    }
     const element = panel.ownerDocument.createElement('canvas');
     element.className = 'stage-picture';
     element.setAttribute('role', 'img');
     element.setAttribute('aria-label', this.title || 'A picture of the place');
-    panel.append(element);
+    // Under the weather, where there is some, and over the picture before it.
+    panel.insertBefore(element, panel.querySelector('.stage-weather'));
     const shown: Shown = { element, image, drift: null };
     this.shown = shown;
     this.lay(shown, null);
@@ -105,21 +119,22 @@ export class PictureView {
 
   private leave(): void {
     if (this.key === null && !this.shown) return;
-    const { panel, heroes, title } = this.options;
+    const { panel, heroes, people, title } = this.options;
     this.key = null;
     this.shown = null;
     window.clearTimeout(this.titleTimer);
     title.hidden = true;
     // The map is drawn again before the picture has gone.
     this.cover(false);
-    panel.classList.add('is-leaving');
-    heroes.classList.add('is-leaving');
+    const parts = [panel, heroes, people];
+    for (const part of parts) part.classList.add('is-leaving');
     window.clearTimeout(this.leaving);
     this.leaving = window.setTimeout(() => {
-      panel.hidden = true;
-      heroes.hidden = true;
+      for (const part of parts) part.hidden = true;
+      this.weather.show(undefined);
       panel.replaceChildren();
       this.heroes.clear();
+      this.people.clear();
     }, PICTURE_FADE_MS);
   }
 
@@ -158,6 +173,7 @@ export class PictureView {
   }
 
   private resized(): void {
+    this.weather.resized();
     const { shown } = this;
     if (shown) this.lay(shown, typeof shown.drift?.currentTime === 'number' ? shown.drift.currentTime : null);
   }

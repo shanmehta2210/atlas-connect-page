@@ -7,10 +7,12 @@ import { isInSession, joinedSessionStore } from '../app/online/obsidian/joinedSe
 import { openJoinSessionModal } from '../app/online/obsidian/ui/JoinSessionModal';
 import { OnlineSessionService, type Deps } from '../app/online/OnlineSessionService';
 import { registerGmUi } from '../app/online/gm-ui/registerGmUi';
-import { pickHandout, pickScenePicture, registerOnline } from '../app/online/registerOnline';
+import { isHosting, pickHandout, pickPerson, pickScenePicture, registerOnline } from '../app/online/registerOnline';
 import { handouts } from '../app/online/handouts';
 import { stage } from '../app/online/stage';
-import { askEntrance } from '../app/online/ui/stageModals';
+import { askEntrance, openTitleCard } from '../app/online/ui/stageModals';
+import { atlasMoods } from './atlasMoods';
+import type { StageMemory } from '../app/online/stage';
 import { openPlayersView, PLAYERS_VIEW_LABEL, playersViewEnv, type PlayersViewEnv } from '../app/online/players-view/playersViewEnv';
 import { presentedSceneSummaries } from '../app/online/ui/presentedSceneSummary';
 import { ResourceVisibilityStore, resourceVisibilityFile } from '../app/online/scene/resourceVisibility';
@@ -52,6 +54,8 @@ export interface ConnectOptions {
   lifetime: SharingLifetime;
   /** Told whether the bound Atlas can share notes and maps (the settings tab says so when it cannot); null once it is gone. */
   sharing?: (available: boolean | null) => void;
+  /** How scene pictures were shown last, and the title cards the GM keeps; without it they are forgotten with Obsidian. */
+  stageMemory?: { get(): StageMemory; set(memory: StageMemory): void };
   /** The store the fork's data is brought into (`ConnectSettingsStore`); without it nothing is migrated. */
   migration?: MigrationSettings;
   /** Replaces the migration's notices and image caches; tests pass their own. */
@@ -91,6 +95,8 @@ async function startHosting(plugin: Plugin, api: AtlasApi, atlas: AtlasExtension
   const texts = new ConditionTexts(plugin.app);
   // Players' abilities go into Atlas's table log, and rolls the GM kept to themself can be shown from it.
   const tableLog = new TableLog(plugin.app, { isPrivate: (id) => service.isPrivateRoll(id), show: (id) => service.showRoll(id) });
+  const moods = atlasMoods(plugin.app);
+  if (options.stageMemory) stage.useMemory(options.stageMemory.get(), (memory) => options.stageMemory?.set(memory));
   const music: MusicChoice = {
     on: () => options.settings.get().music,
     set: (on) => options.settings.set({ music: on }),
@@ -127,7 +133,7 @@ async function startHosting(plugin: Plugin, api: AtlasApi, atlas: AtlasExtension
   const resources = deps.resources;
   const gmUi = ui ? registerGmUi({ ui, presentation: atlas.presentation, views: atlas.views, on: atlas.on.bind(atlas) }, service, {
     presented: deps.presented, joinSession: () => openJoinSessionModal(plugin.app), openPlayersView: () => openPlayersView(plugin.app),
-    askEntrance: (from) => askEntrance(plugin.app, from, (asked) => stage.enter(asked)),
+    askEntrance: (from) => { void askEntrance(plugin.app, from, moods, (asked) => stage.enter(asked)); }, stage,
     ...(resourceVisibility && resources ? { resourceVisibility: { store: resourceVisibility, resources } } : {}),
   }) : undefined;
   const { vault } = plugin.app;
@@ -146,12 +152,13 @@ async function startHosting(plugin: Plugin, api: AtlasApi, atlas: AtlasExtension
     hosting: { state: () => onlineSessionStore.getState(), subscribe: (listener) => onlineSessionStore.subscribe(listener) },
     notify: (name) => { new Notice(`Campaign "${name}": tokens marked as player characters keep their values on every map.`); },
   });
-  const stopOnline = registerOnline(plugin, service, { presentation: atlas.presentation, splitParty: api.has('scene-tabs'), curtain, music, ...(gmUi ? { gmUi } : {}) });
+  const stopOnline = registerOnline(plugin, service, { presentation: atlas.presentation, splitParty: api.has('scene-tabs'), curtain, music, moods, ...(gmUi ? { gmUi } : {}) });
   // The pane with what players see: Obsidian's from the start, working from here on.
   const view: PlayersViewEnv = {
     service, curtain, handouts, presentation: atlas.presentation, views: atlas.views, summaries: presentedSceneSummaries(deps.presented, atlas.views),
     pageUrl: () => options.settings.get().playerPageUrl, pickHandout: () => pickHandout(plugin.app),
-    stage, music, pickPicture: () => pickScenePicture(plugin.app, atlas.presentation),
+    stage, music, pickPicture: () => pickScenePicture(plugin.app, atlas.presentation, moods), pickPerson: () => pickPerson(plugin.app),
+    writeTitleCard: () => openTitleCard(plugin.app, stage, isHosting),
   };
   playersViewEnv.setState({ env: view });
   plugin.addCommand({ id: 'players-view', name: PLAYERS_VIEW_LABEL, callback: () => openPlayersView(plugin.app) });

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Character, MenuItem, ResourceDefinition, TokenMenuContext } from '@atlas-vtt/api-types';
 import { sceneAssetIds } from '../../../src/app/online/assets/assetIds';
-import { entranceOf, entranceProvider } from '../../../src/app/online/gm-ui/entranceMenu';
+import { entranceOf, entranceProvider, personProvider } from '../../../src/app/online/gm-ui/entranceMenu';
 import { GmSession } from '../../../src/app/online/GmSession';
 import { onlineSessionStore, resetOnlineSessionStore } from '../../../src/app/online/onlineSessionStore';
 import { PlayerSession } from '../../../src/app/online/PlayerSession';
@@ -14,9 +14,11 @@ import { SceneHub } from '../../../src/app/online/scene/SceneHub';
 import { isPlayerSceneBody } from '../../../src/app/online/scene/sceneValidation';
 import type { PlayerScene } from '../../../src/app/online/scene/sceneTypes';
 import { SceneAssignments } from '../../../src/app/online/split/SceneAssignments';
-import { ENTRANCE_KEPT_MS, Stage } from '../../../src/app/online/stage';
+import { cardsLast } from '../../../src/app/online/page/cardTimes';
+import { CARDS_SPARE_MS, ENTRANCE_KEPT_MS, FATE_KEPT_MS, screensOf, Stage, type StageMemory } from '../../../src/app/online/stage';
+import { readStageMemory } from '../../../src/connect/stageMemory';
 import { endPictureOnNextMap } from '../../../src/app/online/stageMaps';
-import { ENTRANCE_LABEL } from '../../../src/app/online/ui/onlineCopy';
+import { ENTRANCE_LABEL, PERSON_HIDE_LABEL, PERSON_IN_LABEL, PERSON_OUT_LABEL, PERSON_TELL_LABEL, PERSON_UNKNOWN_LABEL } from '../../../src/app/online/ui/onlineCopy';
 import { MemoryNetwork } from '../../fake/MemoryTransport';
 import { memoryImageFiles, nodeHash } from './assetFixtures';
 import { presenter, sceneView, type ViewState } from './presentedFixtures';
@@ -51,8 +53,8 @@ describe('the stage', () => {
     expect(stage.picture()?.title).toHaveLength(120);
     stage.showPicture({ path: 'a.png', title: 'The harbour' });
     expect(stage.recent()).toEqual(['a.png', 'b.png']);
-    expect(stage.titleOf('a.png')).toBe('The harbour');
-    expect(stage.titleOf('never.png')).toBe('');
+    expect(stage.lookOf('a.png')).toEqual({ title: 'The harbour' });
+    expect(stage.lookOf('never.png')).toEqual({ title: '' });
     stage.enter(ENTERS);
     stage.clear();
     expect([stage.picture(), stage.entrance()]).toEqual([null, null]);
@@ -70,6 +72,122 @@ describe('the stage', () => {
     expect(stage.entrance()).not.toBeNull();
     vi.advanceTimersByTime(1);
     expect(stage.entrance()).toBeNull();
+  });
+});
+
+describe('who stands in the picture', () => {
+  const ORLA = { path: 'SECRET/orla.png', name: 'Orla', ring: '#112233', known: false, token: 'king' };
+
+  it('is there only while the picture is, and a new place is a new company', () => {
+    const stage = new Stage();
+    stage.addPerson(ORLA);
+    expect(stage.people()).toEqual([]);
+    stage.showPicture({ path: 'a.png', title: '' });
+    stage.addPerson(ORLA);
+    stage.addPerson({ path: 'b.png', name: '', ring: null, known: false });
+    // The token that stands there already is not there twice.
+    stage.addPerson({ ...ORLA, name: 'Orla the Grey' });
+    expect(stage.people().map(({ name }) => name)).toEqual(['Orla the Grey', '']);
+    stage.showPicture({ path: 'a.png', title: 'The harbour' });
+    expect(stage.people()).toHaveLength(2);
+    stage.removePerson(stage.people()[1]!.id);
+    expect(stage.people()).toHaveLength(1);
+    stage.showPicture({ path: 'b.png', title: '' });
+    expect(stage.people()).toEqual([]);
+  });
+
+  it('goes to players as "???" until the name is told, and never with a path', () => {
+    const stage = new Stage();
+    stage.showPicture({ path: 'SECRET/a.png', title: '', mood: 'SECRET-mood', weather: { kind: 'leaves', direction: 90, speed: 0.2, density: 0.4 } });
+    stage.addPerson(ORLA);
+    const project = () => projectForPlayers(stateWith({}), context({ stage: { picture: stage.picture(), entrance: null, people: stage.people() } }));
+    let scene = project();
+    expect(scene.stage?.picture?.people).toEqual([{ id: expect.any(String), image: expect.any(String), name: '???', ring: '#112233' }]);
+    expect(scene.stage?.picture?.weather).toEqual({ kind: 'leaves', direction: 90, speed: 0.2, density: 0.4 });
+    expect(JSON.stringify(scene)).not.toMatch(/SECRET|Orla|king/);
+    stage.tellName(stage.people()[0]!.id, true);
+    scene = project();
+    expect(scene.stage?.picture?.people?.[0]?.name).toBe('Orla');
+    expect(isPlayerSceneBody(sceneBody(scene))).toBe(true);
+  });
+
+  it('is put there, named and taken away from the token\u2019s menu', () => {
+    const stage = new Stage();
+    const provide = personProvider({ snapshot: () => stateWith({ king: hero('king'), nameless: hero('nameless', { name: '' }) }) }, stage);
+    const menu = (tokenId = 'king'): MenuItem[] => provide({ viewId: 'v', kind: 'map', isPlayerView: false, tokenId, tokenKind: 'character' } as TokenMenuContext);
+    const labels = (tokenId?: string): string[] => menu(tokenId).map(({ label }) => label);
+    onlineSessionStore.setState({ status: 'hosting' });
+    expect(labels()).toEqual([]);
+    stage.showPicture({ path: 'a.png', title: '' });
+    expect([labels(), labels('nameless')]).toEqual([[PERSON_IN_LABEL, PERSON_UNKNOWN_LABEL], [PERSON_UNKNOWN_LABEL]]);
+    menu()[1]!.onClick!();
+    expect(labels()).toEqual([PERSON_TELL_LABEL, PERSON_OUT_LABEL]);
+    menu()[0]!.onClick!();
+    expect([labels(), stage.people()[0]!.known]).toEqual([[PERSON_HIDE_LABEL, PERSON_OUT_LABEL], true]);
+    menu()[1]!.onClick!();
+    expect(stage.people()).toEqual([]);
+  });
+});
+
+describe('a title card and a death move', () => {
+  it('makes screens of lines, an empty line between them', () => {
+    expect(screensOf(' The war ended.\nThree years ago. \n\n  \nNow.\n')).toEqual([['The war ended.', 'Three years ago.'], ['Now.']]);
+    expect(screensOf(' \n\n ')).toEqual([]);
+    expect(screensOf(Array.from({ length: 40 }, () => 'x'.repeat(500)).join('\n\n')).map((lines) => lines[0]!.length)).toEqual(Array.from({ length: 12 }, () => 240));
+  });
+
+  it('is over by itself, unless the GM lets it stay', () => {
+    const stage = new Stage();
+    expect(stage.showCards(' ', false)).toBe(false);
+    stage.showCards('One.\n\nTwo.', false);
+    vi.advanceTimersByTime(cardsLast([['One.'], ['Two.']]) + CARDS_SPARE_MS - 1);
+    expect(stage.cards()).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(stage.cards()).toBeNull();
+    stage.showCards('One.', true);
+    vi.advanceTimersByTime(3_600_000);
+    expect(stage.cards()).toMatchObject({ stays: true });
+    stage.tellFate({ path: null, name: 'Rook', ring: null, move: 'risk', hope: 3, fear: 9 });
+    expect(stage.fate()).toMatchObject({ move: 'risk', hope: 3, fear: 9 });
+    vi.advanceTimersByTime(FATE_KEPT_MS);
+    expect(stage.fate()).toBeNull();
+    stage.clear();
+    expect(stage.cards()).toBeNull();
+  });
+
+  it('reaches players over the curtain too, checked on arrival', () => {
+    const given = { picture: null, entrance: null, cards: { id: 2, screens: [['Now.']], stays: true }, fate: { id: 3, path: 'SECRET/rook.png', name: 'Rook', ring: '#aa0000', move: 'avoid' as const, hope: 4, scar: false } };
+    const scene = projectForPlayers(stateWith({}), context({ stage: given, rules: { ...RULES, curtain: true } as ProjectionContext['rules'] }));
+    expect(scene.stage).toEqual({ picture: null, entrance: null, cards: { id: 2, screens: [['Now.']], stays: true }, fate: { id: 3, name: 'Rook', image: expect.any(String), ring: '#aa0000', move: 'avoid', hope: 4, scar: false } });
+    expect(JSON.stringify(scene)).not.toContain('SECRET');
+    const valid = (over: object): boolean => isPlayerSceneBody({ ...sceneBody(scene), stage: { ...scene.stage, ...over } });
+    expect(valid({})).toBe(true);
+    expect(valid({ cards: { id: 2, screens: [['x'.repeat(241)]] } })).toBe(false);
+    expect(valid({ cards: { id: 2, screens: 'Now.' } })).toBe(false);
+    expect(valid({ fate: { ...scene.stage!.fate, hope: 13 } })).toBe(false);
+    expect(valid({ fate: { ...scene.stage!.fate, move: 'flee' } })).toBe(false);
+    expect(sceneAssetIds(playerScene({ stage: { picture: null, entrance: null, fate: { id: 3, name: 'Rook', image: fingerprint(5), ring: null, move: 'blaze' } } }))).toContain(fingerprint(5));
+  });
+});
+
+describe('what the stage remembers', () => {
+  it('is how each picture was shown and the title cards kept, and only what is well-formed comes back', () => {
+    const stage = new Stage();
+    let saved: StageMemory = { looks: {}, cards: [] };
+    stage.useMemory(saved, (memory) => { saved = memory; });
+    stage.showPicture({ path: 'a.png', title: 'The harbour', mood: 'mood-1', weather: { kind: 'mist', direction: 0, speed: 0.1, density: 0.9 } });
+    stage.keepCards(' One.\nTwo. ');
+    stage.keepCards('One.\nTwo.\nThree.', 'One.\nTwo.');
+    stage.keepCards('Another.');
+    const later = new Stage();
+    later.useMemory(readStageMemory(JSON.parse(JSON.stringify(saved))), () => {});
+    expect(later.lookOf('a.png')).toEqual({ title: 'The harbour', mood: 'mood-1', weather: { kind: 'mist', direction: 0, speed: 0.1, density: 0.9 } });
+    expect(later.recent()).toEqual(['a.png']);
+    expect(later.keptCards()).toEqual(['Another.', 'One.\nTwo.\nThree.']);
+    later.dropCards('Another.');
+    expect(later.keptCards()).toHaveLength(1);
+    expect(readStageMemory({ looks: { a: 'x', b: { title: 3 }, c: { title: 'C', mood: 4, weather: { kind: 'frogs' } } }, cards: ['ok', 7] })).toEqual({ looks: { c: { title: 'C' } }, cards: ['ok'] });
+    expect(readStageMemory(null)).toEqual({ looks: {}, cards: [] });
   });
 });
 

@@ -7,11 +7,12 @@ import { EVERYONE_BACK_COMMAND } from './split/splitCopy';
 import { canBringEveryoneBack } from './splitStore';
 import type { Curtain } from './atlas/curtain';
 import type { MusicChoice } from './music/MusicSender';
-import { CLEAR_TEMPLATES_LABEL, CURTAIN_DOWN_LABEL, MUSIC_OFF_LABEL, MUSIC_ON_LABEL, ONLINE_SESSION_LABEL, SHOW_HANDOUT_LABEL, SHOW_LAST_ROLL_LABEL, START_SESSION_LABEL, SHOW_PICTURE_LABEL, STOP_HANDOUT_LABEL, STOP_PICTURE_LABEL, STOP_SESSION_LABEL } from './ui/onlineCopy';
+import { CLEAR_TEMPLATES_LABEL, CURTAIN_DOWN_LABEL, MUSIC_OFF_LABEL, MUSIC_ON_LABEL, ONLINE_SESSION_LABEL, SHOW_HANDOUT_LABEL, SHOW_LAST_ROLL_LABEL, START_SESSION_LABEL, SHOW_PICTURE_LABEL, PERSON_LABEL, STOP_HANDOUT_LABEL, STOP_PICTURE_LABEL, STOP_SESSION_LABEL, STOP_TITLE_CARD_LABEL, TITLE_CARD_LABEL } from './ui/onlineCopy';
 import { HandoutModal } from './ui/handoutModal';
 import { handouts } from './handouts';
 import { stage } from './stage';
-import { askPlaceName } from './ui/stageModals';
+import { askPerson, askScene, openTitleCard } from './ui/stageModals';
+import type { AtlasMoods } from '../../connect/atlasMoods';
 import { openOnlineSession, type PanelOpener } from './ui/openOnlineSession';
 
 /** The presentation target Connect holds while hosting: Atlas's eye then presents to online players. */
@@ -27,7 +28,11 @@ export interface RegisterOnlineOptions {
   curtain?: Curtain;
   /** Whether players hear Atlas's music: commands turn it on and off. */
   music?: MusicChoice;
+  /** Atlas's moods, one of which may begin with a scene picture. */
+  moods: AtlasMoods;
 }
+
+export const isHosting = (): boolean => onlineSessionStore.getState().status === 'hosting';
 
 /** The GM picks an image of the vault, and players are shown it. */
 export function pickHandout(app: App): void {
@@ -38,20 +43,28 @@ export function pickHandout(app: App): void {
 }
 
 /** The GM picks the picture of a place and names it, and it lies over the players' map, the heroes' portraits under it. */
-export function pickScenePicture(app: App, presentation: Pick<PresentationApi, 'current'>): void {
+export function pickScenePicture(app: App, presentation: Pick<PresentationApi, 'current'>, moods: AtlasMoods): void {
   if (!presentation.current()) {
     new Notice('Show your players a map first: the picture goes over it, and their sheets stay open.');
     return;
   }
   new HandoutModal(app, (file) => {
-    askPlaceName(app, stage.titleOf(file.path), (title) => stage.showPicture({ path: file.path, title }));
+    void askScene(app, stage.lookOf(file.path), moods, (look) => {
+      stage.showPicture({ path: file.path, ...look });
+      if (look.mood) moods.play(look.mood);
+    });
   }, { placeholder: 'Pick the picture of a place', first: stage.recent() }).open();
+}
+
+/** The GM picks someone's picture and names them, and they stand in the scene over the heroes. */
+export function pickPerson(app: App): void {
+  new HandoutModal(app, (file) => askPerson(app, { path: file.path, name: file.basename }, (asked) => stage.addPerson(asked)), { placeholder: 'Pick a picture of whoever they meet' }).open();
 }
 
 function statusText(state: OnlineSessionState): string {
   const connected = state.players.filter((player) => player.status === 'admitted').length;
   const waiting = state.players.filter((player) => player.status === 'pending').length;
-  return `Online · ${connected} ${connected === 1 ? 'player' : 'players'}${waiting ? ` · ${waiting} waiting` : ''}${stage.picture() ? ' · scene picture' : ''}`;
+  return `Online · ${connected} ${connected === 1 ? 'player' : 'players'}${waiting ? ` · ${waiting} waiting` : ''}${stage.picture() ? ' · scene picture' : ''}${stage.cards() ? ' · title card' : ''}`;
 }
 
 interface StatusItem {
@@ -149,14 +162,14 @@ export function registerOnline(plugin: Plugin, service: OnlineSessionService, op
   }
 
   // Handouts: an image from the vault shown to every player, until the GM takes it away or stops hosting.
-  commands.push('show-last-roll', 'show-handout', 'stop-handout', 'clear-templates', 'show-scene-picture', 'stop-scene-picture');
+  commands.push('show-last-roll', 'show-handout', 'stop-handout', 'clear-templates', 'show-scene-picture', 'stop-scene-picture', 'show-person', 'title-card', 'stop-title-card');
   // The picture of a place over the players' map, for scenes without one.
   plugin.addCommand({
     id: 'show-scene-picture',
     name: SHOW_PICTURE_LABEL,
     checkCallback: (checking) => {
       if (onlineSessionStore.getState().status !== 'hosting') return false;
-      if (!checking) pickScenePicture(plugin.app, options.presentation);
+      if (!checking) pickScenePicture(plugin.app, options.presentation, options.moods);
       return true;
     },
   });
@@ -166,6 +179,26 @@ export function registerOnline(plugin: Plugin, service: OnlineSessionService, op
     checkCallback: (checking) => {
       if (onlineSessionStore.getState().status !== 'hosting' || !stage.picture()) return false;
       if (!checking) stage.showPicture(null);
+      return true;
+    },
+  });
+  plugin.addCommand({
+    id: 'show-person',
+    name: PERSON_LABEL,
+    checkCallback: (checking) => {
+      if (!stage.picture()) return false;
+      if (!checking) pickPerson(plugin.app);
+      return true;
+    },
+  });
+  // Title cards are written before the session too.
+  plugin.addCommand({ id: 'title-card', name: TITLE_CARD_LABEL, callback: () => openTitleCard(plugin.app, stage, isHosting) });
+  plugin.addCommand({
+    id: 'stop-title-card',
+    name: STOP_TITLE_CARD_LABEL,
+    checkCallback: (checking) => {
+      if (!stage.cards()) return false;
+      if (!checking) stage.endCards();
       return true;
     },
   });

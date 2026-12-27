@@ -6,16 +6,14 @@
  * quality's size and frame rate, moves by Atlas's clock and drifts (`MapMotionClock`, `DriftTrack`), and under reduced motion stands still on
  * second 0. A scene with no weather costs the page nothing: no canvas, no context, no frame asked for. Shared with the web page.
  */
-import { DriftTrack, MapMotionClock, loopTime, weatherVelocities, windVector, type SceneWeather, type WeatherKind } from '../../../../../packages/atlas-shared/src/index';
-import type { BoardWeather } from '../../scene/boardTypes';
+import { DriftTrack, MapMotionClock, loopTime, windVector } from '../../../../../packages/atlas-shared/src/index';
+import type { BoardWeather, BoardWeatherKind } from '../../scene/boardTypes';
+import { isKnownWeather, velocitiesOf } from '../moreWeather';
 import { intersects, type WorldRect } from '../camera';
 import { prefersReducedMotion } from '../motion';
 import type { ViewSurface } from '../ViewSurface';
 import { createWeatherPainter, WEATHER_MAX_SIDE, type WeatherDetail, type WeatherPaint, type WeatherPainter } from '../weatherPainter';
 import type { LayerFrame, PlayerLayer } from './layerTypes';
-
-/** The kinds this page draws: one it does not know (a newer Connect's) is no weather. */
-const KINDS: readonly WeatherKind[] = ['snow', 'rain', 'embers', 'sand', 'clouds', 'mist'];
 
 /** What the weather costs: how often it moves, how much of its look it draws, and how many device pixels one of its pixels covers (Atlas's `liquidFps` and `liquidDetail`, by the device). */
 export interface WeatherQuality {
@@ -67,11 +65,11 @@ interface Painted {
   seconds: number;
 }
 
-/** The weather a layer draws now: the kind this page knows, with something to show and a map to lay it on. */
+/** The weather a layer draws now: a kind this page knows (one of a newer Connect is none), with something to show and a map to lay it on. */
 function drawnWeather(frame: LayerFrame): BoardWeather | null {
   const { map } = frame.scene;
   const weather = map.weather;
-  if (!weather || !KINDS.some((kind) => kind === weather.kind) || !(weather.density > 0)) return null;
+  if (!weather || !isKnownWeather(weather.kind) || !(weather.density > 0)) return null;
   return map.cellSize > 0 && Number.isFinite(map.cellSize) && map.width > 0 && map.height > 0 ? weather : null;
 }
 
@@ -102,7 +100,7 @@ export function createWeatherLayer(options: WeatherLayerOptions = {}): PlayerLay
   let painted: Painted | null = null;
   let clock = new MapMotionClock();
   let track = new DriftTrack(4);
-  let trackKind: WeatherKind | null = null;
+  let trackKind: BoardWeatherKind | null = null;
   let quality: WeatherQuality | null = null;
   const drifts = new Float32Array(8);
   /** Whether the last frame drew moving weather: the view then draws again, at the quality's rate. */
@@ -165,12 +163,11 @@ export function createWeatherLayer(options: WeatherLayerOptions = {}): PlayerLay
         surface.image(painted.canvas, area.x, area.y, area.width, area.height, null);
         return;
       }
-      const sceneWeather: SceneWeather = { kind: weather.kind, direction: weather.direction, speed: weather.speed, density: weather.density };
-      const velocities = weatherVelocities(sceneWeather);
+      const velocities = velocitiesOf(weather);
       track.at(velocities, seconds, drifts);
       const wind = windVector(weather.direction);
       const paint: WeatherPaint = {
-        kind: sceneWeather.kind, area, width, height, cell: frame.scene.map.cellSize, wind: [wind.x, wind.y], speed: weather.speed, density: weather.density,
+        kind: weather.kind, area, width, height, cell: frame.scene.map.cellSize, wind: [wind.x, wind.y], speed: weather.speed, density: weather.density,
         detail: quality.detail, drifts, flows: velocities, time: loopTime(seconds),
       };
       const canvas = painter.paint(paint);

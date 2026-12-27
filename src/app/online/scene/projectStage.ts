@@ -3,35 +3,51 @@
  *
  * The heroes' portraits stand under the picture, wherever their tokens are on the map: in the dark, in the fog or beside
  * it, a hero is at the place the GM tells of. Only a token the GM hid has none. The curtain takes the picture away as it
- * does the map; an entrance the GM asked for by hand plays over it, since a foe is best unveiled from the dark.
+ * does the map; an entrance the GM asked for by hand plays over it, since a foe is best unveiled from the dark, and so
+ * do a title card and a hero's death move. Someone whose name players have not learnt goes out as "???".
  */
 import type { ResourceDefinition, ResourceHolder } from '@atlas-vtt/api-types';
-import type { StageEntrance, StagePicture } from '../stage';
+import type { StageCards, StageEntrance, StageFate, StagePerson, StagePicture } from '../stage';
 import type { AssetIds } from './sceneContracts';
 import { SCENE_LIMITS, SCENE_RANGES } from './sceneLimits';
 import type { PlayerPortrait, PlayerStage } from './sceneTypes';
+import { weatherOf } from './weather';
 
 export interface GivenStage {
   picture: StagePicture | null;
   entrance: StageEntrance | null;
+  people?: readonly StagePerson[];
+  cards?: StageCards | null;
+  fate?: StageFate | null;
 }
 
+export const UNKNOWN_NAME = '???';
 const RING = /^#[0-9a-f]{6}$/i;
 
 /** `portraits` makes those of the heroes, and is asked only while there is a picture. */
 export function projectStage(given: GivenStage, portraits: () => PlayerPortrait[], assets: Pick<AssetIds, 'idFor'>, curtained: boolean): PlayerStage | null {
   const picture = curtained ? null : given.picture;
-  const { entrance } = given;
-  if (!picture && !entrance) return null;
+  const { entrance, cards, fate, people = [] } = given;
+  if (!picture && !entrance && !cards && !fate) return null;
+  const text = (words: string): string => words.slice(0, SCENE_LIMITS.stageText);
+  const ringOf = (ring: string | null): string | null => (ring === null ? null : RING.test(ring) ? ring : '#ffffff');
+  const weather = picture?.weather ? weatherOf(picture.weather) : null;
   return {
     picture: picture ? {
-      asset: assets.idFor(picture.path), title: picture.title.slice(0, SCENE_LIMITS.stageText),
+      asset: assets.idFor(picture.path), title: text(picture.title),
       heroes: portraits().slice(0, SCENE_LIMITS.stageHeroes),
+      ...(people.length > 0 ? { people: people.slice(0, SCENE_LIMITS.stagePeople).map(({ id, path, name, ring, known }) => ({ id, image: assets.idFor(path), name: known ? text(name) : UNKNOWN_NAME, ring: ringOf(ring) })) } : {}),
+      ...(weather ? { weather } : {}),
     } : null,
     entrance: entrance ? {
-      id: entrance.id, asset: assets.idFor(entrance.path), name: entrance.name.slice(0, SCENE_LIMITS.stageText), line: entrance.line.slice(0, SCENE_LIMITS.stageText),
-      ring: entrance.ring === null ? null : RING.test(entrance.ring) ? entrance.ring : '#ffffff',
+      id: entrance.id, asset: assets.idFor(entrance.path), name: text(entrance.name), line: text(entrance.line), ring: ringOf(entrance.ring),
+      ...(entrance.after ? { after: Math.round(Math.min(entrance.after, SCENE_RANGES.stageWait[1])) } : {}),
     } : null,
+    ...(cards ? { cards: { id: cards.id, screens: cards.screens, ...(cards.stays ? { stays: true as const } : {}) } } : {}),
+    ...(fate ? { fate: {
+      id: fate.id, name: text(fate.name), image: fate.path === null ? null : assets.idFor(fate.path), ring: ringOf(fate.ring), move: fate.move,
+      ...(fate.hope === undefined ? {} : { hope: fate.hope }), ...(fate.fear === undefined ? {} : { fear: fate.fear }), ...(fate.scar === undefined ? {} : { scar: fate.scar }),
+    } } : {}),
   };
 }
 

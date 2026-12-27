@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Defence in depth (GitHub Pages sets no headers). connect-src stays broad: the join link names the signalling server, which may be a plain http/ws one on a LAN. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; frame-src 'none'; connect-src 'self' https: wss: http: ws: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <meta name="connect-build" content="2026-12-27b">
+  <meta name="connect-build" content="2026-12-28">
   <title>Atlas VTT · Join</title>
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./atlas-initiative.css">
@@ -42,7 +42,10 @@
     <!-- The picture of a place over the map, its name as it comes up, and the heroes' portraits along its foot (`pictureView.mts`). -->
     <div id="stage" class="stage" hidden></div>
     <p id="stage-title" class="stage-title" role="status" hidden></p>
-    <ul id="stage-heroes" class="stage-heroes" aria-label="Heroes" hidden></ul>
+    <div class="stage-foot">
+      <ul id="stage-people" class="stage-people" aria-label="In the scene" hidden></ul>
+      <ul id="stage-heroes" class="stage-heroes" aria-label="Heroes" hidden></ul>
+    </div>
     <header id="top-bar" class="top-bar">
       <div class="top-pill top-info">
         <span id="connection" class="connection" role="status"></span>
@@ -113,6 +116,11 @@
       <p id="entrance-name" class="entrance-name"></p>
       <p id="entrance-line" class="entrance-line"></p>
     </div>
+    <!-- A title card of the GM's, line by line on black (`cardsView.mts`), and a hero's death move (`fateView.mts`). -->
+    <div id="title-card" class="title-card" role="status" hidden><div id="title-card-lines" class="title-card-lines"></div></div>
+    <div id="fate" class="fate" hidden></div>
+    <!-- The death move of the player's own hero (`deathView.mts`). -->
+    <div id="death" class="death" hidden></div>
     <aside id="dice-log" class="dice-log" hidden aria-label="Dice log">
       <div class="dice-log-header">
         <h2>Dice log</h2>

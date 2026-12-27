@@ -21,6 +21,8 @@ import {
 import type { CardRest } from '../packages/atlas-host/src/sheets/restMoves';
 import { dualityOutcome } from '../src/app/online/page/dualityRoll';
 import { isRestOffer, placeOfOffer, restOffers } from '../src/app/online/page/restOffers';
+import { deathOffers, isDeathOffer } from '../src/app/online/page/deathOffers';
+import type { Dying } from './deathView.mts';
 import { damageText, nothingText, rollOffers, withLanded, withPast, type LandedRoll, type RollOffer } from '../src/app/online/page/rollOffers';
 import type { PlayerScene } from '../src/app/online/scene/sceneTypes';
 import { conditionRows, type ConditionRow } from '../src/app/online/view/tokenHover';
@@ -45,6 +47,10 @@ export interface SheetViewOptions {
   onRoll(tokenId: string, roll: SheetRollRef): boolean;
   /** Asks the GM for something else on that sheet (a box marked, an ability used): the request's number, null when it could not be sent. Without it a card is only read and rolled from. */
   onPlay?(tokenId: string, play: SheetPlay): number | null;
+  /** Heroes whose Hit Points are all marked, each time a sheet's values came. */
+  onDying?(dying: readonly Dying[]): void;
+  /** The player asks for the death move from their sheet. */
+  onDeath?(tokenId: string): void;
   /** Whether this drawer's surface has the keyboard: inside Obsidian other panes' Escape must not close it. */
   active?: () => boolean;
   doc?: Document;
@@ -211,6 +217,19 @@ export class SheetView {
     if (!same) for (const { tokenId } of entries) if (gearIn(before, tokenId) !== gearIn(entries, tokenId)) this.changed(this.goingOf(tokenId));
     if (same) this.showValues();
     else this.render();
+    this.tellDying();
+  }
+
+  /** Whoever has no Hit Point left; what was waved away of an earlier time comes again the next. */
+  private tellDying(): void {
+    const dying: Dying[] = [];
+    for (const entry of this.entries) {
+      const play = entry.card?.play;
+      const state = this.stateOf(entry);
+      if (play && state.death) dying.push({ tokenId: entry.tokenId, name: entry.name ?? entry.sheet?.name ?? '', play, state });
+      else for (const id of [...this.goingOf(entry.tokenId).gone]) if (isDeathOffer(id)) this.goingOf(entry.tokenId).gone.delete(id);
+    }
+    if (this.options.onPlay) this.options.onDying?.(dying);
   }
 
   private changed(going: Going): void {
@@ -228,6 +247,7 @@ export class SheetView {
   receiveState(change: SheetStateChange): void {
     const before = this.entries.find(({ tokenId }) => tokenId === change.tokenId)?.state?.rest;
     this.entries = withSheetState(this.entries, change);
+    this.tellDying();
     if (change.seq !== undefined) this.settled(change.tokenId, (seq) => seq <= change.seq!, true);
     if (change.tokenId !== this.picked) return;
     this.heardOfRest(change.tokenId, before, change.state.rest);
@@ -477,7 +497,7 @@ export class SheetView {
     const { landed, gone, taking } = this.goingOf(entry.tokenId);
     const being = new Set(taking.values());
     const state = this.stateOf(entry);
-    return [...restOffers(play, state), ...rollOffers(play, state, landed)].filter(({ id }) => !gone.has(id) && !being.has(id));
+    return [...deathOffers(state), ...restOffers(play, state), ...rollOffers(play, state, landed)].filter(({ id }) => !gone.has(id) && !being.has(id));
   }
 
   private take(offer: RollOffer, button: number): void {
@@ -486,6 +506,10 @@ export class SheetView {
     const does = offer.buttons[button]?.does;
     if (!entry || !play || !does) return;
     const going = this.goingOf(entry.tokenId);
+    if (does.kind === 'death') {
+      this.options.onDeath?.(entry.tokenId);
+      return;
+    }
     if (does.kind === 'rest') {
       const { kind, ...how } = does;
       const seq = this.ask(entry.tokenId, { kind, do: 'move', ...how });

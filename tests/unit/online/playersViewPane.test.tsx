@@ -6,6 +6,7 @@ import type { PlayersViewEnv } from '../../../src/app/online/players-view/player
 import { onlineSessionStore, resetOnlineSessionStore } from '../../../src/app/online/onlineSessionStore';
 import type { SessionPlayer } from '../../../src/app/online/GmSession';
 import { Handouts } from '../../../src/app/online/handouts';
+import { PERSON_LABEL, PERSON_TELL_LABEL, PERSON_OUT_LABEL, TITLE_CARD_LABEL, STOP_TITLE_CARD_LABEL } from '../../../src/app/online/ui/onlineCopy';
 import { Stage } from '../../../src/app/online/stage';
 
 const ADA: SessionPlayer = { playerId: 'a', name: 'Ada', status: 'admitted' };
@@ -23,7 +24,7 @@ function pane() {
   const present = vi.fn(() => { shown = { viewId: 'v', tabId: 'cave' }; return Promise.resolve(); });
   const view = { viewId: 'v', kind: 'map', activeTabId: 'mill', tabs: [{ tabId: 'mill', name: 'Old mill' }, { tabId: 'cave', name: 'Cave' }] };
   const env = {
-    service, handouts, pageUrl: () => 'https://page.example.org/', pickHandout: vi.fn(), stage, pickPicture: vi.fn(),
+    service, handouts, pageUrl: () => 'https://page.example.org/', pickHandout: vi.fn(), stage, pickPicture: vi.fn(), pickPerson: vi.fn(), writeTitleCard: vi.fn(),
     music: { on: () => music, set: (to: boolean) => { music = to; for (const hear of musicHears) hear(); }, subscribe: (hear: () => void) => { musicHears.add(hear); return () => musicHears.delete(hear); } },
     presentation: { current: () => shown, present, subscribe: () => () => undefined },
     views: { active: () => null, list: () => [view], subscribe: () => () => undefined },
@@ -128,6 +129,19 @@ describe("the players' view pane", () => {
     press('Show a scene picture');
     expect(env.pickPicture).toHaveBeenCalledOnce();
     act(() => stage.showPicture({ path: 'b.png', title: '' }));
+    press(PERSON_LABEL);
+    expect(env.pickPerson).toHaveBeenCalledTimes(1);
+    // Whoever stands there is listed, their name told or hidden, and out again.
+    act(() => stage.addPerson({ path: 'c.png', name: 'Orla', ring: null, known: false }));
+    press(`${PERSON_TELL_LABEL}: Orla`);
+    expect(stage.people()[0]!.known).toBe(true);
+    press(`${PERSON_OUT_LABEL}: Orla`);
+    expect(stage.people()).toEqual([]);
+    press(TITLE_CARD_LABEL);
+    expect(env.writeTitleCard).toHaveBeenCalledTimes(1);
+    act(() => { stage.showCards('Now.', true); });
+    press(STOP_TITLE_CARD_LABEL);
+    expect(stage.cards()).toBeNull();
     press('Take the scene picture away');
     expect(stage.picture()).toBeNull();
     expect(button('Show my last roll to players')!.disabled).toBe(true);

@@ -2,7 +2,7 @@
 import type { PresentedSceneSource } from './atlas/presentedSource';
 import type { Stage, StageSource } from './stage';
 
-export type StageOfSession = StageSource & Pick<Stage, 'showPicture'>;
+export type StageOfSession = StageSource & Pick<Stage, 'showPicture' | 'tellFate'>;
 
 /** Takes the picture away when another map is presented; returns the stop. */
 export function endPictureOnNextMap(presented: Pick<PresentedSceneSource, 'current' | 'subscribe'>, stage: StageOfSession): () => void {

@@ -32,6 +32,7 @@ import type { PlayerRollExtras, PlayerRolls } from './DiceHost';
 import type { GearChange, GearDone } from '../../../connect/heroGear';
 import { SheetPlays, type AskedGear, type PlayedToken, type TableNote } from './SheetPlays';
 import type { AskRests } from './SheetRests';
+import type { FateTold } from '../stage';
 import { combinedSide, writtenSide } from '../../../../packages/atlas-shared/src/index';
 import { buildPlayerSheet } from '../../../../packages/atlas-host/src/sheets/templateSheets';
 import { cardRollFormula, type SheetCard } from '../../../../packages/atlas-host/src/sheets/sheetCards';
@@ -77,6 +78,8 @@ export interface SheetHostOptions {
   conditionText?(name: string): string | null;
   /** Asks the GM whether heroes may rest. */
   askRests?: AskRests | null;
+  /** Shows a hero's death move to everyone. */
+  tellFate?(fate: FateTold): void;
   now?: () => number;
 }
 
@@ -176,7 +179,7 @@ export class SheetHost implements SessionHandler {
       ...(options.rollFor ? { rollFor: (player, formula, extras) => options.rollFor!(player, formula, extras) } : {}),
       ...(options.notify ? { notify: (message) => options.notify!(message) } : {}),
       ...(options.log ? { log: (note) => options.log!(note) } : {}),
-      askRests: options.askRests ?? null,
+      askRests: options.askRests ?? null, tellFate: (fate) => options.tellFate?.(fate),
       tokenNow: (playerId, tokenId) => {
         const token = this.playedToken(playerId, tokenId);
         return 'reason' in token ? null : token;
@@ -335,7 +338,8 @@ export class SheetHost implements SessionHandler {
   }
 
   private playedOf(tokenId: string, token: Character, play: CardPlay, { viewId, mapPath }: { viewId: string; mapPath: string }): PlayedToken {
-    return { tokenId, hero: linkOf(token) || `token:${tokenId}`, play, values: token.resources, viewId, mapPath };
+    return { tokenId, hero: linkOf(token) || `token:${tokenId}`, play, values: token.resources, viewId, mapPath,
+      shown: { path: token.imagePath || null, name: displayName(token) ?? '', ring: token.showRing === false ? null : token.ringColor || '#ffffff' } };
   }
 
   /**

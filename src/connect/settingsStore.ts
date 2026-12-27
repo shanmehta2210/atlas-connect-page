@@ -3,6 +3,8 @@ import { DEFAULT_ONLINE_SETTINGS, resolveOnlineSettings, validStoredTable, type 
 import type { KeyValueStore } from '../app/online/sharing/identity/deviceKeys';
 import { FORK_TABLE_KEY_STORAGE } from './migrateLocalStores';
 import { heroNumbers, readNumbers, type HeroNumbers, type StoredNumbers } from './heroNumbers';
+import { readStageMemory } from './stageMemory';
+import type { StageMemory } from '../app/online/stage';
 import { readTableMarks, retired, storedTableMarks, type TableMarks } from './tableMarks';
 
 /**
@@ -40,6 +42,8 @@ interface StoredData {
   retiredTableIds?: string[];
   /** The numbers heroes keep beside their abilities (`heroNumbers.ts`). */
   heroes?: StoredNumbers;
+  /** How scene pictures were shown last, and the title cards the GM keeps (`stage.ts`). */
+  stage?: StageMemory;
 }
 
 /** The player page the fork shipped before Connect had its own; also matched without the trailing slash. */
@@ -92,6 +96,15 @@ export class ConnectSettingsStore {
   private numbers: StoredNumbers = {};
   /** The numbers heroes keep beside their abilities. */
   heroes: HeroNumbers = heroNumbers();
+  private staged: StageMemory = { looks: {}, cards: [] };
+  /** What the stage remembers. */
+  readonly stageMemory = {
+    get: (): StageMemory => this.staged,
+    set: (memory: StageMemory): void => {
+      this.staged = memory;
+      this.scheduleSave();
+    },
+  };
 
   private constructor(
     private readonly plugin: DataPlugin, private readonly local: KeyValueStore, private online: OnlineSettings,
@@ -126,6 +139,7 @@ export class ConnectSettingsStore {
     const store = new ConnectSettingsStore(plugin, local, online, data.migratedFromFork === 1, listOf(data.forkSteps, isForkStep), listOf(data.forkOwnKeys, isSettingKey), notify);
     store.marks = marks;
     store.numbers = readNumbers(data.heroes);
+    store.staged = readStageMemory(data.stage);
     store.heroes = heroNumbers(store.numbers, (numbers) => {
       store.numbers = numbers;
       store.scheduleSave();
@@ -306,6 +320,7 @@ export class ConnectSettingsStore {
       ...(this.changed.size > 0 ? { forkOwnKeys: [...this.changed] } : {}),
       ...storedTableMarks(this.marks),
       ...(Object.keys(this.numbers).length > 0 ? { heroes: this.numbers } : {}),
+      ...(Object.keys(this.staged.looks).length + this.staged.cards.length > 0 ? { stage: this.staged } : {}),
     };
     try {
       this.unsaved = true;

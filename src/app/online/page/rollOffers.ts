@@ -20,7 +20,9 @@ export type OfferDoes =
   | { kind: 'settle'; cost: AbilityPrice[]; gain: AbilityGain[] }
   | { kind: 'use'; use: string; dice?: number[] }
   /** Does a move of the hero's rest (`restOffers.ts`). */
-  | { kind: 'rest'; at: number; ally?: true; together?: true };
+  | { kind: 'rest'; at: number; ally?: true; together?: true }
+  /** Opens the choice of a death move, or of what is cleared after one. */
+  | { kind: 'death' };
 
 export interface RollOffer {
   id: string;

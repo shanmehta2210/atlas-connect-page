@@ -626,7 +626,7 @@ body.theme-dark .die-face__art { filter: invert(1) hue-rotate(180deg); mix-blend
     border-width: 1px 0 0; border-radius: 0; box-shadow: none;
   }
   .table.has-panel .top-actions .icon-button { flex: 1; max-width: 120px; }
-  .table.has-panel :is(.toolbar, .dice-tray, .view-buttons, .stage-heroes) { visibility: hidden; }
+  .table.has-panel :is(.toolbar, .dice-tray, .view-buttons, .stage-foot) { visibility: hidden; }
   .table .menu, .table .sheet-panel, .table .dice-log { bottom: calc(var(--tool-size) + 13px + max(0px, env(safe-area-inset-bottom) - 6px)); padding-bottom: var(--inset); }
 }
 /* The table's name and how the page is connected, at the head of the menu. */
@@ -996,14 +996,32 @@ button.sheet-condition[aria-expanded='true']::after { margin-top: 3px; transform
 }
 @keyframes stage-title { 0%, 8% { opacity: 0; translate: 0 10px; } 26%, 78% { opacity: 1; translate: 0 0; } 100% { opacity: 0; } }
 
-/* The heroes along its foot: round, in their token's ring, over the toolbar and the buttons beside it. */
+/* Along its foot: the heroes, round, in their token's ring, over the toolbar and the buttons beside it, and over them whoever they meet. */
+.stage-foot {
+  grid-row: 2; grid-column: 1; z-index: 1; align-self: end; justify-self: center; pointer-events: none; display: grid; justify-items: center; gap: clamp(10px, 2.4vmin, 26px);
+  margin: 0 var(--end) calc(var(--row-bottom) + var(--toolbar-height) + var(--inset)) var(--side); padding: 0 12px;
+}
+.stage-foot [hidden] { display: none; }
+.stage-heroes, .stage-people { margin: 0; padding: 0; list-style: none; }
 .stage-heroes {
-  grid-row: 2; grid-column: 1; z-index: 1; align-self: end; justify-self: center; pointer-events: none;
-  margin: 0 var(--end) calc(var(--row-bottom) + var(--toolbar-height) + var(--inset)) var(--side); padding: 0 12px; list-style: none;
   display: flex; flex-wrap: wrap-reverse; justify-content: center; gap: 10px clamp(8px, 1.6vw, 22px); animation: stage-in 900ms 300ms ease-in-out backwards;
 }
-.table.is-wide .stage-heroes { margin-bottom: calc(var(--row-bottom) + var(--inset)); }
-.stage-heroes.is-leaving { opacity: 0; transition: opacity 400ms; }
+.table.is-wide .stage-foot { margin-bottom: calc(var(--row-bottom) + var(--inset)); }
+.stage-people {
+  --person: clamp(68px, min(27vmin, calc((92vw - 40px) / var(--people, 1) - 18px)), 236px);
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: end; gap: 10px clamp(10px, 2vw, 30px);
+}
+.person { width: calc(var(--person) + 6px); display: grid; justify-items: center; gap: 8px; animation: person-in 700ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.person.is-leaving { opacity: 0; translate: 0 10px; transition: opacity 350ms, translate 350ms; }
+@keyframes person-in { from { opacity: 0; translate: 0 22px; scale: 0.94; } }
+.person-art { box-sizing: border-box; width: var(--person); height: var(--person); filter: drop-shadow(0 8px 22px rgb(0 0 0 / 0.7)); }
+.person-art.is-framed { border: clamp(3px, 0.5vmin, 5px) solid var(--ring); border-radius: 50%; background: #16171b; filter: none; box-shadow: 0 8px 30px rgb(0 0 0 / 0.65), 0 0 0 1px rgb(0 0 0 / 0.5); }
+.person-name {
+  max-width: calc(100% + 28px); color: #fff; font-family: "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia, serif; font-size: clamp(15px, 2.7vmin, 24px); line-height: 1.15; letter-spacing: 0.02em; text-align: center; text-wrap: balance; overflow-wrap: anywhere;
+  text-shadow: 0 1px 4px #000, 0 0 16px rgb(0 0 0 / 0.85);
+}
+.stage-weather { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; animation: stage-in 1600ms ease-in-out; }
+:is(.stage-heroes, .stage-people).is-leaving { opacity: 0; transition: opacity 400ms; }
 .hero { --face: clamp(50px, 10.5vmin, 88px); width: calc(var(--face) + 8px); display: grid; justify-items: center; gap: 5px; }
 .hero-face {
   position: relative; box-sizing: border-box; width: var(--face); height: var(--face); min-height: 0; padding: 0; display: block; overflow: hidden;
@@ -1034,7 +1052,86 @@ button.hero-face:focus-visible { outline-width: 4px; }
 @keyframes entrance-name { from { opacity: 0; letter-spacing: 0.24em; } to { opacity: 1; letter-spacing: 0.04em; } }
 .entrance-line { max-width: min(88vw, 760px); font-size: clamp(16px, 3vmin, 26px); font-style: italic; animation: stage-in 700ms 1300ms ease-out both; }
 .entrance .entrance-line { color: rgb(255 255 255 / 0.78); }
+/* A title card (`cardsView.mts`): lines on black, one by one. */
+.title-card { position: absolute; inset: 0; z-index: 25; display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top)) clamp(20px, 6vw, 80px); background: #000; animation: stage-in 800ms ease-in-out; overflow: auto; }
+.title-card.is-leaving { opacity: 0; transition: opacity 900ms ease-in-out; pointer-events: none; }
+.title-card-lines { max-width: 1000px; display: grid; gap: clamp(14px, 3.4vmin, 36px); text-align: center; }
+.title-card-lines.is-leaving { opacity: 0; transition: opacity 800ms ease-in; }
+.title-card-lines p {
+  margin: 0; color: #efece4; font-family: "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia, serif; font-size: clamp(22px, 5vmin, 46px); line-height: 1.3; letter-spacing: 0.02em; text-wrap: balance; overflow-wrap: anywhere;
+  animation: card-line 1400ms ease-out both;
+}
+.title-card-lines.is-long p { font-size: clamp(18px, 3.6vmin, 32px); }
+@keyframes card-line { from { opacity: 0; translate: 0 8px; } }
+
+@property --tone { syntax: "<color>"; inherits: true; initial-value: #8d93a0; }
+/* A hero's death move (`fateView.mts`): their art goes pale in the dark, the dice tumble, and it is said what they mean. */
+.fate {
+  --hope: #e9b949; --fear: #9d7bea; --tone: #8d93a0;
+  position: absolute; inset: 0; z-index: 26; display: grid; place-content: center; justify-items: center; gap: clamp(8px, 2.2vmin, 22px); padding: 20px; text-align: center; overflow: hidden;
+  background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--tone) 24%, #08080b), #030304 66%); transition: --tone 900ms; animation: stage-in 900ms ease-in-out;
+}
+.fate[hidden] { display: none; }
+.fate p { margin: 0; color: #fff; }
+.fate.is-leaving { opacity: 0; transition: opacity 700ms ease-in; pointer-events: none; }
+.fate.is-glory { --tone: #f08a24; }
+.fate:is(.is-stays, .is-critical) { --tone: var(--hope); }
+.fate.is-dies { --tone: #4d3f73; }
+.fate-art { width: min(34vmin, 320px); height: min(34vmin, 320px); filter: grayscale(0.75) brightness(0.8); transition: filter 1200ms ease-in-out; }
+.fate-art[hidden] { display: none; }
+.fate-art.is-framed { box-sizing: border-box; border: clamp(3px, 0.7vmin, 6px) solid var(--ring); border-radius: 50%; background: #14151a; }
+.fate:is(.is-glory, .is-stays, .is-critical) .fate-art { filter: none; }
+.fate.is-dies .fate-art { filter: grayscale(1) brightness(0.32); }
+.fate-title { max-width: 92vw; font-family: "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia, serif; font-size: clamp(26px, 6.4vmin, 62px); line-height: 1.1; letter-spacing: 0.03em; text-wrap: balance; overflow-wrap: anywhere; }
+.fate-dice { display: flex; gap: clamp(18px, 6vmin, 64px); }
+.fate-die { position: relative; width: clamp(92px, 21vmin, 190px); aspect-ratio: 1; display: grid; place-items: center; color: var(--die); animation: fate-tumble 420ms linear infinite; }
+.fate-die.is-hope { --die: var(--hope); }
+.fate-die.is-fear { --die: var(--fear); }
+.fate-die svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.fate-body { fill: color-mix(in srgb, var(--die) 24%, #0d0d12); stroke: var(--die); stroke-width: 2.4; stroke-linejoin: round; }
+.fate-top { fill: color-mix(in srgb, var(--die) 38%, #101016); stroke: var(--die); stroke-width: 1.4; stroke-linejoin: round; }
+.fate-edge { stroke: var(--die); stroke-width: 1.4; }
+.fate-face { position: relative; font-size: clamp(28px, 7vmin, 62px); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.fate .fate-of { position: absolute; top: calc(100% + 6px); color: var(--die); font-size: clamp(13px, 2.2vmin, 19px); font-weight: 600; letter-spacing: 0.08em; }
+.fate-dice + .fate-says { margin-top: clamp(26px, 4.6vmin, 46px); }
+.fate-die.lies { animation: fate-lies 520ms cubic-bezier(0.2, 1.6, 0.4, 1); }
+.fate-die.lies .fate-body { filter: drop-shadow(0 0 16px color-mix(in srgb, var(--die) 60%, transparent)); }
+.fate.is-said.is-dies .fate-die.is-hope, .fate.is-said.is-stays .fate-die.is-fear { opacity: 0.4; transition: opacity 700ms; }
+@keyframes fate-tumble { 0% { rotate: -9deg; translate: 0 0; } 25% { rotate: 7deg; translate: 3px -7px; } 50% { rotate: -5deg; translate: -2px 0; } 75% { rotate: 10deg; translate: -4px -5px; } 100% { rotate: -9deg; translate: 0 0; } }
+@keyframes fate-lies { from { scale: 1.28; } }
+.fate p.fate-says { max-width: min(90vw, 820px); min-height: 2.6em; color: rgb(255 255 255 / 0.9); font-size: clamp(17px, 3.4vmin, 30px); line-height: 1.3; text-wrap: balance; overflow-wrap: anywhere; opacity: 0; }
+.fate.is-said p.fate-says { opacity: 1; transition: opacity 900ms ease-out; }
+/* The death move of the player's own hero (`deathView.mts`): the page darkens, and holds out the three. */
+.death { position: absolute; inset: 0; z-index: 24; display: grid; overflow-y: auto; padding: max(18px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom)); background: radial-gradient(circle at 50% 34%, rgb(48 14 18 / 0.93), rgb(4 3 5 / 0.96) 72%); animation: stage-in 1200ms ease-in-out; }
+.death[hidden] { display: none; }
+.death-box { margin: auto; width: min(100%, 900px); display: grid; gap: 14px; justify-items: center; text-align: center; color: #f3efe9; }
+.death-box > * { margin: 0; }
+.death-title { font-family: "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia, serif; font-size: clamp(26px, 6vmin, 50px); font-weight: 600; line-height: 1.12; text-wrap: balance; overflow-wrap: anywhere; outline: none; }
+.death-about { color: rgb(255 255 255 / 0.75); font-size: 16px; }
+.death-moves { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.death-move {
+  --move: #d9a441; display: grid; align-content: start; gap: 6px; padding: 16px; border: 1px solid color-mix(in srgb, var(--move) 55%, transparent); border-radius: 14px;
+  background: rgb(10 9 12 / 0.72); color: inherit; font: inherit; font-size: 15px; line-height: 1.45; text-align: start; cursor: pointer; touch-action: manipulation;
+}
+.death-move strong { color: var(--move); font-size: 18px; }
+.death-move[data-move="blaze"] { --move: #f0873a; }
+.death-move[data-move="avoid"] { --move: #8fb3d9; }
+.death-move[aria-pressed="true"] { border-color: var(--move); background: color-mix(in srgb, var(--move) 18%, #0c0b0f); box-shadow: 0 0 0 1px var(--move); }
+.death-answers { min-height: 48px; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.death-make, .death-later, .death-step { min-height: 46px; padding: 0 22px; border: 1px solid transparent; border-radius: 12px; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; touch-action: manipulation; }
+.death-make { background: #f3efe9; color: #16110f; }
+.death-later { border-color: rgb(255 255 255 / 0.3); background: transparent; color: rgb(255 255 255 / 0.85); }
+.death-make[hidden] { display: none; }
+.death-divide { display: flex; align-items: center; gap: 16px; }
+.death-step { width: 48px; padding: 0; border-color: rgb(255 255 255 / 0.4); background: transparent; color: #fff; font-size: 22px; }
+.death-step:disabled { opacity: 0.35; cursor: default; }
+.death-split { min-width: 11em; font-size: 19px; font-variant-numeric: tabular-nums; }
+.death :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.death.is-sent .death-box { opacity: 0.55; pointer-events: none; transition: opacity 200ms; }
+@media (max-height: 460px) { .fate-art { width: 24vmin; height: 24vmin; } }
 @media (prefers-reduced-motion: reduce) {
+  .fate-die, .fate-die.lies, .person, .title-card-lines p { animation-name: stage-in; }
+  .fate-die, .fate-die.lies { animation: none; }
   .stage-title, .entrance-art, .entrance-name { animation: stage-in 300ms ease-out; }
   .hero-face img, .hero-skull, .hero-bars i { transition: none; }
 }

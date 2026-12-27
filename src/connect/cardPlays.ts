@@ -9,6 +9,7 @@
  */
 import { abilityUses, TRAIT_NAMES, writtenDice, type PriceName, type TraitName } from '../../packages/atlas-host/src/sheets/abilityText';
 import { PLAY_LIMITS, type CardBonus, type CardItem, type CardKeep, type CardPlay, type CardTrack, type CardUse } from '../../packages/atlas-host/src/sheets/cardPlay';
+import { canDie } from '../../packages/atlas-host/src/sheets/cardDeath';
 import { canRest } from '../../packages/atlas-host/src/sheets/cardRest';
 import { damageRulesIn, keepIn, switchIn, type AbilityKeep, type DamageRules } from '../../packages/atlas-host/src/sheets/diceText';
 import { boonsIn } from '../../packages/atlas-host/src/sheets/itemText';
@@ -474,6 +475,7 @@ export function findPlays(root: Element, template: unknown, gearIn: GearIn | nul
     const level = wholeNumber(valueUnder(root, /^level$/i));
     const tier = wholeNumber(valueUnder(root, /^tier$/i)) ?? (level === null ? null : tierOfLevel(level));
     if (tier !== null) play.tier = tier;
+    if (level !== null && level > 0) play.level = level;
     const track = tracks.find((candidate) => /^proficiency$/i.test(candidate.label) || candidate.key === 'proficiency');
     const base = track?.max ?? wholeNumber(valueUnder(root, /^proficiency$/i));
     if (base !== null && base > 0) play.proficiency = { base, ...(track ? { key: track.key } : {}) };
@@ -493,6 +495,7 @@ export function findPlays(root: Element, template: unknown, gearIn: GearIn | nul
     const gear = gearIn ? findGear(root, gearIn, { traits, spellcast: play.spellcast }) : [];
     if (gear.length > 0) play.gear = gear;
     if (canRest(play)) play.rests = true;
+    if (canDie(play)) play.deaths = true;
   }
   return play.tracks.length + play.bonuses.length + play.uses.length + (play.gear?.length ?? 0) > 0 ? play : undefined;
 }

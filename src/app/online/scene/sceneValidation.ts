@@ -7,7 +7,7 @@
 import {
   PLAYER_DIAGONAL_RULES, PLAYER_DRAG_DISTANCES, PLAYER_DRAWING_TYPES, PLAYER_CELL_NUMBERS, PLAYER_GRID_LINES, PLAYER_GRID_TYPES, PLAYER_HEX_NUMBERS,
   PLAYER_MEASUREMENT_MODES, PLAYER_MEASURE_EFFECTS, PLAYER_MEASURE_SHAPES, PLAYER_SIDES, PLAYER_TEXT_ALIGNS, PLAYER_UNIT_TYPES, PLAYER_WIDGET_TYPES,
-  SCENE_FIELD_KEYS, SCENE_RECORD_KEYS, type SceneFieldKey, type SceneRecordKey,
+  FATE_MOVES, SCENE_FIELD_KEYS, SCENE_RECORD_KEYS, type SceneFieldKey, type SceneRecordKey,
 } from './sceneTypes';
 import { BOARD_FOG_TILE_SCALES } from './boardTypes';
 import { MAX_UNIT_NAME } from '../../../../packages/atlas-shared/src/index';
@@ -396,16 +396,37 @@ function isPortrait(value: unknown): boolean {
 
 function isPlayerPicture(value: unknown): boolean {
   return isFields(value) && isAssetOrNone(value.asset) && isText(value.title, SCENE_LIMITS.stageText)
-    && Array.isArray(value.heroes) && value.heroes.length <= SCENE_LIMITS.stageHeroes && value.heroes.every(isPortrait);
+    && Array.isArray(value.heroes) && value.heroes.length <= SCENE_LIMITS.stageHeroes && value.heroes.every(isPortrait)
+    && optional((people) => Array.isArray(people) && people.length <= SCENE_LIMITS.stagePeople && people.every(isPerson))(value.people)
+    && optional((weather) => isFields(weather) && isText(weather.kind, 24) && ['direction', 'speed', 'density'].every((key) => Number.isFinite(weather[key])))(value.weather);
+}
+
+const isRingColor = (value: unknown): boolean => value === null || (typeof value === 'string' && HEX_COLOR.test(value));
+
+function isPerson(value: unknown): boolean {
+  return isFields(value) && isSceneId(value.id) && isAssetOrNone(value.image) && isText(value.name, SCENE_LIMITS.stageText) && isRingColor(value.ring);
+}
+
+function isPlayerCards(value: unknown): boolean {
+  return isFields(value) && Number.isSafeInteger(value.id) && (value.stays === undefined || value.stays === true)
+    && Array.isArray(value.screens) && value.screens.length <= SCENE_LIMITS.cardScreens
+    && value.screens.every((lines) => Array.isArray(lines) && lines.length <= SCENE_LIMITS.cardLines && lines.every((line) => isText(line, SCENE_LIMITS.cardText)));
+}
+
+function isPlayerFate(value: unknown): boolean {
+  return isFields(value) && Number.isSafeInteger(value.id) && isText(value.name, SCENE_LIMITS.stageText) && isAssetOrNone(value.image) && isRingColor(value.ring)
+    && FATE_MOVES.some((move) => move === value.move) && optional(inRange(SCENE_RANGES.fateDie))(value.hope) && optional(inRange(SCENE_RANGES.fateDie))(value.fear)
+    && optional(isBoolean)(value.scar);
 }
 
 function isPlayerEntrance(value: unknown): boolean {
   return isFields(value) && Number.isSafeInteger(value.id) && isAssetOrNone(value.asset) && isText(value.name, SCENE_LIMITS.stageText) && isText(value.line, SCENE_LIMITS.stageText)
-    && (value.ring === null || (typeof value.ring === 'string' && HEX_COLOR.test(value.ring)));
+    && isRingColor(value.ring) && optional(inRange(SCENE_RANGES.stageWait))(value.after);
 }
 
 function isPlayerStage(value: unknown): boolean {
-  return isFields(value) && nullable(isPlayerPicture)(value.picture) && nullable(isPlayerEntrance)(value.entrance);
+  return isFields(value) && nullable(isPlayerPicture)(value.picture) && nullable(isPlayerEntrance)(value.entrance)
+    && optional(isPlayerCards)(value.cards) && optional(isPlayerFate)(value.fate);
 }
 
 const FIELD_CHECKS: Record<SceneFieldKey, Check> = {

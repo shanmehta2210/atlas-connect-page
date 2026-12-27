@@ -38,6 +38,13 @@ describe('what a player can do on a card', () => {
     expect(play).toMatchObject({ duality: true, spellcast: 2, tier: 2, proficiency: { base: 1, key: 'proficiency' } });
   });
 
+  it('makes a death move from a hero\u2019s sheet, by its level, and from no creature\u2019s', () => {
+    expect(findPlays(root(...HERO), TEMPLATE)).toMatchObject({ deaths: true, level: 3 });
+    expect(findPlays(root(...HERO.filter((part) => !part.includes('Level'))), TEMPLATE)?.level).toBeUndefined();
+    expect(findPlays(root(...HERO.filter((part) => !part.includes('Hit Points'))), TEMPLATE)?.deaths).toBeUndefined();
+    expect(findPlays(root(track('hit_point', 'Hit Points', 5, 5)), TEMPLATE)?.deaths).toBeUndefined();
+  });
+
   it('leaves alone what the template keeps no value of, or shows the other way round', () => {
     expect(findPlays(root(track('armor', 'Armor', 4, 4), track('hope', 'Hope', 6, 2)), TEMPLATE)).toBeUndefined();
     expect(findPlays(root(...HERO), null)).toBeUndefined();

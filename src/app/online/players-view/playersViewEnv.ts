@@ -23,11 +23,15 @@ export interface PlayersViewEnv {
   handouts: Pick<Handouts, 'current' | 'show' | 'subscribe'>;
   /** Lets the GM pick an image and shows it to players. */
   pickHandout(): void;
-  stage: Pick<Stage, 'picture' | 'showPicture' | 'subscribe'>;
+  stage: Pick<Stage, 'picture' | 'showPicture' | 'people' | 'tellName' | 'removePerson' | 'cards' | 'endCards' | 'subscribe'>;
   /** Whether players hear Atlas's music. */
   music: MusicChoice;
   /** Lets the GM pick the picture of a place and lays it over the players' map. */
   pickPicture(): void;
+  /** Lets the GM pick someone's picture, and stands them in the scene. */
+  pickPerson(): void;
+  /** Opens the window title cards are written in. */
+  writeTitleCard(): void;
 }
 
 export const playersViewEnv: StoreApi<{ env: PlayersViewEnv | null }> = createStore<{ env: PlayersViewEnv | null }>(() => ({ env: null }));

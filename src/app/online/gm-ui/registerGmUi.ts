@@ -11,8 +11,8 @@ import { onlineSessionStore } from '../onlineSessionStore';
 import { ONLINE_SESSION_LABEL, PRESENT_LABEL, STOP_PRESENTING_LABEL } from '../ui/onlineCopy';
 import { presentedSceneSummaries } from '../ui/presentedSceneSummary';
 import { controlledByProvider } from './controlledByMenu';
-import { entranceProvider } from './entranceMenu';
-import type { EntranceAsked } from '../stage';
+import { entranceProvider, personProvider } from './entranceMenu';
+import type { EntranceAsked, Stage } from '../stage';
 import { hasEditTokenSections } from './editTokenSection';
 import { resourceVisibilitySection, type ResourceVisibilityMenuDeps } from './resourceVisibilitySection';
 import { mountPanel } from './mountPanel';
@@ -35,6 +35,8 @@ export interface GmUiOptions {
   openPlayersView?: () => void;
   /** Asks how a token enters before every player's eyes; without it tokens have no such menu entry. */
   askEntrance?: (from: EntranceAsked) => void;
+  /** Where the picture of a place is, for whoever the GM stands in it. */
+  stage?: Stage;
   /** What players see of each resource, set in the Edit Token dialog of a stock Atlas; without it the dialog has no such section. */
   resourceVisibility?: Pick<ResourceVisibilityMenuDeps, 'store' | 'resources'>;
 }
@@ -83,6 +85,7 @@ export function registerGmUi(atlas: GmUiAtlas, service: PanelService, options: G
     }),
     ui.addTokenMenuItems(controlledByProvider()),
     ...(options.askEntrance ? [ui.addTokenMenuItems(entranceProvider(views, options.askEntrance))] : []),
+    ...(options.stage ? [ui.addTokenMenuItems(personProvider(views, options.stage))] : []),
     ...(options.resourceVisibility && hasEditTokenSections(ui) ? [ui.addEditTokenSection(resourceVisibilitySection({ views, ...options.resourceVisibility }))] : []),
     () => panel.dispose(),
   ];

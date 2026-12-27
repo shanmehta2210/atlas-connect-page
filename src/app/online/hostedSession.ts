@@ -32,6 +32,7 @@ import type { ImageFiles, SceneSession } from './scene/sceneContracts';
 import type { TabScenes } from './atlas/tabScenes';
 import { SceneAssignments } from './split/SceneAssignments';
 import { syncSplitState } from './splitStore';
+import type { FateTold } from './stage';
 import { endPictureOnNextMap, type StageOfSession } from './stageMaps';
 import type { IdentityCrypto, TableIdentity } from './sharing/identity/identityCrypto';
 import { hostedTable, tableReissuer, type HostedTable } from './sharing/identity/reissue';
@@ -120,6 +121,8 @@ export interface OptionalParts {
     conditionText?: (name: string) => string | null;
     /** Asks the GM whether heroes may rest. */
     askRests?: AskRests;
+    /** Shows a hero's death move to everyone. */
+    tellFate?: (fate: FateTold) => void;
   }) => HostedPart & Partial<SheetRollLabels>;
   /** Players' lasers and the GM's (B7). Without it no laser is relayed. */
   laser?: (context: HostedContext) => HostedPart;
@@ -330,7 +333,7 @@ export async function hostSession(env: HostEnvironment, sharing: HostedSharingHo
   const music = env.music ? new MusicSender({ session, ...env.music }) : null;
   const rollFor = dice?.rollFor ? (player: SessionPlayer, formula: string, extras?: PlayerRollExtras): number | null => dice.rollFor?.(player, formula, extras) ?? null : null;
   const rolls = dice && 'rollDice' in dice ? dice as PlayerRolls : null;
-  const sheets = tokenControl && env.sheets ? env.sheets({ ...context, control: tokenControl.control, notify, ...(env.tableLog ? { log: env.tableLog } : {}), ...(env.conditionText ? { conditionText: env.conditionText } : {}), askRests: showRestNotice, ...(rollFor ? { rollFor } : {}), ...(rolls ? { rolls } : {}) }) : null;
+  const sheets = tokenControl && env.sheets ? env.sheets({ ...context, control: tokenControl.control, notify, ...(env.tableLog ? { log: env.tableLog } : {}), ...(env.conditionText ? { conditionText: env.conditionText } : {}), askRests: showRestNotice, ...(stage ? { tellFate: (fate: FateTold) => stage.tellFate(fate) } : {}), ...(rollFor ? { rollFor } : {}), ...(rolls ? { rolls } : {}) }) : null;
   // Players' physical sheet rolls are named from the GM's own copy of their sheets.
   dice?.useSheets?.(sheets && typeof sheets.rollLabel === 'function' ? { rollLabel: sheets.rollLabel.bind(sheets) } : null);
   const given = (list: Array<HostedPart | null>): HostedPart[] => list.filter((part): part is HostedPart => part !== null);

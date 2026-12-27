@@ -13,6 +13,19 @@ export const STOP_PICTURE_LABEL = 'Take the scene picture away: back to the map'
 export const MUSIC_OFF_LABEL = "Keep Atlas's music to myself";
 export const MUSIC_ON_LABEL = "Let players hear Atlas's music";
 export const ENTRANCE_LABEL = 'Boss entrance…';
+export const TITLE_CARD_LABEL = 'Title card…';
+export const STOP_TITLE_CARD_LABEL = 'Take the title card away';
+export const PERSON_LABEL = 'Show someone from a picture in the scene…';
+export const PERSON_IN_LABEL = 'Show in the scene';
+export const PERSON_UNKNOWN_LABEL = 'Show in the scene as "???"';
+export const PERSON_OUT_LABEL = 'Take out of the scene';
+export const PERSON_TELL_LABEL = 'Tell players the name';
+export const PERSON_HIDE_LABEL = 'Hide the name again';
+/** What the GM picks weather by. */
+export const WEATHER_NAMES = {
+  snow: 'Snow', rain: 'Rain', embers: 'Embers', sand: 'Sand', clouds: 'Cloud shadows', mist: 'Mist',
+  fireflies: 'Fireflies', leaves: 'Falling leaves', ash: 'Drifting ash', motes: 'Dust in the light',
+} as const;
 export const CLEAR_TEMPLATES_LABEL = "Clear players' templates";
 export const PRESENT_LABEL = 'Present to players';
 export const STOP_PRESENTING_LABEL = 'Stop presenting';

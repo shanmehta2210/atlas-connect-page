@@ -5,12 +5,14 @@
  * Browser only: tests fake the painter (`WeatherPainter`). Shared with the web page.
  */
 import {
-  CLOUDS_GLSL, EMBERS_GLSL, MIST_GLSL, NOISE_GLSL, RAIN_GLSL, SAND_GLSL, SNOW_GLSL, WEATHER_GLSL, type WeatherKind,
+  CLOUDS_GLSL, EMBERS_GLSL, MIST_GLSL, NOISE_GLSL, RAIN_GLSL, SAND_GLSL, SNOW_GLSL, WEATHER_GLSL,
 } from '../../../../packages/atlas-shared/src/index';
+import type { BoardWeatherKind as WeatherKind } from '../scene/boardTypes';
+import { OWN_WEATHER_GLSL } from './moreWeather';
 
 /** Each kind's look: a GLSL function `vec4 weather(vec2 p, float px)` of the place in cells and the cells a screen pixel covers. */
 const LOOKS: Readonly<Record<WeatherKind, string>> = {
-  snow: SNOW_GLSL, rain: RAIN_GLSL, embers: EMBERS_GLSL, sand: SAND_GLSL, clouds: CLOUDS_GLSL, mist: MIST_GLSL,
+  snow: SNOW_GLSL, rain: RAIN_GLSL, embers: EMBERS_GLSL, sand: SAND_GLSL, clouds: CLOUDS_GLSL, mist: MIST_GLSL, ...OWN_WEATHER_GLSL,
 };
 
 /** How much of its look the weather draws, by quality (Atlas's `WeatherDetail`): 2 at high, 1 at balanced, 0 at saver. */

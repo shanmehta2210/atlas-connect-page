@@ -56,6 +56,9 @@ import { PageToolbar } from './toolbar.mts';
 import { pictureOf } from './initiativeView.mts';
 import { PictureView } from './pictureView.mts';
 import { EntranceView } from './entranceView.mts';
+import { CardsView } from './cardsView.mts';
+import { FateView } from './fateView.mts';
+import { DeathView } from './deathView.mts';
 import { MusicView } from './musicView.mts';
 import { TextFonts } from './textFonts.mts';
 import { TurnBannerView } from './turnBannerView.mts';
@@ -261,6 +264,8 @@ const sheets = new SheetView({
   panel: element('sheet-panel'), body: element('sheet-body'), tabs: element('sheet-tabs'),
   closeButton: element('sheet-close'), toggleButton: element('sheet-button'),
   onRoll: (tokenId, roll) => acting()?.sendSheetRoll(tokenId, roll) ?? false,
+  onDying: (dying) => death.update(dying),
+  onDeath: (tokenId) => death.open(tokenId),
   // Without it a card is only read.
   ...(looking ? {} : { onPlay: (tokenId: string, play: SheetPlay) => acting()?.sendSheetPlay(tokenId, play) ?? null }),
 });
@@ -344,6 +349,7 @@ const loader: AssetLoader = new AssetLoader({
       map?.refresh();
       picture.refresh();
       entrance.refresh();
+      fate.refresh();
     });
   },
 });
@@ -471,7 +477,7 @@ const turnBanner = new TurnBannerView({
 
 /** The picture of a place the GM lays over the map, and someone's entrance over everything. */
 const picture = new PictureView({
-  panel: element('stage'), title: element('stage-title'), heroes: element('stage-heroes'),
+  panel: element('stage'), title: element('stage-title'), heroes: element('stage-heroes'), people: element('stage-people'),
   images: (id) => loader.image(id),
   onCover: (now) => {
     covered = now;
@@ -484,6 +490,12 @@ const picture = new PictureView({
 const entrance = new EntranceView({
   panel: element('entrance'), art: element('entrance-art'), name: element('entrance-name'), line: element('entrance-line'),
   images: (id) => loader.image(id),
+});
+const titleCard = new CardsView({ panel: element('title-card'), lines: element('title-card-lines') });
+const fate = new FateView({ panel: element('fate'), images: (id) => loader.image(id), onOver: () => death.open() });
+const death = new DeathView({
+  panel: element('death'), busy: () => fate.playing,
+  ask: (tokenId, play) => (acting()?.sendSheetPlay(tokenId, play) ?? null) !== null,
 });
 
 /** The GM's music, where the player hears it: the GM's own pane plays none, since Atlas does already. */
@@ -507,6 +519,8 @@ function renderScene(): void {
   }
   picture.update(shown);
   entrance.update(shown?.stage?.entrance);
+  titleCard.update(shown?.stage?.cards);
+  fate.update(shown?.stage?.fate);
   counters.show(shown?.widgets ?? []);
   // The turn banner over the table, 2D or 3D: it names the turn as it moves on, as Atlas's own player page does (nothing during a cutscene).
   turnBanner.update(cutsceneLocked ? null : shown);

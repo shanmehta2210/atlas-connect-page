@@ -340,8 +340,8 @@ export interface BoardBelow {
   tokens: BoardBelowToken[];
 }
 
-/** The kinds of weather a scene may show, as Atlas stores them (its `WEATHER_KINDS`): an id here is never renamed or removed. */
-export const BOARD_WEATHER_KINDS = ['snow', 'rain', 'embers', 'sand', 'clouds', 'mist'] as const;
+/** The kinds of weather a scene may show, as Atlas stores them (its `WEATHER_KINDS`), and Connect's own after them (`moreWeather.ts`): an id here is never renamed or removed. */
+export const BOARD_WEATHER_KINDS = ['snow', 'rain', 'embers', 'sand', 'clouds', 'mist', 'fireflies', 'leaves', 'ash', 'motes'] as const;
 export type BoardWeatherKind = (typeof BOARD_WEATHER_KINDS)[number];
 
 /**

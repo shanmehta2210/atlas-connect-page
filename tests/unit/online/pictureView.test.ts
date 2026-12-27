@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ENTRANCE_LEAVE_MS, ENTRANCE_MS, ENTRANCE_WAIT_MS, EntranceView } from '../../../online-client/entranceView.mts';
+import { PERSON_OUT_MS } from '../../../online-client/peopleRow.mts';
 import { PICTURE_FADE_MS, PictureView } from '../../../online-client/pictureView.mts';
 import type { DecodedImage } from '../../../src/app/online/assets/AssetLoader';
 import { driftOf } from '../../../src/app/online/page/pictureDrift';
@@ -33,12 +34,59 @@ describe('how a picture fills the screen', () => {
   });
 });
 
+describe('who the heroes meet in it, and its weather', () => {
+  const setup = () => {
+    const images = new Map([['harbour', decodedImage(1600, 900)], ['cliff', decodedImage(1600, 900)], ['face', decodedImage(300, 400)]]);
+    const parts = { panel: make('div'), title: make('p'), heroes: make('ul'), people: make('ul') };
+    const paints: string[] = [];
+    const disposed = vi.fn();
+    Object.defineProperties(parts.panel, { clientWidth: { value: 800 }, clientHeight: { value: 450 } });
+    const view = new PictureView({
+      ...parts, images: (id) => images.get(id) ?? null, onCover: () => {}, onOwnHero: () => {},
+      weather: { painter: (canvas) => { canvas(); return { paint: (paint) => { paints.push(`${paint.kind} ${paint.cell}`); return null; }, dispose: disposed }; }, quality: () => ({ fps: 30, detail: 1, coarseness: 1 }) },
+    });
+    const show = (extra: object, asset = 'harbour'): void => view.update(playerScene({ stage: { picture: { asset, title: '', heroes: [], ...extra }, entrance: null } }));
+    const names = (): Array<string | null> => [...parts.people.querySelectorAll('.person:not(.is-leaving) .person-name')].map((name) => name.textContent);
+    return { view, show, names, paints, disposed, ...parts };
+  };
+  const someone = (id: string, name: string, ring: string | null = '#ffffff') => ({ id, name, image: 'face', ring });
+
+  it('stands them over the heroes, tells a name when the GM does, and lets each go alone', () => {
+    const t = setup();
+    t.show({ people: [someone('a', 'Orla'), someone('b', '???', null)] });
+    expect([t.people.hidden, t.names()]).toEqual([false, ['Orla', '???']]);
+    const [first, second] = [...t.people.querySelectorAll('.person-art')];
+    expect([first!.classList.contains('is-framed'), second!.classList.contains('is-framed')]).toEqual([true, false]);
+    t.show({ people: [someone('b', 'Vesk')] });
+    expect(t.names()).toEqual(['Vesk']);
+    vi.advanceTimersByTime(PERSON_OUT_MS);
+    expect(t.people.children).toHaveLength(1);
+    t.view.update(playerScene({ stage: null }));
+    vi.advanceTimersByTime(PICTURE_FADE_MS);
+    expect([t.people.hidden, t.people.children.length]).toEqual([true, 0]);
+  });
+
+  it('has weather over the picture and never over the next one that has none', () => {
+    const t = setup();
+    const weather = { kind: 'fireflies', direction: 135, speed: 0.3, density: 0.5 };
+    t.show({ weather });
+    expect(t.paints[0]).toBe('fireflies 45');
+    expect(t.panel.querySelectorAll('.stage-weather')).toHaveLength(1);
+    // The next picture comes in under it.
+    t.show({ weather }, 'cliff');
+    expect(t.panel.lastElementChild?.className).toBe('stage-weather');
+    t.show({ weather: { ...weather, kind: 'frogs' } }, 'cliff');
+    expect(t.disposed).toHaveBeenCalledTimes(1);
+    expect(t.panel.querySelector('.stage-weather')).toBeNull();
+  });
+});
+
 describe('the picture of a place', () => {
   const setup = () => {
     const images = new Map<string, DecodedImage>();
     const covers: boolean[] = [];
     const onOwnHero = vi.fn();
-    const parts = { panel: make('div'), title: make('p'), heroes: make('ul') };
+    const parts = { panel: make('div'), title: make('p'), heroes: make('ul'), people: make('ul') };
     const view = new PictureView({ ...parts, images: (id) => images.get(id) ?? null, onCover: (now) => covers.push(now), onOwnHero });
     const scene = (asset: string | null, title = '', heroes: PlayerPortrait[] = []): PlayerScene => playerScene({ stage: asset === null ? null : { picture: { asset, title, heroes }, entrance: null } });
     return { view, images, covers, onOwnHero, scene, ...parts };

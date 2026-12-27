@@ -8,6 +8,7 @@ import { PRICE_NAMES, TRAIT_NAMES, type AbilityGain, type AbilityPrice, type Abi
 import { DIE_SIZES, type AbilityKeep, type DamageRules, type DiceAgain } from './diceText';
 import type { Boon } from './itemText';
 import { isCardRest, isRestPlay, type CardRest, type RestPlay } from './restMoves';
+import { isCardDeath, isDeathPlay, type CardDeath, type DeathPlay } from './deathMoves';
 import type { AdvantageSide } from './sheets';
 
 export const PLAY_LIMITS = {
@@ -119,10 +120,13 @@ export interface CardPlay {
   /** The trait that is. */
   casts?: TraitName;
   tier?: number;
+  level?: number;
   /** What the hero owns, where it can be put on, away or used up. */
   gear?: CardItem[];
   /** The hero can ask for a rest from the sheet (`cardRest.ts`). */
   rests?: true;
+  /** The hero makes a death move from the sheet as their last Hit Point is marked (`cardDeath.ts`). */
+  deaths?: true;
 }
 
 /** What changes as the hero plays: the token's kept value of each track, and how often each limit was used. */
@@ -136,6 +140,8 @@ export interface CardState {
   boons?: CardBoon[];
   /** The rest the hero asked for, or is taking. */
   rest?: CardRest;
+  /** Every Hit Point is marked: the death move they made, or none yet. */
+  death?: CardDeath;
 }
 
 /** What was paid for and waits for the hero's next damage roll: a Fear Die's result added to it, dice of another size for a weapon. */
@@ -173,7 +179,8 @@ export type SheetPlay =
   | { kind: 'gear'; do: 'spend'; item: string; way?: number; amount?: number }
   /** A bonus from something used up is over. */
   | { kind: 'drop'; boon: string }
-  | RestPlay;
+  | RestPlay
+  | DeathPlay;
 
 export type PlayRefusal =
   /** Used as often as its limit allows. */
@@ -606,7 +613,7 @@ export function isCardPlay(value: unknown): value is CardPlay {
     && Array.isArray(value.bonuses) && value.bonuses.length <= PLAY_LIMITS.bonuses && value.bonuses.every((bonus) => isObject(bonus) && isName(bonus.name) && isCount(bonus.value) && isFlag(bonus.experience))
     && Array.isArray(value.uses) && value.uses.length <= PLAY_LIMITS.uses && value.uses.every(isUse)
     && maybe(value.keeps, (keeps) => Array.isArray(keeps) && keeps.length <= PLAY_LIMITS.keeps && keeps.every(isKeep))
-    && isFlag(value.duality) && isFlag(value.rests)
+    && isFlag(value.duality) && isFlag(value.rests) && isFlag(value.deaths) && maybe(value.level, isPositive)
     && (value.proficiency === undefined || (isObject(value.proficiency) && isCount(value.proficiency.base) && (value.proficiency.key === undefined || isName(value.proficiency.key))))
     && maybe(value.gear, (gear) => listOf(gear, PLAY_LIMITS.items, isItem)) && maybe(value.casts, among(...TRAIT_NAMES))
     && (value.spellcast === undefined || isCount(value.spellcast)) && (value.tier === undefined || isCount(value.tier));
@@ -634,6 +641,7 @@ export function isSheetPlay(value: unknown): value is SheetPlay {
       || (value.do === 'spend' && maybe(value.way, (way) => isCount(way) && way >= 0) && maybe(value.amount, isPositive)));
     case 'drop': return isName(value.boon);
     case 'rest': return isRestPlay(value);
+    case 'death': return isDeathPlay(value);
     default: return false;
   }
 }
@@ -647,7 +655,7 @@ export function isPlayRefusal(value: unknown): value is PlayRefusal {
 export function isCardState(value: unknown): value is CardState {
   return isObject(value) && isCounts(value.marks, PLAY_LIMITS.tracks) && maybe(value.used, (used) => isCounts(used, PLAY_LIMITS.uses)) && maybe(value.kept, (kept) => isCounts(kept, PLAY_LIMITS.keeps))
     && maybe(value.next, (next) => isObject(next) && maybe(next.fear, isPositive) && maybe(next.die, isPositive) && maybe(next.weapon, isName))
-    && maybe(value.rest, isCardRest)
+    && maybe(value.rest, isCardRest) && maybe(value.death, isCardDeath)
     && maybe(value.boons, (boons) => listOf(boons, PLAY_LIMITS.boons, (boon) => isBoon(boon) && isName((boon as Rec & Boon).id) && isName((boon as Rec & Boon).name)));
 }
 

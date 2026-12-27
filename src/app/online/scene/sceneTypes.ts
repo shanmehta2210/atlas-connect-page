@@ -6,6 +6,7 @@
 import type { PlayerAreaLight } from './sceneAreaLights';
 import type { PlayerCuts } from './sceneCuts';
 import type { PlayerRanges } from './sceneRanges';
+import { DEATH_MOVES, type DeathMove } from '../../../../packages/atlas-host/src/sheets/deathMoves';
 import type { TabletopExtra } from '../../../../packages/atlas-host/src/spellMeasure';
 import type { BoardFogLook, BoardWeather } from './boardTypes';
 
@@ -570,6 +571,19 @@ export interface PlayerPicture {
   /** What it is called as it comes up; empty for nothing. */
   title: string;
   heroes: PlayerPortrait[];
+  /** Whoever the heroes meet there. */
+  people?: PlayerPerson[];
+  /** The weather over it. */
+  weather?: BoardWeather;
+}
+
+/** Someone the heroes meet in the picture of a place. */
+export interface PlayerPerson {
+  id: string;
+  image: string | null;
+  /** "???" until the GM tells it. */
+  name: string;
+  ring: string | null;
 }
 
 /** Someone's entrance: their art and name over the whole screen for a few seconds, once for each `id`. */
@@ -580,12 +594,39 @@ export interface PlayerEntrance {
   line: string;
   /** The colour of the ring around their art, `#rrggbb`; null for art shown without one. */
   ring: string | null;
+  /** How long to wait before it begins, in milliseconds: until the music that starts with it is heard. */
+  after?: number;
+}
+
+/** A title card: lines on black that come up one by one, screen after screen; once for each `id`. */
+export interface PlayerCards {
+  id: number;
+  screens: string[][];
+  /** The last screen stays until the GM takes it away. */
+  stays?: true;
+}
+
+/** What a hero does as their last Hit Point is marked. */
+export { DEATH_MOVES as FATE_MOVES, type DeathMove as FateMove };
+
+/** A hero's death move, once for each `id`: everyone sees the dice fall. */
+export interface PlayerFate {
+  id: number;
+  name: string;
+  image: string | null;
+  ring: string | null;
+  move: DeathMove;
+  hope?: number;
+  fear?: number;
+  scar?: boolean;
 }
 
 /** What the GM lays over the map (`stage.ts`). */
 export interface PlayerStage {
   picture: PlayerPicture | null;
   entrance: PlayerEntrance | null;
+  cards?: PlayerCards;
+  fate?: PlayerFate;
 }
 
 /** A note pin players may read: its place, its number or letter, and its note's title. Never the note's path. */

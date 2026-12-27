@@ -65,6 +65,12 @@ export const SCENE_LIMITS = {
   stageHeroes: 12,
   /** The name of a place, and the name and line of an entrance. */
   stageText: 120,
+  /** Who the heroes meet in a picture. */
+  stagePeople: 8,
+  /** A title card: its screens, the lines of one and the letters of a line. */
+  cardScreens: 12,
+  cardLines: 8,
+  cardText: 240,
 } as const;
 
 type Range = readonly [min: number, max: number];
@@ -111,4 +117,8 @@ export const SCENE_RANGES = {
   stepMultiple: [0, 100],
   /** How often a token was hit while its players had the scene. */
   hits: [0, 1_000_000],
+  /** How long an entrance waits for its music, in milliseconds. */
+  stageWait: [0, 6_000],
+  /** What a die of a death move can show. */
+  fateDie: [1, 12],
 } as const satisfies Record<string, Range>;

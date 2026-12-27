@@ -247,7 +247,7 @@ export function sceneContext(
     ...(options.resourceVisibility ? { resourceShows: options.resourceVisibility.forMap(mapPath) } : {}),
     conditions: options.conditions?.(mapPath) ?? [],
     ...(options.handout ? { handout: options.handout.current() } : {}),
-    ...(options.stage ? { stage: { picture: options.stage.picture(), entrance: options.stage.entrance() } } : {}),
+    ...(options.stage ? { stage: { picture: options.stage.picture(), entrance: options.stage.entrance(), people: options.stage.people(), cards: options.stage.cards(), fate: options.stage.fate() } } : {}),
     ...(initiativeRules && { initiativeRules }),
     ...(options.minis ? { minis: options.minis.forMap(mapPath) } : {}),
     ...(options.isHero ? { isHero: heroesOf(snapshot, options.isHero, movement ?? null) } : {}),

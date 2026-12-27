@@ -19,6 +19,8 @@ import type { StockValues } from '../../../connect/stockValues';
 import type { SessionPlayer } from '../GmSession';
 import { RateLimit } from '../rateLimit';
 import type { PlayerRollExtras, PlayerRolls } from './DiceHost';
+import type { FateTold } from '../stage';
+import { SheetDeaths } from './SheetDeaths';
 import { SheetRests, type AskRests } from './SheetRests';
 
 /** A token a player acts for: what its card offers, and where its values are kept. */
@@ -41,6 +43,8 @@ export interface PlayedToken {
   values: unknown;
   viewId: string;
   mapPath: string;
+  /** What the table sees of the hero: the vault path of their art, their name and their ring. */
+  shown?: { path: string | null; name: string; ring: string | null };
 }
 
 export interface SheetPlaysOptions {
@@ -58,6 +62,8 @@ export interface SheetPlaysOptions {
   log?(note: TableNote): void;
   /** Asks the GM whether heroes may rest; without it none can from their sheet. */
   askRests?: AskRests | null;
+  /** Shows a hero's death move to everyone. */
+  tellFate?(fate: FateTold): void;
   /** The token as it is now, for what the GM allows later; null where its player cannot act for it. */
   tokenNow?(playerId: string, tokenId: string): PlayedToken | null;
   /** The player's sheet changed without a request of theirs. */
@@ -113,6 +119,7 @@ export class SheetPlays {
   private readonly saying = new RateLimit(3);
   private readonly numbers: HeroNumbers;
   private readonly resting: SheetRests;
+  private readonly dying: SheetDeaths;
 
   constructor(private readonly options: SheetPlaysOptions) {
     this.numbers = options.kept ?? heroNumbers();
@@ -126,6 +133,15 @@ export class SheetPlays {
       over: ({ hero, play }, rest) => this.restOver(hero, play, rest),
       say: (player, text) => this.say(player, text),
       changed: (playerId) => options.changed?.(playerId),
+    });
+    this.dying = new SheetDeaths({
+      stateOf: (token) => this.stateOf(token),
+      keep: (token, marks) => this.keep(token, marks) === null,
+      canKeep: (token, marks) => this.canKeep(token, marks),
+      roll: (player, formula, extras) => this.rolls(player, formula, extras),
+      rolls: options.rolls ?? null,
+      tell: (fate) => options.tellFate?.(fate),
+      say: (player, text, token) => this.say(player, text, token),
     });
   }
 
@@ -141,6 +157,7 @@ export class SheetPlays {
     this.paid.clear();
     this.boons.clear();
     this.resting.forget();
+    this.dying.forget();
   }
 
   /** What the token keeps of its card's tracks now, and how often its limits were used. */
@@ -158,7 +175,8 @@ export class SheetPlays {
     const next = this.nextOf(hero);
     const boons = this.boons.get(hero) ?? [];
     const rest = this.resting.restOf(hero);
-    return { marks, ...(used.length > 0 ? { used: Object.fromEntries(used) } : {}), ...(kept.length > 0 ? { kept: Object.fromEntries(kept) } : {}), ...(next ? { next } : {}), ...(boons.length > 0 ? { boons: [...boons] } : {}), ...(rest ? { rest } : {}) };
+    const death = this.dying.deathOf(token, { marks });
+    return { marks, ...(used.length > 0 ? { used: Object.fromEntries(used) } : {}), ...(kept.length > 0 ? { kept: Object.fromEntries(kept) } : {}), ...(next ? { next } : {}), ...(boons.length > 0 ? { boons: [...boons] } : {}), ...(rest ? { rest } : {}), ...(death ? { death } : {}) };
   }
 
   /** What the hero's next damage gets. A Fear Die's result is that of one roll, and dice paid for before an attack are for that attack. */
@@ -238,6 +256,7 @@ export class SheetPlays {
         return null;
       }
       case 'rest': return this.resting.apply(player, token, asked);
+      case 'death': return this.dying.apply(player, token, asked);
       // The hero's note is changed first (`mayGear`, `geared`).
       case 'gear': return { reason: 'no' };
     }

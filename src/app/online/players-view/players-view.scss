@@ -73,6 +73,42 @@
 
 .atlas-connect-view__line { color: var(--text-muted); }
 
+.atlas-connect-view__people {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--divider-color);
+  background: var(--background-secondary);
+  font-size: var(--font-ui-small);
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .is-unknown {
+    color: var(--text-muted);
+    font-style: italic;
+  }
+
+  svg {
+    width: var(--icon-xs);
+    height: var(--icon-xs);
+  }
+}
+
+.atlas-connect-title-card {
+  width: 100%;
+  min-height: 9em;
+  margin-bottom: var(--size-4-3);
+  resize: vertical;
+}
+
 .atlas-connect-view__stage {
   position: relative;
   flex: 1;
