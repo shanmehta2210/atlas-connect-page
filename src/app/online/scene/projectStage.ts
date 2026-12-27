@@ -46,7 +46,7 @@ export function projectStage(given: GivenStage, portraits: () => PlayerPortrait[
     ...(cards ? { cards: { id: cards.id, screens: cards.screens, ...(cards.stays ? { stays: true as const } : {}) } } : {}),
     ...(fate ? { fate: {
       id: fate.id, name: text(fate.name), image: fate.path === null ? null : assets.idFor(fate.path), ring: ringOf(fate.ring), move: fate.move,
-      ...(fate.hope === undefined ? {} : { hope: fate.hope }), ...(fate.fear === undefined ? {} : { fear: fate.fear }), ...(fate.scar === undefined ? {} : { scar: fate.scar }),
+      ...(fate.hope === undefined ? {} : { hope: fate.hope }), ...(fate.fear === undefined ? {} : { fear: fate.fear }),
     } } : {}),
   };
 }
@@ -54,16 +54,23 @@ export function projectStage(given: GivenStage, portraits: () => PlayerPortrait[
 /** What a token had left of what defeats it when a scene was last worked out, and how often it lost some since. */
 export interface HitRecord { left: number; most: number; times: number }
 
+/** Where a hero's Hit Points are kept on their token: a field of their sheet, which the collection need not know. */
+export interface WoundTrack { key: string; max: number; counts: 'up' | 'down' }
+
 /**
  * How often `token` lost some of what defeats it (its hit points) while this scene's players had it: a page shows a jolt
  * each time the number grows. It tells that the token was hit, never how hard or what it has left, so it goes out whether
- * players see the resource or not. A maximum that changed (another stat block, a level) is no hit.
+ * players see the resource or not. A maximum that changed (another stat block, a level) is no hit. A hero is hit where
+ * their sheet marks it (`wounds`): the collection's own HP is a monster's, and their token may have none.
  */
-export function countHits(records: Map<string, HitRecord>, id: string, token: ResourceHolder, definitions: readonly ResourceDefinition[]): number {
-  const definition = definitions.find((each) => each.defeatedWhenSpent === true && each.direction !== 'static' && token.resources?.[each.key] !== undefined);
-  const value = definition ? token.resources?.[definition.key] : undefined;
-  if (!definition || !value || !Number.isFinite(value.current) || !Number.isFinite(value.max)) return records.get(id)?.times ?? 0;
-  const left = definition.direction === 'drains' ? value.current : value.max - value.current;
+export function countHits(records: Map<string, HitRecord>, id: string, token: ResourceHolder, definitions: readonly ResourceDefinition[], wounds: WoundTrack | null = null): number {
+  const definition = wounds ? undefined : definitions.find((each) => each.defeatedWhenSpent === true && each.direction !== 'static' && token.resources?.[each.key] !== undefined);
+  const key = wounds?.key ?? definition?.key;
+  // A sheet nobody marked anything on yet has no value: all of it is left.
+  const value = key === undefined ? undefined : token.resources?.[key] ?? (wounds ? { current: wounds.counts === 'down' ? wounds.max : 0, max: wounds.max } : undefined);
+  if (!value || !Number.isFinite(value.current) || !Number.isFinite(value.max)) return records.get(id)?.times ?? 0;
+  const drains = wounds ? wounds.counts === 'down' : definition?.direction === 'drains';
+  const left = drains ? value.current : value.max - value.current;
   const before = records.get(id);
   const times = (before?.times ?? 0) + (before && before.most === value.max && left < before.left ? 1 : 0);
   if (!before || before.left !== left || before.most !== value.max) records.set(id, { left, most: value.max, times });

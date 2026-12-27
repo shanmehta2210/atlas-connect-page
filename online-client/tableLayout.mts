@@ -17,10 +17,13 @@ export interface SidePanel {
 export const PHONE_WIDTH = 720;
 /** The least of the map that stays between the panels. */
 const LEAST_ROOM = 340;
-/** From this room on the other buttons stand beside the toolbar, not over it. */
+/** From this room on the other buttons stand beside the toolbar; with less, all are one row (`PageToolbar.setRow`). A finger's are larger. */
 const WIDE_ROOM = 840;
+const WIDE_ROOM_TOUCH = 1000;
 /** And what those take of it, on both sides of the toolbar in its middle. */
 const BESIDE_TOOLBAR = 480;
+
+const coarsePointer = (): boolean => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
 
 export class TableLayout {
   private readonly observer: MutationObserver;
@@ -31,6 +34,9 @@ export class TableLayout {
   /** What the panels leave of the window's width, and what of that the toolbar may have. */
   room = 0;
   toolbarRoom = 0;
+  /** Whether the other buttons stand beside the toolbar, and whether they are the tabs under a phone's open panel. */
+  wide = false;
+  tabs = false;
 
   /** `changed`: the room is another, after the page has it. */
   constructor(private readonly table: HTMLElement, private readonly panels: readonly SidePanel[], private readonly changed: () => void = () => undefined) {
@@ -74,9 +80,10 @@ export class TableLayout {
     // Alone, a panel may lie over nearly all of a narrow window.
     this.room = Math.max(0, width - side - end);
     for (const [name, value] of [['--side', side], ['--end', end], ['--room', this.room]] as const) table.style.setProperty(name, `${value}px`);
-    const wide = this.room >= WIDE_ROOM;
-    this.toolbarRoom = wide ? this.room - BESIDE_TOOLBAR : this.room;
-    table.classList.toggle('is-wide', wide);
+    this.wide = this.room >= (coarsePointer() ? WIDE_ROOM_TOUCH : WIDE_ROOM);
+    this.tabs = phone && this.open.length > 0;
+    this.toolbarRoom = this.wide ? this.room - BESIDE_TOOLBAR : this.room;
+    table.classList.toggle('is-wide', this.wide);
     this.settling = false;
     this.changed();
   }

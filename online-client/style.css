@@ -141,23 +141,28 @@ button:disabled { opacity: 0.5; cursor: default; }
 }
 /* The GM's music: how loud, above its button. */
 .music-panel {
-  position: absolute; right: 0; bottom: calc(100% + 10px); z-index: 3; width: min(260px, calc(100vw - 24px)); padding: 6px 12px 6px 6px;
+  position: absolute; right: 0; bottom: calc(100% + 10px); z-index: 3; width: min(260px, calc(100vw - 24px)); padding: 6px 14px 6px 6px;
   background: var(--card); border: var(--panel-border) solid var(--border); border-radius: var(--panel-radius); box-shadow: var(--shadow);
 }
 .music-panel[hidden], .music-button[hidden] { display: none; }
 .music-row { display: flex; align-items: center; gap: 6px; }
-.music-row input { flex: 1; min-width: 0; height: 28px; margin: 0; accent-color: var(--accent); }
+/* A slider is a bar filled up to its knob, from one end of its place to the other (`slider.mts` tells how far it is). Without the padding and the frame
+   the page gives what is typed into, which cut its ends off. */
+input[type="range"] { min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; accent-color: var(--accent); }
+.bar-slider { --bar: 18px; --at: calc(var(--bar) / 2 + var(--fill, 0) * (100% - var(--bar))); appearance: none; -webkit-appearance: none; height: var(--tool-size); cursor: pointer; }
+.bar-slider::-webkit-slider-runnable-track { height: var(--bar); border-radius: 999px; background: linear-gradient(to right, var(--accent) var(--at), var(--slider-rest) var(--at)); }
+.bar-slider::-moz-range-track { height: var(--bar); border-radius: 999px; background: linear-gradient(to right, var(--accent) var(--at), var(--slider-rest) var(--at)); }
+.bar-slider::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: var(--bar); height: var(--bar); border: 4px solid var(--accent); border-radius: 50%; background: #fff; }
+.bar-slider::-moz-range-thumb { box-sizing: border-box; width: var(--bar); height: var(--bar); border: 4px solid var(--accent); border-radius: 50%; background: #fff; }
+.bar-slider:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
+.music-row input { flex: 1; min-width: 0; }
 .music-row input:disabled { opacity: 0.4; }
 .music-note { margin: 4px 0 4px 6px; font-size: 13px; color: var(--muted); }
 .music-note[hidden] { display: none; }
 .top-actions { position: absolute; right: calc(var(--end) + max(12px, env(safe-area-inset-right))); bottom: max(12px, env(safe-area-inset-bottom)); }
-/* Their icons are for where there is no room for their words. While the view follows the GM, only the way to one's own token is of use. */
+/* How the map is looked at: beside the toolbar where there is room, else part of its row. While the view follows the GM, only the way to one's own token is of use. */
 .view-buttons.is-following > :not(#locate-token) { display: none; }
-.view-buttons .tool-icon { display: none; }
-.view-buttons {
-  position: absolute; left: calc(var(--side) + max(12px, env(safe-area-inset-left))); bottom: max(12px, env(safe-area-inset-bottom));
-  display: flex; gap: var(--gap);
-}
+.view-buttons { position: absolute; left: calc(var(--side) + max(12px, env(safe-area-inset-left))); bottom: max(12px, env(safe-area-inset-bottom)); }
 
 /* The GM's counters: Fear as a row of its tokens on a dark pill of its own, whatever the page's colours, the rest as small
    dials. Nothing here takes a finger: the map can be moved through it. */
@@ -215,14 +220,30 @@ button:disabled { opacity: 0.5; cursor: default; }
 }
 /* The toolbar in the middle leaves the buttons beside it their place (`BESIDE_TOOLBAR`). */
 .table.is-wide .toolbar { max-width: calc(var(--room) - 480px); }
-/* No room beside the toolbar: a row of its own over it, with its buttons as their icons. */
-.table:not(.is-wide) :is(.top-actions, .view-buttons) { bottom: var(--row-bottom); }
-.table:not(.is-wide) .view-buttons > button {
-  width: var(--toolbar-height); height: var(--toolbar-height); padding: 0; display: grid; place-items: center; border-radius: var(--panel-radius); box-shadow: var(--shadow);
+/* No room beside it: all that is pressed is one row, which scrolls under a finger, and only the menu keeps its corner. What is used most comes first
+   (`main.mts`); an edge fades where there is more. Its menus stand over it by themselves, as a row that scrolls would cut them off (`keepMenuInside`). */
+.toolbar.is-row {
+  justify-self: start; margin-left: calc(var(--side) + max(12px, env(safe-area-inset-left))); margin-right: 0; gap: 4px;
+  max-width: calc(var(--room) - var(--toolbar-height) - var(--inset) - max(12px, env(safe-area-inset-left)) - max(12px, env(safe-area-inset-right)));
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none;
 }
-.table:not(.is-wide) .view-buttons .tool-icon { display: block; width: 20px; height: 20px; }
-.table:not(.is-wide) .view-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.table:not(.is-wide) .dice-tray { margin-bottom: calc(var(--row-bottom) + var(--toolbar-height) + var(--inset)); }
+.toolbar.is-row::-webkit-scrollbar { display: none; }
+.toolbar.is-row > * { flex: none; }
+.toolbar.is-row .tool-button .tool-icon { width: 20px; height: 20px; }
+.toolbar.is-row .view-buttons { position: static; padding: 0; gap: 4px; background: none; border: 0; border-radius: 0; box-shadow: none; }
+.toolbar.is-row .toolbar-group { padding-left: 4px; gap: 4px; }
+.toolbar.is-row .toolbar-menu { position: fixed; left: var(--menu-left, 12px); right: auto; bottom: var(--menu-bottom, 90px); translate: none; }
+.toolbar.is-row [data-label]::after { display: none; }
+.toolbar.is-row::before, .toolbar.is-row::after {
+  content: ""; position: sticky; z-index: 1; flex: none; align-self: stretch; width: 26px; margin-block: calc(-1 * var(--inset)); pointer-events: none; opacity: 0; transition: opacity 160ms;
+}
+.toolbar.is-row::before { left: calc(-1 * var(--inset)); margin-right: -30px; background: linear-gradient(to right, var(--card), transparent); }
+.toolbar.is-row::after { right: calc(-1 * var(--inset)); margin-left: -30px; background: linear-gradient(to left, var(--card), transparent); }
+.toolbar.is-row.has-before::before, .toolbar.is-row.has-after::after { opacity: 1; }
+/* What was opened last lies on top of the dice tray. */
+.toolbar:has(.toolbar-menu:not([hidden])), .top-actions:has(.music-panel:not([hidden])) { z-index: 3; }
+/* Where the toolbar itself is put away, what else is pressed keeps its place over where it was. */
+.table:not(.is-wide, .is-row, .is-looking) :is(.top-actions, .view-buttons) { bottom: var(--row-bottom); }
 
 /* The menu: a side panel, a bottom sheet on narrow screens. */
 .menu {
@@ -249,7 +270,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 :root {
   --panel-radius: 24px; --panel-border: 1.5px; --inset: 8px;
   --inset-radius: calc(var(--panel-radius) - var(--panel-border) - var(--inset));
-  --tool-size: 36px; --hover: rgba(127, 127, 127, 0.16); --shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  --tool-size: 36px; --hover: rgba(127, 127, 127, 0.16); --slider-rest: rgba(127, 127, 127, 0.3); --shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
   --toolbar-height: calc(var(--tool-size) + 2 * var(--inset) + 2 * var(--panel-border));
 }
 /* Atlas's 36 px controls grow to the page's 44 px touch targets on phones. */
@@ -746,7 +767,7 @@ button.sheet-condition[aria-expanded='true']::after { margin-top: 3px; transform
   --top-height: calc(max(12px, env(safe-area-inset-top)) + var(--toolbar-height));
   --initiative-top: calc(var(--top-height) + var(--gap));
   --initiative-height: calc(96px * var(--atlas-player-initiative-scale));
-  /* Where the row of buttons over the toolbar stands, when there is one. */
+  /* Right over the toolbar. */
   --row-bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--toolbar-height) + var(--inset));
 }
 @media (max-width: 600px) { .table { --atlas-player-initiative-scale: 0.8; } }
@@ -862,7 +883,7 @@ button.sheet-condition[aria-expanded='true']::after { margin-top: 3px; transform
 .menu-slider-head { display: flex; align-items: center; justify-content: space-between; }
 .menu-slider-head .menu-label { padding: 0; }
 .menu-slider-value { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.menu-slider input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
+.menu-slider input { width: 100%; height: 28px; }
 
 /* Tabletop's 3D board, where the 2D map is, while the GM offers it. */
 #map[hidden] { display: none; }
@@ -999,14 +1020,13 @@ button.sheet-condition[aria-expanded='true']::after { margin-top: 3px; transform
 /* Along its foot: the heroes, round, in their token's ring, over the toolbar and the buttons beside it, and over them whoever they meet. */
 .stage-foot {
   grid-row: 2; grid-column: 1; z-index: 1; align-self: end; justify-self: center; pointer-events: none; display: grid; justify-items: center; gap: clamp(10px, 2.4vmin, 26px);
-  margin: 0 var(--end) calc(var(--row-bottom) + var(--toolbar-height) + var(--inset)) var(--side); padding: 0 12px;
+  margin: 0 var(--end) calc(var(--row-bottom) + var(--inset)) var(--side); padding: 0 12px;
 }
 .stage-foot [hidden] { display: none; }
 .stage-heroes, .stage-people { margin: 0; padding: 0; list-style: none; }
 .stage-heroes {
   display: flex; flex-wrap: wrap-reverse; justify-content: center; gap: 10px clamp(8px, 1.6vw, 22px); animation: stage-in 900ms 300ms ease-in-out backwards;
 }
-.table.is-wide .stage-foot { margin-bottom: calc(var(--row-bottom) + var(--inset)); }
 .stage-people {
   --person: clamp(68px, min(27vmin, calc((92vw - 40px) / var(--people, 1) - 18px)), 236px);
   display: flex; flex-wrap: wrap; justify-content: center; align-items: end; gap: 10px clamp(10px, 2vw, 30px);
@@ -1065,7 +1085,7 @@ button.hero-face:focus-visible { outline-width: 4px; }
 @keyframes card-line { from { opacity: 0; translate: 0 8px; } }
 
 @property --tone { syntax: "<color>"; inherits: true; initial-value: #8d93a0; }
-/* A hero's death move (`fateView.mts`): their art goes pale in the dark, the dice tumble, and it is said what they mean. */
+/* A hero's death move (`fateView.mts`): their art goes pale in the dark, the dice tumble, and a word says which it is. */
 .fate {
   --hope: #e9b949; --fear: #9d7bea; --tone: #8d93a0;
   position: absolute; inset: 0; z-index: 26; display: grid; place-content: center; justify-items: center; gap: clamp(8px, 2.2vmin, 22px); padding: 20px; text-align: center; overflow: hidden;
@@ -1082,7 +1102,7 @@ button.hero-face:focus-visible { outline-width: 4px; }
 .fate-art.is-framed { box-sizing: border-box; border: clamp(3px, 0.7vmin, 6px) solid var(--ring); border-radius: 50%; background: #14151a; }
 .fate:is(.is-glory, .is-stays, .is-critical) .fate-art { filter: none; }
 .fate.is-dies .fate-art { filter: grayscale(1) brightness(0.32); }
-.fate-title { max-width: 92vw; font-family: "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia, serif; font-size: clamp(26px, 6.4vmin, 62px); line-height: 1.1; letter-spacing: 0.03em; text-wrap: balance; overflow-wrap: anywhere; }
+.fate-name, .fate p.fate-says { max-width: 92vw; font-family: "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia, serif; font-size: clamp(26px, 6.4vmin, 62px); line-height: 1.1; letter-spacing: 0.03em; text-wrap: balance; overflow-wrap: anywhere; }
 .fate-dice { display: flex; gap: clamp(18px, 6vmin, 64px); }
 .fate-die { position: relative; width: clamp(92px, 21vmin, 190px); aspect-ratio: 1; display: grid; place-items: center; color: var(--die); animation: fate-tumble 420ms linear infinite; }
 .fate-die.is-hope { --die: var(--hope); }
@@ -1092,40 +1112,35 @@ button.hero-face:focus-visible { outline-width: 4px; }
 .fate-top { fill: color-mix(in srgb, var(--die) 38%, #101016); stroke: var(--die); stroke-width: 1.4; stroke-linejoin: round; }
 .fate-edge { stroke: var(--die); stroke-width: 1.4; }
 .fate-face { position: relative; font-size: clamp(28px, 7vmin, 62px); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
-.fate .fate-of { position: absolute; top: calc(100% + 6px); color: var(--die); font-size: clamp(13px, 2.2vmin, 19px); font-weight: 600; letter-spacing: 0.08em; }
-.fate-dice + .fate-says { margin-top: clamp(26px, 4.6vmin, 46px); }
 .fate-die.lies { animation: fate-lies 520ms cubic-bezier(0.2, 1.6, 0.4, 1); }
 .fate-die.lies .fate-body { filter: drop-shadow(0 0 16px color-mix(in srgb, var(--die) 60%, transparent)); }
 .fate.is-said.is-dies .fate-die.is-hope, .fate.is-said.is-stays .fate-die.is-fear { opacity: 0.4; transition: opacity 700ms; }
 @keyframes fate-tumble { 0% { rotate: -9deg; translate: 0 0; } 25% { rotate: 7deg; translate: 3px -7px; } 50% { rotate: -5deg; translate: -2px 0; } 75% { rotate: 10deg; translate: -4px -5px; } 100% { rotate: -9deg; translate: 0 0; } }
 @keyframes fate-lies { from { scale: 1.28; } }
-.fate p.fate-says { max-width: min(90vw, 820px); min-height: 2.6em; color: rgb(255 255 255 / 0.9); font-size: clamp(17px, 3.4vmin, 30px); line-height: 1.3; text-wrap: balance; overflow-wrap: anywhere; opacity: 0; }
+.fate p.fate-says { min-height: 1.1em; color: color-mix(in srgb, var(--tone) 55%, #fff); opacity: 0; }
+.fate.is-dies p.fate-says { color: color-mix(in srgb, var(--fear) 75%, #fff); }
 .fate.is-said p.fate-says { opacity: 1; transition: opacity 900ms ease-out; }
 /* The death move of the player's own hero (`deathView.mts`): the page darkens, and holds out the three. */
 .death { position: absolute; inset: 0; z-index: 24; display: grid; overflow-y: auto; padding: max(18px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom)); background: radial-gradient(circle at 50% 34%, rgb(48 14 18 / 0.93), rgb(4 3 5 / 0.96) 72%); animation: stage-in 1200ms ease-in-out; }
 .death[hidden] { display: none; }
-.death-box { margin: auto; width: min(100%, 900px); display: grid; gap: 14px; justify-items: center; text-align: center; color: #f3efe9; }
+.death-box { margin: auto; width: min(100%, 900px); display: grid; gap: clamp(18px, 5vmin, 40px); justify-items: center; text-align: center; color: #f3efe9; }
 .death-box > * { margin: 0; }
 .death-title { font-family: "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia, serif; font-size: clamp(26px, 6vmin, 50px); font-weight: 600; line-height: 1.12; text-wrap: balance; overflow-wrap: anywhere; outline: none; }
-.death-about { color: rgb(255 255 255 / 0.75); font-size: 16px; }
 .death-moves { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
 .death-move {
-  --move: #d9a441; display: grid; align-content: start; gap: 6px; padding: 16px; border: 1px solid color-mix(in srgb, var(--move) 55%, transparent); border-radius: 14px;
-  background: rgb(10 9 12 / 0.72); color: inherit; font: inherit; font-size: 15px; line-height: 1.45; text-align: start; cursor: pointer; touch-action: manipulation;
+  --move: #d9a441; min-height: clamp(64px, 14vmin, 120px); padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--move) 55%, transparent); border-radius: 14px;
+  background: rgb(10 9 12 / 0.72); color: var(--move); font-family: "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia, serif; font-size: clamp(20px, 3.6vmin, 30px); font-weight: 600;
+  letter-spacing: 0.02em; cursor: pointer; touch-action: manipulation; transition: opacity 300ms, background 300ms;
 }
-.death-move strong { color: var(--move); font-size: 18px; }
 .death-move[data-move="blaze"] { --move: #f0873a; }
 .death-move[data-move="avoid"] { --move: #8fb3d9; }
-.death-move[aria-pressed="true"] { border-color: var(--move); background: color-mix(in srgb, var(--move) 18%, #0c0b0f); box-shadow: 0 0 0 1px var(--move); }
-.death-answers { min-height: 48px; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
-.death-make, .death-later, .death-step { min-height: 46px; padding: 0 22px; border: 1px solid transparent; border-radius: 12px; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; touch-action: manipulation; }
+.death-move[aria-pressed="true"] { border-color: var(--move); background: color-mix(in srgb, var(--move) 18%, #0c0b0f); box-shadow: 0 0 0 1px var(--move), 0 0 34px color-mix(in srgb, var(--move) 35%, transparent); }
+.death-moves:has([aria-pressed="true"]) .death-move[aria-pressed="false"] { opacity: 0.45; }
+.death-answers { display: grid; justify-items: center; gap: 12px; }
+.death-make, .death-later { min-height: 46px; padding: 0 22px; border: 1px solid transparent; border-radius: 12px; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; touch-action: manipulation; }
 .death-make { background: #f3efe9; color: #16110f; }
+.death-make:disabled { visibility: hidden; }
 .death-later { border-color: rgb(255 255 255 / 0.3); background: transparent; color: rgb(255 255 255 / 0.85); }
-.death-make[hidden] { display: none; }
-.death-divide { display: flex; align-items: center; gap: 16px; }
-.death-step { width: 48px; padding: 0; border-color: rgb(255 255 255 / 0.4); background: transparent; color: #fff; font-size: 22px; }
-.death-step:disabled { opacity: 0.35; cursor: default; }
-.death-split { min-width: 11em; font-size: 19px; font-variant-numeric: tabular-nums; }
 .death :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .death.is-sent .death-box { opacity: 0.55; pointer-events: none; transition: opacity 200ms; }
 @media (max-height: 460px) { .fate-art { width: 24vmin; height: 24vmin; } }

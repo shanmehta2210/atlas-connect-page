@@ -76,6 +76,8 @@ const rememberName = element<HTMLInputElement>('remember-name');
 const status = element<HTMLParagraphElement>('status');
 const waitingLoader = element<HTMLElement>('loader');
 const table = element<HTMLElement>('table');
+/** Where the side panels leave room; the map asks for it as it starts, before there is one. */
+let layout: TableLayout | null = null;
 const connection = element<HTMLElement>('connection');
 const reconnectButton = element<HTMLButtonElement>('reconnect-button');
 const rejoinButton = element<HTMLButtonElement>('rejoin-button');
@@ -154,6 +156,7 @@ const map: SceneSwitch | null = surface
     // Through a token's eyes, Tabletop's spell toolbar takes the place of the page's.
     onSeeing: (seeing) => {
       element('toolbar').hidden = seeing || cutsceneLocked;
+      arrange();
       // Follow GM and Fit map move a camera the eyes do not use.
       element('view-buttons').style.display = seeing ? 'none' : '';
     },
@@ -205,6 +208,7 @@ const map: SceneSwitch | null = surface
         table.classList.toggle('is-cutscene', locked);
         if (locked) setDiceOpen(false);
         element('toolbar').hidden = locked;
+        arrange();
       },
     },
     viewButtons: element('view-buttons'),
@@ -279,7 +283,6 @@ const diceLog = new DiceLogView({
     return thrown;
   },
 });
-let layout: TableLayout | null = null;
 const toolbar = new PageToolbar({
   root: element('toolbar'),
   onTool: (tool) => map?.selectTool(tool),
@@ -304,7 +307,30 @@ layout = new TableLayout(table, [
   { element: element<HTMLElement>('note-panel'), at: 'left', over: sheetPanel, close: () => element('note-close').click() },
   { element: element<HTMLElement>('dice-log'), at: 'left', close: () => diceLog.setOpen(false) },
   { element: element<HTMLElement>('menu'), at: 'right', close: () => menu.setOpen(false) },
-], () => toolbar.fit());
+], () => {
+  arrange();
+  toolbar.fit();
+});
+/** The buttons that stand beside the toolbar where there is room, in the order they have there, and where that is. */
+const besides = [
+  { home: element('view-buttons').parentElement!, before: element('view-buttons').nextElementSibling, buttons: [element('view-buttons')] },
+  { home: element('menu-button').parentElement!, before: element('menu-button'), buttons: ['music-button', 'dice-log-button', 'sheet-button', 'handout-button'].map((id) => element<HTMLElement>(id)) },
+];
+/** On a narrow screen everything but the menu is one row that scrolls, what is used most first; not while the toolbar is put away or a phone's panel has the buttons as its tabs. */
+function arrange(): void {
+  const row = layout !== null && !layout.wide && !layout.tabs && !looking && !element('toolbar').hidden;
+  if (row === table.classList.contains('is-row')) return;
+  table.classList.toggle('is-row', row);
+  const focused = document.activeElement;
+  if (row) toolbar.setRow(['move', element('sheet-button'), 'measure', 'dice', element('dice-log-button'), 'template', element('music-button'), element('view-buttons'), element('handout-button')]);
+  else {
+    for (const { home, before, buttons } of besides) for (const button of buttons) home.insertBefore(button, before);
+    toolbar.setRow(null);
+  }
+  // A button that is moved loses the keyboard's focus.
+  if (focused instanceof HTMLElement && focused !== document.activeElement && focused.isConnected) focused.focus({ preventScroll: true });
+}
+arrange();
 let assetsFrame: number | null = null;
 /** A phone's or tablet's page decodes no picture larger than this (`decodeImage`). */
 const PHONE_PICTURE_SIDE = 4096;

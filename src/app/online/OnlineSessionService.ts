@@ -18,7 +18,7 @@ import type { PresentedSceneSource } from './atlas/presentedSource';
 import type { TabScenes } from './atlas/tabScenes';
 import type { ImageFiles } from './scene/sceneContracts';
 import type { LightingSource } from './scene/sceneLighting';
-import type { DiceLookSource, BoardSource, MiniSource, PlayerViewSettingsSource } from './scene/sceneSources';
+import type { DiceLookSource, BoardSource, MiniSource, PlayerViewSettingsSource, SceneProjectionOptions } from './scene/sceneSources';
 import type { ProjectedMovement } from './scene/projectForPlayers';
 import { webIdentityCrypto, type IdentityCrypto, type TableIdentity } from './sharing/identity/identityCrypto';
 import type { HostedTable } from './sharing/identity/reissue';
@@ -66,6 +66,8 @@ export interface Deps extends OptionalParts {
   initiativeRules?: (mapPath: string | null) => InitiativeRules;
   /** Tells when those resources or rules may have changed. */
   watchResources?: (listener: () => void) => () => void;
+  /** Where a hero's sheet marks their Hit Points: players see a hit land on their token. */
+  woundsOf?: SceneProjectionOptions['woundsOf'];
   /** The dice look of a map's collection (Atlas's `dice.lookFor`, API 1.18), sent to players; without it none is. */
   diceLook?: DiceLookSource;
   /** The image the GM shows players. */
@@ -180,6 +182,7 @@ export class OnlineSessionService {
           ...(deps.conditions ? { conditions: deps.conditions } : {}),
           ...(deps.initiativeRules ? { initiativeRules: deps.initiativeRules } : {}),
           ...(deps.watchResources ? { watchResources: deps.watchResources } : {}),
+          ...(deps.woundsOf ? { woundsOf: deps.woundsOf } : {}),
           ...(deps.diceLook ? { diceLook: deps.diceLook } : {}),
           ...(deps.handout ? { handout: deps.handout } : {}),
           ...(deps.stage ? { stage: deps.stage } : {}),

@@ -1,7 +1,8 @@
 // online-client/toolbar.mts
 /**
  * The join page's toolbar, like Atlas's main toolbar: Move, Measure with its shape flyout, Laser
- * and Dice, and More tools for what does not fit (`playerToolbar.ts` decides which). It shows
+ * and Dice, and More tools for what does not fit (`playerToolbar.ts` decides which). On a narrow
+ * screen it is one row that scrolls instead, with the page's other buttons in it (`setRow`). It shows
  * the state the page gives it and hands clicks back; the tools themselves live in the map view.
  */
 import {
@@ -15,6 +16,7 @@ import type { PlayerTool } from '../src/app/online/view/tools/PlayerTools';
 import type { TemplateShape } from '../src/app/online/tools/templates';
 import type { ToolbarFitLayout } from '../src/app/packages/components/toolbar/toolbarFit';
 import { iconElement, setIcon } from './icons.mts';
+import { barSlider, showFill } from './slider.mts';
 
 export interface PageToolbarOptions {
   root: HTMLElement;
@@ -76,13 +78,24 @@ function menu(): HTMLElement {
 /**
  * Keeps an open menu on the screen. It hangs from its button's right edge, so on a phone the menu of a button on the
  * left would run off the side: it moves sideways by what is missing (`--menu-shift`), and one taller than the room it
- * opens into scrolls (`--menu-room`).
+ * opens into scrolls (`--menu-room`). A menu of the row that scrolls stands on the screen itself, over its button
+ * (`--menu-left`, `--menu-bottom`): inside the row it would be cut off.
  */
 export function keepMenuInside(element: HTMLElement, bounds: { left: number; right: number; top: number; bottom: number }): void {
   element.style.removeProperty('--menu-shift');
   element.style.removeProperty('--menu-room');
+  const row = element.closest('.toolbar.is-row')?.getBoundingClientRect();
+  if (row) element.style.removeProperty('--menu-left');
   const box = element.getBoundingClientRect();
   if (box.width <= 0) return;
+  if (row) {
+    const from = element.parentElement!.getBoundingClientRect().left;
+    const room = Math.floor(row.top - MENU_MARGIN - bounds.top - MENU_MARGIN);
+    element.style.setProperty('--menu-left', `${Math.round(Math.max(bounds.left + MENU_MARGIN, Math.min(from, bounds.right - MENU_MARGIN - box.width)))}px`);
+    element.style.setProperty('--menu-bottom', `${Math.round(window.innerHeight - row.top + MENU_MARGIN)}px`);
+    if (box.height > room) element.style.setProperty('--menu-room', `${Math.max(120, room)}px`);
+    return;
+  }
   // Of a menu wider than the screen, the left edge stays in sight: its words start there.
   const shift = Math.max(bounds.left + MENU_MARGIN - box.left, Math.min(0, bounds.right - MENU_MARGIN - box.right));
   if (shift !== 0) element.style.setProperty('--menu-shift', `${Math.round(shift)}px`);
@@ -161,8 +174,11 @@ export class PageToolbar {
   private moreWidth = 0;
   /** The board's own buttons (2D/3D, Eyes, AR) at the bar's end; More tools makes room for them. */
   private group: HTMLElement | null = null;
+  /** Whether the bar is the one row that scrolls. */
+  private row = false;
   private readonly listeners = new AbortController();
   private resizeObserver: ResizeObserver | null = null;
+  private shown: MutationObserver | null = null;
 
   constructor(private readonly options: PageToolbarOptions) {
     const { root } = options;
@@ -271,6 +287,21 @@ export class PageToolbar {
     this.fit();
   }
 
+  /**
+   * Makes the bar one row that scrolls, holding `order` from its start: its own controls by name, and other buttons of
+   * the page, which the caller takes back before it asks for the plain bar again (null).
+   */
+  setRow(order: ReadonlyArray<ToolbarControlId | HTMLElement> | null): void {
+    const { root } = this.options;
+    if (order === null && !this.row) return;
+    this.row = order !== null;
+    this.closeMenus();
+    root.classList.toggle('is-row', this.row);
+    const placed = (order ?? TOOLBAR_CONTROLS.map(({ id }) => id)).map((each) => (typeof each === 'string' ? this.controls.get(each)!.item : each));
+    root.append(...placed, this.more, ...(this.group ? [this.group] : []));
+    this.fit();
+  }
+
   /** The page's tool, shape or tray changed. */
   update(state: Partial<Pick<ToolbarState, 'tool' | 'shape' | 'templateShape' | 'ownTemplates' | 'diceOpen' | 'laserColor' | 'laserSize'>>): void {
     this.state = { ...this.state, ...state };
@@ -283,7 +314,7 @@ export class PageToolbar {
     if (this.layout().available <= 0) return;
     for (const [id, control] of this.controls) if (!control.item.hidden) this.widths.set(id, this.measureOf(control.item));
     if (!this.more.hidden) this.moreWidth = this.measureOf(this.more);
-    const hidden = hiddenControls(this.widths, this.state, this.layout());
+    const hidden = this.row ? new Set<string>() : hiddenControls(this.widths, this.state, this.layout());
     for (const [id, control] of this.controls) {
       control.item.hidden = hidden.has(id);
       control.entry.hidden = !hidden.has(id);
@@ -293,6 +324,15 @@ export class PageToolbar {
       this.setMenu(this.state.measureMenuOpen ? 'measure' : this.state.templateMenuOpen ? 'template' : this.state.laserMenuOpen ? 'laser' : null);
     }
     this.placeMenu();
+    this.showEdges();
+  }
+
+  /** Which end of the row has more beyond it. */
+  private showEdges(): void {
+    const { root } = this.options;
+    const beyond = root.scrollWidth - root.clientWidth;
+    root.classList.toggle('has-before', this.row && root.scrollLeft > 2);
+    root.classList.toggle('has-after', this.row && root.scrollLeft < beyond - 2);
   }
 
   /** The open menu, kept on the screen; again whenever the bar is laid out or the page turns. */
@@ -309,6 +349,7 @@ export class PageToolbar {
   dispose(): void {
     this.listeners.abort();
     this.resizeObserver?.disconnect();
+    this.shown?.disconnect();
   }
 
   /** The Move group's button: as in Atlas it keeps its tool in use, and from another tool goes back to the group's. */
@@ -371,6 +412,7 @@ export class PageToolbar {
       input.max = String(LASER_SIZE_MAX);
       input.step = '1';
       input.setAttribute('aria-label', 'Laser size');
+      barSlider(input);
       input.addEventListener('input', () => {
         const size = Math.round(Number(input.value));
         value.textContent = size + 'px';
@@ -423,7 +465,10 @@ export class PageToolbar {
       entry.classList.toggle('is-checked', chosen);
     }
     const size = Math.round(this.state.laserSize ?? 16);
-    if (this.sizeInput && this.sizeInput.ownerDocument.activeElement !== this.sizeInput) this.sizeInput.value = String(size);
+    if (this.sizeInput && this.sizeInput.ownerDocument.activeElement !== this.sizeInput) {
+      this.sizeInput.value = String(size);
+      showFill(this.sizeInput);
+    }
     if (this.sizeValue) this.sizeValue.textContent = size + 'px';
     const measure = this.controls.get('measure')!;
     const icon = toolIconUrl(measureIcon(this.state.shape));
@@ -459,6 +504,15 @@ export class PageToolbar {
       if (event.target instanceof Node && root.contains(event.target)) return;
       if (this.anyMenuOpen()) this.closeMenus();
     }, { signal });
+    root.addEventListener('scroll', () => {
+      this.placeMenu();
+      this.showEdges();
+    }, { passive: true, signal });
+    // A mouse's wheel goes along the row.
+    root.addEventListener('wheel', (event) => { if (this.row && event.deltaX === 0) root.scrollLeft += event.deltaY; }, { passive: true, signal });
+    // One of the page's buttons came or went.
+    this.shown = new MutationObserver(() => this.showEdges());
+    this.shown.observe(root, { attributes: true, attributeFilter: ['hidden'], subtree: true });
     if (typeof ResizeObserver === 'undefined') {
       window.addEventListener('resize', () => this.fit(), { signal });
       return;

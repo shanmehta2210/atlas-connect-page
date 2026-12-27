@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CardPlay, CardState } from '../../../packages/atlas-host/src/sheets/cardPlay';
+import type { CardState } from '../../../packages/atlas-host/src/sheets/cardPlay';
 import type { DeathPlay } from '../../../packages/atlas-host/src/sheets/deathMoves';
 import { cardsLast, screenTimes } from '../../../src/app/online/page/cardTimes';
 import type { PlayerFate } from '../../../src/app/online/scene/sceneTypes';
 import { CardsView } from '../../../online-client/cardsView.mts';
-import { DeathView, DEATH_WAIT_MS, FATE_WAIT_MS, type Dying } from '../../../online-client/deathView.mts';
+import { DeathView, DEATH_WAIT_MS, type Dying } from '../../../online-client/deathView.mts';
 import { FATE_TIMES, FateView } from '../../../online-client/fateView.mts';
 
 beforeEach(() => { vi.useFakeTimers(); document.body.replaceChildren(); });
@@ -78,8 +78,10 @@ describe('a death move everybody watches', () => {
     expect(t.panel.className).not.toContain('is-dies');
     tap(t.panel);
     vi.advanceTimersByTime(FATE_TIMES.said - FATE_TIMES.hope);
-    expect([t.faces(), t.says()]).toEqual([['9', '11'], 'Fear is higher. This is where Rook’s story ends.']);
+    expect([t.faces(), t.says()]).toEqual([['9', '11'], 'Fear']);
     expect(t.panel.className).toContain('is-dies');
+    // No more is written; who it is, where they have no art to show it, and what the dice are is there for a screen reader.
+    expect([t.panel.textContent, t.panel.getAttribute('aria-label'), t.panel.querySelector('.fate-die')?.getAttribute('aria-label')]).toEqual(['Rook911Fear', 'Rook: Risk It All', 'Hope 9']);
     expect(t.onOver).not.toHaveBeenCalled();
     vi.advanceTimersByTime(FATE_TIMES.over);
     expect([t.panel.hidden, t.onOver.mock.calls.length, t.view.playing]).toEqual([true, 1, false]);
@@ -89,12 +91,13 @@ describe('a death move everybody watches', () => {
 
   it('shows one die for avoiding death, and none for a blaze of glory', () => {
     const t = setup();
-    t.view.update({ id: 8, name: 'Rook', image: null, ring: null, move: 'avoid', hope: 2, scar: true });
+    t.view.update({ id: 8, name: 'Rook', image: null, ring: null, move: 'avoid', hope: 2 });
     vi.advanceTimersByTime(FATE_TIMES.said - (FATE_TIMES.fear - FATE_TIMES.hope));
-    expect([t.faces(), t.says()]).toEqual([['2'], 'Alive, but unconscious. This will leave a scar.']);
+    expect([t.faces(), t.says()]).toEqual([['2'], undefined]);
     t.view.update({ id: 9, name: 'Rook', image: null, ring: null, move: 'blaze' });
     expect(t.faces()).toEqual([]);
     vi.advanceTimersByTime(2_000);
+    expect(t.says()).toBe('Blaze of Glory');
     tap(t.panel);
     vi.advanceTimersByTime(1_000);
     expect(t.panel.hidden).toBe(true);
@@ -102,8 +105,7 @@ describe('a death move everybody watches', () => {
 });
 
 describe('the choice of a death move', () => {
-  const PLAY: CardPlay = { duality: true, deaths: true, bonuses: [], uses: [], tracks: [{ key: 'stress', label: 'Stress', max: 6, counts: 'up', of: 'stress' }, { key: 'hp', label: 'HP', max: 6, counts: 'up', of: 'hp' }] };
-  const dying = (death: CardState['death'], stress = 4): Dying => ({ tokenId: 't', name: 'Rook', play: PLAY, state: { marks: { hp: 6, stress }, ...(death ? { death } : {}) } });
+  const dying = (death: CardState['death']): Dying => ({ tokenId: 't', name: 'Rook', state: { marks: { hp: 6 }, ...(death ? { death } : {}) } });
   const setup = () => {
     const panel = make('div');
     const asked: DeathPlay[] = [];
@@ -127,6 +129,8 @@ describe('the choice of a death move', () => {
     t.view.update([dying({})]);
     vi.advanceTimersByTime(DEATH_WAIT_MS);
     expect([t.panel.hidden, t.panel.querySelectorAll('.death-move').length]).toEqual([false, 3]);
+    expect([...t.panel.querySelectorAll('.death-move')].map((move) => move.textContent)).toEqual(['Blaze of Glory', 'Avoid Death', 'Risk It All']);
+    tap(t.panel.querySelector('.death-make'));
     tap(t.find('Risk It All'));
     expect(t.asked).toEqual([]);
     tap(t.panel.querySelector('.death-make'));
@@ -152,23 +156,24 @@ describe('the choice of a death move', () => {
     expect(t.panel.hidden).toBe(false);
   });
 
-  it('asks how to divide only once everybody has seen the dice', () => {
+  it('asks nothing more once the move is made', () => {
     const t = setup();
-    t.view.update([dying({ move: 'risk', hope: 7, fear: 2, left: 7 })]);
-    vi.advanceTimersByTime(FATE_WAIT_MS - 100);
+    t.view.update([dying({})]);
+    vi.advanceTimersByTime(DEATH_WAIT_MS);
+    t.view.update([dying({ move: 'risk', hope: 7, fear: 2 })]);
+    vi.advanceTimersByTime(20_000);
+    t.view.open('t');
     expect(t.panel.hidden).toBe(true);
+  });
+
+  it('waits until a death move everybody watches is over', () => {
+    const t = setup();
     t.watch(true);
-    vi.advanceTimersByTime(8_000);
+    t.view.update([dying({})]);
+    vi.advanceTimersByTime(DEATH_WAIT_MS);
     expect(t.panel.hidden).toBe(true);
     t.watch(false);
     t.view.open();
-    expect(t.panel.querySelector('.death-split')?.textContent).toBe('6 Hit Points, 1 Stress');
-    const [less, more] = [...t.panel.querySelectorAll<HTMLButtonElement>('.death-step')];
-    expect(more!.disabled).toBe(true);
-    for (let press = 0; press < 5; press++) tap(less);
-    // Never less than would leave something of it unused.
-    expect([t.panel.querySelector('.death-split')?.textContent, less!.disabled]).toEqual(['3 Hit Points, 4 Stress', true]);
-    tap(t.find('Clear'));
-    expect(t.asked).toEqual([{ kind: 'death', do: 'clear', hp: 3, stress: 4 }]);
+    expect(t.panel.hidden).toBe(false);
   });
 });

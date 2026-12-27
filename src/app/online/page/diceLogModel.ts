@@ -1,7 +1,8 @@
 /**
  * The join page's dice log: everyone's rolls, newest first, at most 50. A replay (sent on every
- * admission) replaces the log and toasts nothing. A new roll is added once, by id, and shows as a
- * toast for 7 s while the log is closed. Shared with the web page; the DOM is
+ * admission) replaces the log and toasts nothing. A new roll is added once, by id. The player's own,
+ * and one the GM shows the players, comes up as dice or as a toast for 7 s while the log is closed;
+ * another player's is in the log only. Shared with the web page; the DOM is
  * `online-client/diceLogView.mts`.
  */
 import type { RolledDie } from '@atlas-vtt/shared/rules';
@@ -76,8 +77,8 @@ export class PlayerDiceLog {
     const merged = mergeDiceLog(this.list, entries, replay);
     if (merged.list === this.list) return;
     this.list = merged.list;
-    const thrown = new Set(thrownRolls(merged.fresh).filter((entry) => this.options.onOwnRoll?.(entry) === true));
-    if (merged.newest && !thrown.has(merged.newest) && !this.open) this.showToast(merged.newest);
+    const newest = thrownRolls(merged.fresh).filter((entry) => this.options.onOwnRoll?.(entry) !== true).at(-1);
+    if (newest && !this.open) this.showToast(newest);
     this.options.onChange();
   }
 

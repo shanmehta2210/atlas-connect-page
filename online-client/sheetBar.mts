@@ -62,7 +62,7 @@ const CSS = `
 .offers { display: grid; gap: 6px; max-height: min(32vh, 280px); overflow-y: auto; overscroll-behavior: contain; }
 .offers:empty { display: none; }
 /* The buttons stand beside the words where both fit on a line, else below them; the cross stays in the corner. */
-.offer { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 42px 6px 10px; border: 1px solid var(--accent, var(--interactive-accent)); border-radius: 10px; }
+.offer { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; box-sizing: border-box; min-height: 48px; padding: 6px 42px 6px 10px; border: 1px solid var(--accent, var(--interactive-accent)); border-radius: 10px; }
 .offer > .words { flex: 1 1 auto; font-weight: 600; }
 .offer .more { display: block; font-weight: 400; }
 .offer > .ways { display: flex; flex-wrap: wrap; gap: 6px; }

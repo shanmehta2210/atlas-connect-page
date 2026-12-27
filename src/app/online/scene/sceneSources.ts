@@ -3,13 +3,14 @@ import type { BoardLook, GmCutscene } from './sceneContracts';
 import type { HandoutSource } from '../handouts';
 import type { StageSource } from '../stage';
 import { heroesOf } from './heroes';
-import type { CollectionGridDefaults, ConditionDefinition, FogOperation, InitiativeRules, ResourceDefinition, SceneSnapshot } from '@atlas-vtt/api-types';
+import type { Character, CollectionGridDefaults, ConditionDefinition, FogOperation, InitiativeRules, ResourceDefinition, SceneSnapshot } from '@atlas-vtt/api-types';
 import type { PresentedSceneSource } from '../atlas/presentedSource';
 import type { AssetRegistry } from './AssetRegistry';
 import { NO_DARKNESS, type Darkness } from './darknessFog';
 import { FogCoverage } from './FogCoverage';
 import { readAlignment } from './mapPlacement';
 import type { PlayerViewRules } from './playerViewRules';
+import type { WoundTrack } from './projectStage';
 import type { MiniPlacement, ProjectedMovement, ProjectionContext } from './projectForPlayers';
 import type { ResourceVisibilitySource } from './resourceVisibility';
 import { fogTruncated, projectFog, type ProjectionMemo } from './projectRecords';
@@ -64,6 +65,8 @@ export interface SceneProjectionOptions {
   stage?: StageSource;
   /** Whether a player controls a token of the presented map: its portrait stands under the picture of a place, and players keep it in view on the map. Without it nobody's does. */
   isHero?: (tokenId: string) => boolean;
+  /** Where a hero's sheet marks their Hit Points, so players see it land on their token; without it only the collection's own HP tells. */
+  woundsOf?: (hero: Character) => WoundTrack | null;
   /** What the GM lets players see of each resource per token and statblock; without it, what the collection shows. */
   resourceVisibility?: ResourceVisibilitySource;
   /** The 3D minis on tokens (the Tabletop extension's); without it no token carries one. */
@@ -231,8 +234,8 @@ export function readGiven(board: Pick<BoardSource, 'rangeMarks'>, mapPath: strin
 /** What the projection needs of the presented scene besides the snapshot's slice. */
 export function sceneContext(
   snapshot: SceneSnapshot,
-  options: Pick<SceneProjectionOptions, 'collectionGrid' | 'coneAngle' | 'resources' | 'conditions' | 'initiativeRules' | 'handout' | 'stage' | 'isHero' | 'resourceVisibility' | 'minis' | 'movement' | 'board'>,
-): Pick<ProjectionContext, 'mapSize' | 'mapAlignment' | 'collectionGrid' | 'coneAngle' | 'resources' | 'conditions' | 'initiativeRules' | 'handout' | 'stage' | 'isHero' | 'resourceShows' | 'minis' | 'movement' | 'ranges' | 'cuts' | 'areaLights'> {
+  options: Pick<SceneProjectionOptions, 'collectionGrid' | 'coneAngle' | 'resources' | 'conditions' | 'initiativeRules' | 'handout' | 'stage' | 'isHero' | 'woundsOf' | 'resourceVisibility' | 'minis' | 'movement' | 'board'>,
+): Pick<ProjectionContext, 'mapSize' | 'mapAlignment' | 'collectionGrid' | 'coneAngle' | 'resources' | 'conditions' | 'initiativeRules' | 'handout' | 'stage' | 'isHero' | 'woundsOf' | 'resourceShows' | 'minis' | 'movement' | 'ranges' | 'cuts' | 'areaLights'> {
   const { mapPath } = snapshot;
   const mapAlignment = readAlignment((snapshot as { mapAlignment?: unknown }).mapAlignment);
   const coneAngle = options.coneAngle?.(mapPath);
@@ -250,6 +253,7 @@ export function sceneContext(
     ...(options.stage ? { stage: { picture: options.stage.picture(), entrance: options.stage.entrance(), people: options.stage.people(), cards: options.stage.cards(), fate: options.stage.fate() } } : {}),
     ...(initiativeRules && { initiativeRules }),
     ...(options.minis ? { minis: options.minis.forMap(mapPath) } : {}),
+    ...(options.woundsOf ? { woundsOf: options.woundsOf } : {}),
     ...(options.isHero ? { isHero: heroesOf(snapshot, options.isHero, movement ?? null) } : {}),
     ...(movement !== undefined ? { movement } : {}),
     ...(options.board?.rangeMarks ? { ranges: readGiven(options.board, mapPath, snapshot) } : {}),

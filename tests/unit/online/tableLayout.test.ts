@@ -41,6 +41,8 @@ describe('where the side panels leave room', () => {
     expect(await open('menu')).toEqual(['sheet', 'log', 'menu']);
     expect(room()).toEqual(['660px', '320px', '386px']);
     expect([table.classList.contains('is-wide'), table.classList.contains('has-panel'), layout.toolbarRoom]).toEqual([false, true, 386]);
+    // Beside panels, not under one: the buttons stay with the toolbar.
+    expect([layout.wide, layout.tabs]).toEqual([false, false]);
     changed.mockClear();
     get('menu').hidden = true;
     await Promise.resolve();

@@ -78,7 +78,7 @@ export class DiceLogView {
     this.cards = new DiceToastView(options.toast);
     this.log = new PlayerDiceLog({ onChange: () => this.render(), ...(options.onOwnRoll ? { onOwnRoll: options.onOwnRoll } : {}) });
     const { signal } = this.listeners;
-    options.toggleButton.replaceChildren(iconElement(toolIconUrl('dices')));
+    options.toggleButton.replaceChildren(iconElement(toolIconUrl('history')));
     options.toggleButton.addEventListener('click', () => this.setOpen(!this.log.isOpen), { signal });
     options.closeButton.addEventListener('click', () => this.close(), { signal });
     // An open log takes Escape first: closing it is all Escape does then.

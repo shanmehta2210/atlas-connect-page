@@ -77,8 +77,6 @@ export interface FateTold {
   /** What the dice show; none for a move without dice. */
   hope?: number;
   fear?: number;
-  /** Whether the hero keeps a scar; absent where the move leaves none, or the level is not known. */
-  scar?: boolean;
 }
 
 export interface StageFate extends FateTold {

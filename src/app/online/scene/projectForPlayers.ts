@@ -12,7 +12,7 @@ import type { Character, CollectionGridDefaults, ConditionDefinition, GridState,
 import { resolvePinIcon } from '../view/pinIcons';
 import type { AssetIds } from './sceneContracts';
 import type { Handout } from '../handouts';
-import { countHits, projectStage, type GivenStage } from './projectStage';
+import { countHits, projectStage, type GivenStage, type WoundTrack } from './projectStage';
 import { finiteOr, finiteOrNull, oneOf, positiveOr, textOr, textOrNull, unitOr } from './coerce';
 import { FogCoverage, type Shows } from './FogCoverage';
 import { mapMatrix, type MapAlignment } from './mapPlacement';
@@ -91,6 +91,8 @@ export interface ProjectionContext {
   stage?: GivenStage;
   /** Whether a token is one of the heroes: players keep it in view whatever hides it, but for the GM's own "hidden". Without it none is. */
   isHero?: (tokenId: string) => boolean;
+  /** Where a hero's sheet marks their Hit Points; null where they have no such sheet. */
+  woundsOf?: (hero: Character) => WoundTrack | null;
   /** What Tabletop's board tells players of the GM's range marks on this map (`rangeMarks`); null for none, undefined where there is no such board (the field is then left out). */
   ranges?: GivenRanges | null;
   /** Where Tabletop's board says walls cut the kept areas of this map (`measureCuts`); null for none, undefined where there is no such board (the field is then left out). */
@@ -458,7 +460,7 @@ function projectToken(token: TokenEntity, id: string, context: ProjectionContext
   const showOf = character ? (context.resourceShows ?? COLLECTION_SHOWS)(id, character) : null;
   // Sent only when there are some, so a scene without wheels is what an older GM sent.
   const wheels = character && showOf ? projectWheels(character, definitions, showOf) : [];
-  const hits = character ? countHits(memo.hits, id, character, definitions) : 0;
+  const hits = character ? countHits(memo.hits, id, character, definitions, context.isHero?.(id) === true ? context.woundsOf?.(character) : null) : 0;
   return {
     x: wire.x,
     y: wire.y,

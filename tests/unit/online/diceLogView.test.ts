@@ -93,8 +93,9 @@ describe('the join page dice log', () => {
     vi.useFakeTimers();
     try {
       const { view, element } = setup();
+      const own = (id: string): DiceLogEntry => ({ ...entry(id), mine: true });
       view.receive([], true);
-      view.receive([entry('a')], false);
+      view.receive([own('a')], false);
       const cards = (): HTMLElement[] => [...element('dice-toast').querySelectorAll<HTMLElement>('.dice-card:not(.is-exiting)')];
       expect(element('dice-toast').hidden).toBe(false);
       expect(cards()).toHaveLength(1);
@@ -107,8 +108,8 @@ describe('the join page dice log', () => {
       expect(element('dice-toast').hidden).toBe(true);
       expect(element('dice-log').hidden).toBe(true);
       // Two rolls stack, newest on top; opening the log clears them.
-      view.receive([entry('b'), entry('c')], false);
-      view.receive([entry('d')], false);
+      view.receive([own('b'), own('c')], false);
+      view.receive([own('d')], false);
       expect(cards().length).toBeGreaterThan(0);
       element('dice-log-button').click();
       expect(cards()).toHaveLength(0);
@@ -120,7 +121,7 @@ describe('the join page dice log', () => {
   it('names the ability on its own and tags advantage, taking the ability off the roller\u2019s name', () => {
     const { view, element } = setup();
     view.receive([], true);
-    view.receive([{ ...entry('a'), name: 'Anna: Mace', ability: 'Mace', advantage: 'advantage', dice: [{ die: 'd20', value: 12, dropped: true }, { die: 'd20', value: 16 }] }], false);
+    view.receive([{ ...entry('a'), mine: true, name: 'Anna: Mace', ability: 'Mace', advantage: 'advantage', dice: [{ die: 'd20', value: 12, dropped: true }, { die: 'd20', value: 16 }] }], false);
     const card = element('dice-toast').querySelector('.dice-card')!;
     expect(card.querySelector('.dice-card-name')?.textContent).toBe('Anna');
     expect(card.querySelector('.dice-card-ability')?.textContent).toBe('Mace');

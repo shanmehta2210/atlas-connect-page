@@ -415,8 +415,7 @@ function isPlayerCards(value: unknown): boolean {
 
 function isPlayerFate(value: unknown): boolean {
   return isFields(value) && Number.isSafeInteger(value.id) && isText(value.name, SCENE_LIMITS.stageText) && isAssetOrNone(value.image) && isRingColor(value.ring)
-    && FATE_MOVES.some((move) => move === value.move) && optional(inRange(SCENE_RANGES.fateDie))(value.hope) && optional(inRange(SCENE_RANGES.fateDie))(value.fear)
-    && optional(isBoolean)(value.scar);
+    && FATE_MOVES.some((move) => move === value.move) && optional(inRange(SCENE_RANGES.fateDie))(value.hope) && optional(inRange(SCENE_RANGES.fateDie))(value.fear);
 }
 
 function isPlayerEntrance(value: unknown): boolean {

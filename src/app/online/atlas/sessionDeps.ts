@@ -1,6 +1,7 @@
 /** The `Deps` of `OnlineSessionService` that come from Atlas: the presented scene, the collections' rules, Atlas's settings. */
-import type { AtlasExtension, DiceApi, LasersApi, LightingApi, TokensApi } from '@atlas-vtt/api-types';
+import type { AtlasExtension, Character, DiceApi, LasersApi, LightingApi, TokensApi } from '@atlas-vtt/api-types';
 import type { Deps } from '../OnlineSessionService';
+import { woundsOf } from '../../../../packages/atlas-host/src/sheets/cardDeath';
 import { liveLighting } from '../scene/sceneLighting';
 import type { DiceLookSource } from '../scene/sceneSources';
 import { presentedSource } from './presentedSource';
@@ -35,7 +36,7 @@ export interface OptionalNamespaces {
 }
 
 export type AtlasSessionDeps = Pick<Deps,
-  'presented' | 'views' | 'diceLook' | 'collectionGrid' | 'coneAngle' | 'movement' | 'resources' | 'conditions' | 'initiativeRules' | 'watchResources' | 'playerViewSettings' | 'dice' | 'diceRules' | 'laser' | 'lighting' | 'tokenControl' | 'sheets' | 'pings' | 'templates' | 'handout' | 'stage'
+  'presented' | 'views' | 'diceLook' | 'collectionGrid' | 'coneAngle' | 'movement' | 'resources' | 'conditions' | 'initiativeRules' | 'watchResources' | 'woundsOf' | 'playerViewSettings' | 'dice' | 'diceRules' | 'laser' | 'lighting' | 'tokenControl' | 'sheets' | 'pings' | 'templates' | 'handout' | 'stage'
   | 'tabScenes' | 'doors'
 >;
 
@@ -88,6 +89,7 @@ export function sessionDeps(atlas: SessionAtlas, { dice, lasers, lighting, token
       onChange: (cb) => atlas.on('settings-changed', (key) => { if (key === 'playerView') cb(); }),
     },
     ...(diceLooks ? { diceLook: diceLooks } : {}),
+    ...(statblocks?.card ? { woundsOf: (hero: Character) => woundsOf(statblocks.card?.(hero)?.play) } : {}),
     ...(tokens ? { tokenControl: tokenControlPart(tokens, () => movesOnTurn(atlas.settings), (p) => atlas.rules.forMap(p).resources) } : {}),
     // A stock Atlas's store keeps what players mark on their sheets (`stockAtlas.ts`); the extension API has no such namespace.
     ...(tokens ? { sheets: sheetHostPart(atlas, statblocks ?? null, (atlas as { values?: StockValues }).values ?? null, heroes ?? null) } : {}),

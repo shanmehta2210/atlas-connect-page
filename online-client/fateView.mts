@@ -2,12 +2,13 @@
 /**
  * A hero's death move, on every player's screen at once (`PlayerScene.stage.fate`): the table goes dark around the
  * hero's art, and for a move with dice they tumble in plain sight, the Hope Die settling first and the Fear Die after a
- * breath, before it says what they mean. It plays once for each move, ends by itself, and a tap ends it once the outcome
- * stands there. Under reduced motion the dice simply show. Text only, never markup.
+ * breath, before one word says which it is. No more is written: what it means is the table's to tell. It plays once for
+ * each move, ends by itself, and a tap ends it once the outcome stands there. Under reduced motion the dice simply show.
  */
 import type { DecodedImage } from '../src/app/online/assets/AssetLoader';
 import type { PlayerFate } from '../src/app/online/scene/sceneTypes';
-import { fateText, outcomeOf } from '../src/app/online/page/fate';
+import { deathMoveName } from '../packages/atlas-host/src/sheets/deathMoves';
+import { fateSays, outcomeOf } from '../src/app/online/page/fate';
 import { prefersReducedMotion } from '../src/app/online/view/motion';
 import { drawArt } from './artCanvas.mts';
 
@@ -27,12 +28,13 @@ const ART_PIXELS = 640;
 const TUMBLE_MS = 85;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-interface Die { element: HTMLElement; face: HTMLElement; value: number; lies: boolean }
+interface Die { of: 'hope' | 'fear'; element: HTMLElement; face: HTMLElement; value: number; lies: boolean }
 
 export class FateView {
   private known: number | null = null;
   private fate: PlayerFate | null = null;
   private art: HTMLCanvasElement | null = null;
+  private name: HTMLElement | null = null;
   private drawn: DecodedImage | null = null;
   private said = false;
   private readonly timers = new Set<number>();
@@ -67,6 +69,7 @@ export class FateView {
     if (!image || image === this.drawn) return;
     this.drawn = image;
     art.hidden = !drawArt(art, image, fate.ring !== null, ART_PIXELS);
+    if (this.name) this.name.hidden = !art.hidden;
   }
 
   private play(fate: PlayerFate): void {
@@ -87,7 +90,10 @@ export class FateView {
     art.setAttribute('aria-hidden', 'true');
     art.hidden = true;
     this.art = art;
-    const { title, says } = fateText(fate);
+    // Whose it is shows in their art; a hero without any is named.
+    const name = el('p', 'fate-name', fate.name);
+    name.hidden = fate.image !== null;
+    this.name = name;
     const dice: Die[] = [];
     const row = el('div', 'fate-dice');
     for (const [of, value] of [['hope', fate.hope], ['fear', fate.fear]] as const) {
@@ -95,15 +101,19 @@ export class FateView {
       const element = el('div', `fate-die is-${of}`);
       element.append(pentagon(doc));
       const face = el('p', 'fate-face', '');
-      element.append(face, el('p', 'fate-of', of === 'hope' ? 'Hope' : 'Fear'));
+      element.append(face);
+      element.setAttribute('role', 'img');
       row.append(element);
-      dice.push({ element, face, value, lies: false });
+      dice.push({ of, element, face, value, lies: false });
     }
     const verdict = el('p', 'fate-says');
     verdict.setAttribute('role', 'status');
+    const says = fateSays(fate);
     panel.className = `fate is-${fate.move}`;
     panel.style.setProperty('--ring', fate.ring ?? '#8a8f98');
-    panel.replaceChildren(art, el('p', 'fate-title', title), ...(dice.length > 0 ? [row] : []), verdict);
+    panel.setAttribute('role', 'group');
+    panel.setAttribute('aria-label', [fate.name, deathMoveName(fate.move)].filter(Boolean).join(': '));
+    panel.replaceChildren(art, name, ...(dice.length > 0 ? [row] : []), ...(says ? [verdict] : []));
     // Hidden and shown, so its way in plays again right after another.
     panel.hidden = true;
     void panel.offsetWidth;
@@ -115,6 +125,7 @@ export class FateView {
       die.lies = true;
       die.face.textContent = String(die.value);
       die.element.classList.add('lies');
+      die.element.setAttribute('aria-label', `${die.of === 'hope' ? 'Hope' : 'Fear'} ${die.value}`);
     };
     const say = (): void => {
       this.said = true;
@@ -156,6 +167,7 @@ export class FateView {
       panel.hidden = true;
       panel.replaceChildren();
       this.art = null;
+      this.name = null;
     });
   }
 

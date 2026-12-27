@@ -10,6 +10,7 @@ import {
   boonsFor, boonText, dealsDamage, diceFormulaOf, fitsKeep, gained, keptNumber, keptOf, mostOf, payable, rolledDice, settle, settleBonuses, settleUse, trackFor, useText, withBonuses,
   type CardBonus, type CardBoon, type CardItem, type CardPlay, type CardState, type CardUse, type PaidDamage, type PlayRefusal, type RollFrom, type RollWith, type SheetPlay,
 } from '../../../../packages/atlas-host/src/sheets/cardPlay';
+import { blazes } from '../../../../packages/atlas-host/src/sheets/cardDeath';
 import { restsTrack } from '../../../../packages/atlas-host/src/sheets/cardRest';
 import type { RestKind } from '../../../../packages/atlas-host/src/sheets/restMoves';
 import type { TraitName, UsePeriod } from '../../../../packages/atlas-host/src/sheets/abilityText';
@@ -136,8 +137,6 @@ export class SheetPlays {
     });
     this.dying = new SheetDeaths({
       stateOf: (token) => this.stateOf(token),
-      keep: (token, marks) => this.keep(token, marks) === null,
-      canKeep: (token, marks) => this.canKeep(token, marks),
       roll: (player, formula, extras) => this.rolls(player, formula, extras),
       rolls: options.rolls ?? null,
       tell: (fate) => options.tellFate?.(fate),
@@ -420,7 +419,10 @@ export class SheetPlays {
 
   /** Does what a use does besides its price: `rolled` where a roll shows it, `untold` where nothing does, else why it could not. */
   private make(player: SessionPlayer, token: PlayedToken, use: CardUse, using: Using): 'rolled' | 'untold' | PlayRefusal {
-    const { asked, bonuses } = using;
+    const { bonuses, state } = using;
+    // In a Blaze of Glory everything critically succeeds, whatever the page says of the roll before.
+    const critical = using.asked.critical === true || (blazes(state) && use.damage !== undefined && !use.damage.other && !use.chain);
+    const asked: Using['asked'] = critical ? { ...using.asked, critical } : using.asked;
     const reaction = use.roll?.reaction === true || asked.reaction === true;
     const from: RollFrom = {
       tokenId: token.tokenId, ...(using.item ? {} : { use: use.id }), ...(bonuses.some((bonus) => bonus.experience) ? { experience: true } : {}),
@@ -434,7 +436,7 @@ export class SheetPlays {
     }
     if (use.gain.some((gain) => gain.dice)) return this.rollGains(player, token, use, using, { abilityName: use.name, plain: true, from });
     const { rolls } = this.options;
-    if (use.damage) return this.rollDamage(player, token, use, using, { abilityName: use.damage.other ? use.name : `${use.name} damage`, plain: true, from });
+    if (use.damage) return this.rollDamage(player, token, use, { ...using, asked }, { abilityName: use.damage.other ? use.name : `${use.name} damage`, plain: true, from });
     if (use.again) {
       const done = rolls?.rollAgain(player, { ...use.again, ...(asked.roll ? { roll: asked.roll } : {}), ...(asked.dice ? { dice: asked.dice } : {}) }, { abilityName: use.name, from }) ?? 'none';
       return done === 'done' ? 'rolled' : { reason: done === 'busy' ? 'busy' : 'no-roll' };

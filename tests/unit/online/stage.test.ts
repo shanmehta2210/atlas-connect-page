@@ -1,3 +1,4 @@
+import type { WoundTrack } from '../../../src/app/online/scene/projectStage';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Character, MenuItem, ResourceDefinition, TokenMenuContext } from '@atlas-vtt/api-types';
 import { sceneAssetIds } from '../../../src/app/online/assets/assetIds';
@@ -156,9 +157,9 @@ describe('a title card and a death move', () => {
   });
 
   it('reaches players over the curtain too, checked on arrival', () => {
-    const given = { picture: null, entrance: null, cards: { id: 2, screens: [['Now.']], stays: true }, fate: { id: 3, path: 'SECRET/rook.png', name: 'Rook', ring: '#aa0000', move: 'avoid' as const, hope: 4, scar: false } };
+    const given = { picture: null, entrance: null, cards: { id: 2, screens: [['Now.']], stays: true }, fate: { id: 3, path: 'SECRET/rook.png', name: 'Rook', ring: '#aa0000', move: 'avoid' as const, hope: 4 } };
     const scene = projectForPlayers(stateWith({}), context({ stage: given, rules: { ...RULES, curtain: true } as ProjectionContext['rules'] }));
-    expect(scene.stage).toEqual({ picture: null, entrance: null, cards: { id: 2, screens: [['Now.']], stays: true }, fate: { id: 3, name: 'Rook', image: expect.any(String), ring: '#aa0000', move: 'avoid', hope: 4, scar: false } });
+    expect(scene.stage).toEqual({ picture: null, entrance: null, cards: { id: 2, screens: [['Now.']], stays: true }, fate: { id: 3, name: 'Rook', image: expect.any(String), ring: '#aa0000', move: 'avoid', hope: 4 } });
     expect(JSON.stringify(scene)).not.toContain('SECRET');
     const valid = (over: object): boolean => isPlayerSceneBody({ ...sceneBody(scene), stage: { ...scene.stage, ...over } });
     expect(valid({})).toBe(true);
@@ -249,6 +250,19 @@ describe('hits', () => {
     // Another stat block, a level: no blow.
     expect(hitsAfter([{ current: 7, max: 10 }, { current: 4, max: 4 }, { current: 3, max: 4 }])).toEqual([undefined, undefined, 1]);
     expect(hitsAfter([{ current: 0, max: 6 }, { current: 2, max: 6 }, { current: 1, max: 6 }], { ...HP, direction: 'fills' })).toEqual([undefined, 1, 1]);
+  });
+
+  it('of a hero are counted where their sheet marks them, from the first mark on, whatever the collection calls HP', () => {
+    const after = (track: WoundTrack | null, steps: ReadonlyArray<number | null>, isHero = true): Array<number | undefined> => {
+      const memo = createProjectionMemo();
+      const asked = context({ resources: [HP], isHero: () => isHero, woundsOf: () => track });
+      return steps.map((current) => projectWithMemo(stateWith({ anna: hero('anna', { resources: current === null ? {} : { hitpoint: { current, max: 5 } } }) }), asked, memo).tokens.anna!.hits);
+    };
+    expect(after({ key: 'hitpoint', max: 5, counts: 'down' }, [null, 4, 3, 5, 0])).toEqual([undefined, 1, 2, 2, 3]);
+    expect(after({ key: 'hitpoint', max: 5, counts: 'up' }, [null, 1, 0, 2])).toEqual([undefined, 1, 1, 2]);
+    // Without a sheet, and for a token nobody plays, that field means nothing.
+    expect(after(null, [5, 3])).toEqual([undefined, undefined]);
+    expect(after({ key: 'hitpoint', max: 5, counts: 'down' }, [5, 3], false)).toEqual([undefined, undefined]);
   });
 
   it('take no notice of what does not defeat a token', () => {

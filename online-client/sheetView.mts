@@ -18,6 +18,7 @@ import {
   bonusesText, dealsDamage, isCheck, keptOf, payable, refusalText, settle, settleBonuses, settleUse, trackFor,
   type CardPlay, type CardState, type CardUse, type SheetPlay,
 } from '../packages/atlas-host/src/sheets/cardPlay';
+import { blazes } from '../packages/atlas-host/src/sheets/cardDeath';
 import type { CardRest } from '../packages/atlas-host/src/sheets/restMoves';
 import { dualityOutcome } from '../src/app/online/page/dualityRoll';
 import { isRestOffer, placeOfOffer, restOffers } from '../src/app/online/page/restOffers';
@@ -226,7 +227,7 @@ export class SheetView {
     for (const entry of this.entries) {
       const play = entry.card?.play;
       const state = this.stateOf(entry);
-      if (play && state.death) dying.push({ tokenId: entry.tokenId, name: entry.name ?? entry.sheet?.name ?? '', play, state });
+      if (play && state.death) dying.push({ tokenId: entry.tokenId, name: entry.name ?? entry.sheet?.name ?? '', state });
       else for (const id of [...this.goingOf(entry.tokenId).gone]) if (isDeathOffer(id)) this.goingOf(entry.tokenId).gone.delete(id);
     }
     if (this.options.onPlay) this.options.onDying?.(dying);
@@ -435,7 +436,7 @@ export class SheetView {
     const deals = dealsDamage(use);
     // A die added to the damage of a critical hit is one of its dice.
     const added = use.damage !== undefined && !use.damage.other && !deals && !use.chain && going.landed.some((roll) => roll.from?.critical);
-    const critical = (going.critical === true && deals) || added;
+    const critical = ((going.critical === true || blazes(state)) && deals) || added;
     const send = (extra: Pick<SheetRollRef, 'side' | 'with' | 'reaction'>): boolean => {
       const seq = this.ask(entry.tokenId, {
         kind: 'use', use: use.id, ...(use.cost.some((price) => price.any) ? { amount } : {}), ...extra, ...(critical ? { critical: true as const } : {}),
@@ -583,7 +584,10 @@ export class SheetView {
     const going = this.goingOf(entry.tokenId);
     // A bonus the card no longer has cannot be added.
     for (const name of going.armed) if (!play.bonuses.some((bonus) => bonus.name === name)) going.armed.delete(name);
-    const now: CardNow = { state: this.stateOf(entry), armed: going.armed, boost: going.boost, critical: going.critical === true, waiting: new Set(going.waiting.keys()), changing: going.changing?.item ?? null };
+    const state = this.stateOf(entry);
+    // In a Blaze of Glory all of the hero's damage is a critical hit's: there is nothing to switch on.
+    const blaze = blazes(state);
+    const now: CardNow = { state, armed: going.armed, boost: going.boost, critical: blaze || going.critical === true, waiting: new Set(going.waiting.keys()), changing: going.changing?.item ?? null };
     this.controls?.show(now);
     this.vitals.replaceChildren(...(play.duality ? vitalsOf(play, now.state) : []).map(({ icon, of, label, text }) => {
       const vital = this.el('span', 'sheet-vital');
@@ -598,7 +602,7 @@ export class SheetView {
     if (going.marks.length === 0) going.landed = going.landed.map((roll) => withPast(play, this.stateOf(entry), roll));
     const offers = this.offersOf(entry, play);
     this.bar.show({
-      side: going.side, reaction: play.duality ? going.reacts : null, added: bonusesText(play, [...going.armed], going.boost), critical: going.critical, message: this.message, boons: now.state?.boons ?? [],
+      side: going.side, reaction: play.duality ? going.reacts : null, added: bonusesText(play, [...going.armed], going.boost), critical: blaze ? null : going.critical, message: this.message, boons: now.state?.boons ?? [],
       offers, picked: going.picked, damage: damageText(play, going.landed),
     });
     // With the sheet closed, its button says that a roll brought something.

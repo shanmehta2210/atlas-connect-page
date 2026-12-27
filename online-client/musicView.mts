@@ -6,6 +6,7 @@
 import { toolIconUrl, type ToolIconName } from '../src/app/online/page/toolIcons';
 import { DEFAULT_MUSIC_VOLUME } from '../src/app/online/page/musicVolumeStore';
 import { iconElement, setIcon } from './icons.mts';
+import { barSlider, showFill } from './slider.mts';
 import { MusicPlayer, playsMusic } from './musicPlayer.mts';
 
 const NOT_HERE = 'This browser cannot play the GM’s music. An update, Chrome or Firefox can.';
@@ -44,6 +45,7 @@ export class MusicView {
     button.append(iconElement(toolIconUrl('volume-2')));
     Object.assign(this.slider, { type: 'range', min: '0', max: '100', step: '5' });
     this.slider.setAttribute('aria-label', 'Music volume');
+    barSlider(this.slider);
     this.mute.type = 'button';
     this.mute.className = 'icon-button';
     this.mute.append(iconElement(toolIconUrl('volume-2')));
@@ -117,6 +119,7 @@ export class MusicView {
     setIcon(this.mute, toolIconUrl(this.volume === 0 ? 'volume-x' : 'volume-2'));
     this.mute.setAttribute('aria-label', this.volume === 0 ? 'Turn the music on' : 'Turn the music off');
     this.slider.value = String(this.volume);
+    showFill(this.slider);
     this.slider.disabled = this.plays === false;
     this.mute.disabled = this.plays === false;
     button.classList.toggle('has-offer', held);

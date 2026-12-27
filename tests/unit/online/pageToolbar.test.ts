@@ -33,6 +33,28 @@ describe('the join page toolbar', () => {
     expect(root.querySelector('[title]')).toBeNull();
   });
 
+  it("is one row that holds everything where it is narrow, the page's own buttons between its tools, and gives them back", () => {
+    const { root, toolbar, button } = setup(120);
+    const shown = (): string[] => [...root.children].filter((each) => !(each as HTMLElement).hidden).map((each) => (each as HTMLElement).dataset.control ?? each.id);
+    toolbar.fit();
+    expect(button('More tools').closest<HTMLElement>('.toolbar-more')!.hidden).toBe(false);
+    const [sheet, log] = ['sheet', 'log'].map((id) => Object.assign(document.createElement('button'), { id }));
+    toolbar.setRow(['move', sheet!, 'measure', 'dice', log!, 'template']);
+    expect([root.classList.contains('is-row'), shown()]).toEqual([true, ['move', 'sheet', 'measure', 'dice', 'log', 'template']]);
+    // Its edges tell where there is more.
+    Object.defineProperties(root, { scrollWidth: { value: 500 }, clientWidth: { value: 300 } });
+    const edges = (): boolean[] => ['has-before', 'has-after'].map((name) => root.classList.contains(name));
+    root.dispatchEvent(new Event('scroll'));
+    expect(edges()).toEqual([false, true]);
+    root.dispatchEvent(new WheelEvent('wheel', { deltaY: 200 }));
+    root.dispatchEvent(new Event('scroll'));
+    expect(edges()).toEqual([true, false]);
+    document.body.append(sheet!, log!);
+    toolbar.setRow(null);
+    expect([root.classList.contains('is-row'), edges(), [...root.children].map((each) => (each as HTMLElement).dataset.control ?? 'more')]).toEqual([false, [false, false], ['move', 'measure', 'template', 'dice', 'more']]);
+    expect(button('More tools').closest<HTMLElement>('.toolbar-more')!.hidden).toBe(false);
+  });
+
   it('keeps Laser and Ping in the Move group, as Atlas does: its menu, its colours, and its face showing the tool in use', () => {
     const { root, toolbar, calls, button } = setup();
     button('Move options').click();
@@ -193,6 +215,21 @@ describe('menus on a small screen', () => {
     menu.getBoundingClientRect = () => rect(box.left, box.top, box.width, box.height);
     return menu;
   };
+  it('stands on the screen itself, over its button, where the bar is a row that scrolls', () => {
+    const menu = placed({ left: 12, top: 500, width: 248, height: 270 }, 782);
+    const bar = document.createElement('nav');
+    bar.className = 'toolbar is-row';
+    bar.append(menu.parentElement!);
+    bar.getBoundingClientRect = () => ({ left: 12, top: 770, right: 300, bottom: 833, width: 288, height: 63 }) as DOMRect;
+    const at = (): string[] => ['--menu-left', '--menu-bottom', '--menu-shift', '--menu-room'].map((name) => menu.style.getPropertyValue(name));
+    keepMenuInside(menu, PHONE);
+    expect(at()).toEqual(['80px', `${window.innerHeight - 770 + 12}px`, '', '']);
+    // One at the row's far end is moved in.
+    menu.parentElement!.getBoundingClientRect = () => ({ left: 260, top: 782, width: 64, height: 44 }) as DOMRect;
+    keepMenuInside(menu, PHONE);
+    expect(at()[0]).toBe(`${PHONE.right - 12 - 248}px`);
+  });
+
   const shift = (menu: HTMLElement): string => menu.style.getPropertyValue('--menu-shift');
   const room = (menu: HTMLElement): string => menu.style.getPropertyValue('--menu-room');
 

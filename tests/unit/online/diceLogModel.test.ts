@@ -23,7 +23,7 @@ describe('the join page dice log', () => {
     let changes = 0;
     const log = new PlayerDiceLog({ onChange: () => { changes++; } });
     log.receive([], true);
-    log.receive([entry('a')], false);
+    log.receive([{ ...entry('a'), mine: true }], false);
     expect(log.entries[0]?.id).toBe('a');
     expect(log.toast?.id).toBe('a');
     vi.advanceTimersByTime(DICE_TOAST_MS);
@@ -34,9 +34,9 @@ describe('the join page dice log', () => {
   it('toasts nothing while the log is open, and never lists a roll twice', () => {
     const log = new PlayerDiceLog({ onChange: () => {} });
     log.setOpen(true);
-    log.receive([entry('a')], false);
+    log.receive([{ ...entry('a'), mine: true }], false);
     expect(log.toast).toBeNull();
-    log.receive([entry('a')], false);
+    log.receive([{ ...entry('a'), mine: true }], false);
     expect(log.entries).toHaveLength(1);
   });
 
@@ -49,14 +49,24 @@ describe('the join page dice log', () => {
     log.receive([{ ...entry('b'), mine: true }], false);
     expect(thrown).toEqual(['b']);
     expect(log.toast).toBeNull();
-    log.receive([entry('c')], false);
-    expect(log.toast?.id).toBe('c');
     throws = false;
     log.receive([{ ...entry('d'), mine: true }], false);
     expect(log.toast?.id).toBe('d');
     // A roll the dice could not show after all (no WebGL) goes to the toast.
     log.toastRoll(entry('b'));
     expect(log.toast?.id).toBe('b');
+  });
+
+  it("lists another player's roll without a toast, and keeps the player's own up as it comes", () => {
+    const log = new PlayerDiceLog({ onChange: () => {} });
+    log.receive([entry('other')], false);
+    expect([log.entries.length, log.toast]).toEqual([1, null]);
+    log.receive([{ ...entry('own'), mine: true }], false);
+    log.receive([entry('later')], false);
+    expect([log.entries.map(({ id }) => id), log.toast?.id]).toEqual([['later', 'own', 'other'], 'own']);
+    // What the GM shows the players is for all of them.
+    log.receive([entry('last'), { ...entry('gm'), name: 'GM', gm: true }], false);
+    expect(log.toast?.id).toBe('gm');
   });
 
   it('finds the fresh own rolls of a batch, never those of a replay or ones already known', () => {

@@ -618,7 +618,6 @@ export interface PlayerFate {
   move: DeathMove;
   hope?: number;
   fear?: number;
-  scar?: boolean;
 }
 
 /** What the GM lays over the map (`stage.ts`). */

@@ -42,6 +42,12 @@ describe("the page's music button", () => {
     const w = await page();
     w.slide(30);
     expect([w.player.setVolume.mock.lastCall, w.onVolume.mock.lastCall]).toEqual([[30], [30]]);
+    // The bar is filled as far as it is loud, to its very end.
+    const filled = (): string => w.slider.style.getPropertyValue('--fill');
+    expect(filled()).toBe('0.3');
+    w.slide(100);
+    expect(filled()).toBe('1');
+    w.slide(30);
     expect(w.ask).toHaveBeenCalledOnce();
     w.mute.click();
     expect([w.ask.mock.lastCall, w.onVolume.mock.lastCall, w.slider.value]).toEqual([[false], [0], '0']);
