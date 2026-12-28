@@ -50,6 +50,8 @@ export interface ImageLook {
   lifeless?: boolean;
   /** The picture stays as it is (no video, no animation): drawn small it is taken from a smaller copy kept of it, so that it is not grainy. */
   still?: boolean;
+  /** Only the middle square of the picture is drawn, over the whole rectangle. */
+  square?: boolean;
 }
 
 /** Pixels worked out in code: straight (not premultiplied) RGBA, row by row. */
@@ -65,6 +67,10 @@ export interface ImageClip {
   y: number;
   radius: number;
 }
+
+/** A picture to cut out of another, over the whole of `frame`; or the stretch of a ring art reaches over; or a circle around the frame's origin. */
+export type SurfaceMask = { image: SurfaceImage } | { arc: { at: number; width: number; erased?: number[][] }; none: number; full: number } | { radius: number };
+interface SurfaceBox { x: number; y: number; width: number; height: number }
 
 export interface ViewSurface {
   /** Starts a frame of `width × height` device pixels, filled with `background` (null: transparent). */
@@ -94,6 +100,13 @@ export interface ViewSurface {
    * colour as wide as the padding between the art and the ring's edge.
    */
   tokenRing(x: number, y: number, diameter: number, artSize: number, color: string, look?: ImageLook): void;
+  /** `image` in `color`, multiplied as Atlas tints a sprite; `grey`: over its greys only. A copy kept for as long as the image is. */
+  dyed(image: SurfaceImage, color: string, grey: boolean): SurfaceImage;
+  /**
+   * What `mask` leaves of `source` (a picture, or two colours from top to bottom) laid over `place`: a picture as large as `frame`, or null when none
+   * can be made. Kept for as long as the source is, unless it is `moving`: then it is made again each time.
+   */
+  cut(source: SurfaceImage | readonly [string, string], place: SurfaceBox, frame: SurfaceBox, mask: SurfaceMask, options?: { square?: boolean; moving?: boolean }): SurfaceImage | null;
   /** Atlas's glass dome over framed token art (`SpriteFactory.getGlassTexture`): a vignette and soft highlights, `size` wide, centred on (x, y). */
   glassDome(x: number, y: number, size: number): void;
   /** Atlas's downed emblem (`downedEmblemTexture`): a skull in aged bone with embers in its eyes, `size` wide, centred on (x, y). */

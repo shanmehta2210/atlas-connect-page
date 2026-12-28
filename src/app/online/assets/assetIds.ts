@@ -2,6 +2,7 @@
  * Image fingerprints and the limits of image transfers. Shared with the web
  * player page, so this file imports only the id helpers and the scene wire types.
  */
+import { lookAssetIds } from '../scene/tokenLook';
 import type { BoardExtras } from '../scene/boardTypes';
 import { base64Url } from '../ids';
 import type { PlayerScene } from '../scene/sceneTypes';
@@ -130,6 +131,7 @@ export function sceneAssetIds(scene: PlayerScene | null, options: { minis?: bool
   if (isAssetId(scene.map.fogLook?.picture)) ids.add(scene.map.fogLook.picture);
   for (const token of Object.values(scene.tokens)) {
     if (isAssetId(token.image)) ids.add(token.image);
+    for (const id of lookAssetIds(token.look)) ids.add(id);
     if (options.minis !== false && isAssetId(token.mini?.asset)) ids.add(token.mini.asset);
   }
   // The art of a combatant without a token (Atlas 0.18's party members and enemies added by name) is in the list, not on the map.

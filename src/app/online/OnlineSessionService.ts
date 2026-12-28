@@ -1,3 +1,5 @@
+import { withRingPictures } from './assets/ringPictures';
+import type { GivenLook } from './scene/tokenLook';
 import type { BoardSession } from './tools/BoardSessionHub';
 import { readPinNote } from './atlas/pinNoteReader';
 import { windowFonts } from './atlas/windowFonts';
@@ -61,6 +63,8 @@ export interface Deps extends OptionalParts {
   coneAngle?: (mapPath: string | null) => number;
   /** The movement of each map (Atlas 0.15): its rules and each token's speed, as the GM's Atlas reads them. */
   movement?: (mapPath: string | null) => ProjectedMovement | null;
+  /** How the GM's Atlas dresses tokens (0.25). */
+  looks?: () => ((token: unknown) => GivenLook | null) | null;
   resources?: (mapPath: string | null) => readonly ResourceDefinition[];
   conditions?: (mapPath: string | null) => readonly ConditionDefinition[];
   initiativeRules?: (mapPath: string | null) => InitiativeRules;
@@ -110,7 +114,7 @@ export class OnlineSessionService {
 
   constructor(private readonly app: App, private readonly settings: SessionSettings, private readonly deps: Deps) {
     this.identityCrypto = deps.identityCrypto ?? webIdentityCrypto;
-    this.images = deps.images ?? vaultImageFiles(app);
+    this.images = deps.images ?? withRingPictures(vaultImageFiles(app));
     OnlineSessionService.instances.set(app, this);
   }
 
@@ -178,6 +182,7 @@ export class OnlineSessionService {
           ...(deps.collectionGrid ? { collectionGrid: deps.collectionGrid } : {}),
           ...(deps.coneAngle ? { coneAngle: deps.coneAngle } : {}),
           ...(deps.movement ? { movement: deps.movement } : {}),
+          ...(deps.looks ? { looks: deps.looks } : {}),
           ...(deps.resources ? { resources: deps.resources } : {}),
           ...(deps.conditions ? { conditions: deps.conditions } : {}),
           ...(deps.initiativeRules ? { initiativeRules: deps.initiativeRules } : {}),

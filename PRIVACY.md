@@ -58,7 +58,7 @@ Players also receive:
 - the ids of their own tokens, with the sheet of each (also while the token is in the dark, under fog or the map is hidden, though not while you hide the token itself; it does not say where the token is): Atlas's card of the token's note as your template draws it, without the fields the template hides, its values as exact numbers, and what is changed on it during play;
 - the fonts a text on the map is written in, where Atlas brings them;
 - the name of the session, which is your vault's name unless you change it, and the name of an image or note you show them;
-- for each token they receive, what your player window shows of it: its name on a nameplate and in the initiative list (when the collection's rules show them), its conditions with their values (including "invisible" on a token they can see), what your note `Conditions` says of those conditions (and, to the player of a Daggerheart hero, of being Vulnerable), its rotation and its ring colour;
+- for each token they receive, what your player window shows of it: how it is dressed (its ring, background and art, as pictures), its name on a nameplate and in the initiative list (when the collection's rules show them), its conditions with their values (including "invisible" on a token they can see), what your note `Conditions` says of those conditions (and, to the player of a Daggerheart hero, of being Vulnerable), its rotation and its ring colour;
 - the grid's size, type and offset for snapping, also while the grid itself is hidden from players;
 - your fog of war as the shapes you painted and erased, not as a picture, so the page can tell where each stroke went.
 

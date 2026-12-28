@@ -5,6 +5,7 @@
  * GM's records, never spread, so anything this code does not name, including
  * fields a later Atlas adds, is left out.
  */
+import { projectLook, type GivenLook } from './tokenLook';
 import { DEFAULT_INITIATIVE_RULES } from '@atlas-vtt/shared/rules';
 import { DEFAULT_CELL_NUMBER_OPACITY, DEFAULT_CONE_ANGLE, isCellNumberFormat, isHexGridType, isValidConeAngle } from '../../../../packages/atlas-shared/src/index';
 import { readDragDistance, readUnitName, resolveMeasurementSettings, showsDragDistance, sideOf, tokenHeight, type MovementRules } from '../../../../packages/atlas-shared/src/index';
@@ -108,6 +109,8 @@ export interface ProjectionContext {
   minis?: Readonly<Record<string, MiniPlacement>>;
   /** The map's movement (Atlas 0.15): the collection's rules and each token's speed, as the GM's Atlas reads them; without it a drag reads as a plain distance. */
   movement?: ProjectedMovement | null;
+  /** How the GM's Atlas dresses a token (0.25); null for one it cannot tell. Without it a token's own ring settings are all there is. */
+  lookOf?: (token: unknown) => GivenLook | null;
 }
 
 /** A map's movement as the GM's Atlas reads it: its rules, and a token's speed in game units (null without one). */
@@ -460,6 +463,8 @@ function projectToken(token: TokenEntity, id: string, context: ProjectionContext
   const showOf = character ? (context.resourceShows ?? COLLECTION_SHOWS)(id, character) : null;
   // Sent only when there are some, so a scene without wheels is what an older GM sent.
   const wheels = character && showOf ? projectWheels(character, definitions, showOf) : [];
+  const dressed = context.lookOf?.(token) ?? null;
+  const look = projectLook(dressed?.dress ?? null, context.assets);
   const hits = character ? countHits(memo.hits, id, character, definitions, context.isHero?.(id) === true ? context.woundsOf?.(character) : null) : 0;
   return {
     x: wire.x,
@@ -469,7 +474,8 @@ function projectToken(token: TokenEntity, id: string, context: ProjectionContext
     layer: finiteOr(token.layer, 0),
     image: context.assets.idFor(token.imagePath),
     ...tokenVideo(token.imagePath, context.assets, videos),
-    ring: token.showRing === false ? null : textOr(token.ringColor, DEFAULT_RING),
+    ring: dressed ? dressed.ring : token.showRing === false ? null : textOr(token.ringColor, DEFAULT_RING),
+    ...(look ? { look } : {}),
     conditions: character ? projectConditions(token, context.conditions ?? []) : [],
     name: character && rules.showTokenNameplates ? displayName(character) : null,
     // Atlas 0.5 replaced HP and stress with the collection's resources; the old fields stay null for older players.

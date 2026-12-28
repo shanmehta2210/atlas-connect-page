@@ -4,6 +4,7 @@
  * ids that assignment treats specially are refused, so applying a validated
  * patch can never reach an object's prototype.
  */
+import { isTokenLook } from './tokenLook';
 import {
   PLAYER_DIAGONAL_RULES, PLAYER_DRAG_DISTANCES, PLAYER_DRAWING_TYPES, PLAYER_CELL_NUMBERS, PLAYER_GRID_LINES, PLAYER_GRID_TYPES, PLAYER_HEX_NUMBERS,
   PLAYER_MEASUREMENT_MODES, PLAYER_MEASURE_EFFECTS, PLAYER_MEASURE_SHAPES, PLAYER_SIDES, PLAYER_TEXT_ALIGNS, PLAYER_UNIT_TYPES, PLAYER_WIDGET_TYPES,
@@ -202,7 +203,7 @@ function isPlayerToken(value: unknown): boolean {
     && optional(isResources)(value.resources) && optional(isWheels)(value.wheels) && optional(isBoolean)(value.downed) && optional(inRange(SCENE_RANGES.hits))(value.hits) && (value.kept === undefined || value.kept === true) && optional(oneOf(PLAYER_SIDES))(value.side)
     && optional((n: unknown) => Number.isInteger(n) && inRange(SCENE_RANGES.instance)(n))(value.instance)
     && optional(inRange(SCENE_RANGES.ringScale))(value.ringScale) && optional(isPlayerMini)(value.mini)
-    && optional(isAssetId)(value.video)
+    && optional(isAssetId)(value.video) && optional(isTokenLook)(value.look)
     && optional(inRange(SCENE_RANGES.elevation))(value.elevation) && optional(isSpeed)(value.speed);
 }
 

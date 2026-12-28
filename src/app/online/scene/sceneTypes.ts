@@ -3,6 +3,7 @@
  * player page, so this file imports nothing but a type. Every field is `T | null`, never
  * optional: JSON drops `undefined`, and both sides compare by value.
  */
+import type { PlayerTokenLook } from './tokenLook';
 import type { PlayerAreaLight } from './sceneAreaLights';
 import type { PlayerCuts } from './sceneCuts';
 import type { PlayerRanges } from './sceneRanges';
@@ -182,6 +183,8 @@ export interface PlayerToken {
   video?: string;
   /** Ring colour; null when the token shows no ring. */
   ring: string | null;
+  /** How Atlas 0.25 dresses the token: another ring, a background, art reaching over the ring; absent for one dressed as ever, and from an older GM. */
+  look?: PlayerTokenLook;
   conditions: PlayerCondition[];
   name: string | null;
   /** Always null since Atlas 0.5; older players still require the field. */

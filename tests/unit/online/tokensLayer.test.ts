@@ -45,7 +45,7 @@ describe('tokens layer', () => {
   it("shows ring-less art whole, contain-fit, without the dome, as Atlas shows unframed art", () => {
     expect(draw({ t1: playerToken({ ring: null }) }, true).calls).toEqual([
       { op: 'push', x: 100, y: 100, rotation: 0, scale: 1 },
-      { op: 'image', image: art.image, x: -31, y: -15.5, width: 62, height: 31, clip: null, look: { still: true } },
+      { op: 'image', image: art.image, x: -35, y: -17.5, width: 70, height: 35, clip: null, look: { still: true } },
       { op: 'pop' },
     ]);
   });

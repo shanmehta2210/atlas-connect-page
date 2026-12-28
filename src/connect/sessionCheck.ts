@@ -9,7 +9,7 @@ import { buildOfPage, CONNECT_BUILD } from '../app/online/pageBuild';
 import { checkRelay, relayAnswerText, type RelayAnswer } from './relayCheck';
 
 /** The Atlas this Connect was last tried with, from its start screen to a player's roll. */
-export const TRIED_ATLAS = '0.24.0';
+export const TRIED_ATLAS = '0.25.0';
 
 /** `good`: nothing to do. `look`: it works, and there is something to know. `bad`: players will notice. */
 export type CheckMark = 'good' | 'look' | 'bad';

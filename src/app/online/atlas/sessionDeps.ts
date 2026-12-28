@@ -1,4 +1,5 @@
 /** The `Deps` of `OnlineSessionService` that come from Atlas: the presented scene, the collections' rules, Atlas's settings. */
+import type { GivenLook } from '../scene/tokenLook';
 import type { AtlasExtension, Character, DiceApi, LasersApi, LightingApi, TokensApi } from '@atlas-vtt/api-types';
 import type { Deps } from '../OnlineSessionService';
 import { woundsOf } from '../../../../packages/atlas-host/src/sheets/cardDeath';
@@ -19,7 +20,7 @@ import { diceHostPart, doorHostPart, gmRollsShared, laserRelayPart, movesOnTurn,
 type SessionAtlas = Pick<AtlasExtension, 'presentation' | 'views' | 'rules' | 'settings' | 'on'>;
 
 /** What a stock Atlas 0.15's rules add (`stockAtlas.ts`): each map's movement. The extension API's types know none. */
-type MovementRulesApi = { movementFor?: (mapPath: string | null) => ProjectedMovement | null };
+type MovementRulesApi = { movementFor?: (mapPath: string | null) => ProjectedMovement | null; looks?: () => ((token: unknown) => GivenLook | null) | null };
 
 /** The namespaces an older Atlas lacks: null where its capability is missing. */
 export interface OptionalNamespaces {
@@ -73,13 +74,14 @@ export function diceLookSource(atlas: Pick<AtlasExtension, 'rules' | 'on'>, dice
 export function sessionDeps(atlas: SessionAtlas, { dice, lasers, lighting, tokens, sceneTabs, statblocks, heroes }: OptionalNamespaces): AtlasSessionDeps {
   const diceLooks = diceLookSource(atlas, dice);
   const diceRules = offeredRulesOf(atlas);
-  const movementFor = (atlas.rules as MovementRulesApi).movementFor;
+  const { movementFor, looks } = atlas.rules as MovementRulesApi;
   return {
     presented: presentedSource(atlas),
     views: atlas.views,
     collectionGrid: (p) => atlas.rules.forMap(p).gridDefaults,
     coneAngle: (p) => atlas.rules.forMap(p).measurement.coneAngle,
     ...(typeof movementFor === 'function' ? { movement: (p: string | null) => movementFor.call(atlas.rules, p) } : {}),
+    ...(typeof looks === 'function' ? { looks: () => looks.call(atlas.rules) } : {}),
     resources: (p) => atlas.rules.forMap(p).resources,
     conditions: (p) => atlas.rules.forMap(p).conditions,
     initiativeRules: (p) => atlas.rules.forMap(p).initiative,

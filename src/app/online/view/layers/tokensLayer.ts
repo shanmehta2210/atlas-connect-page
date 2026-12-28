@@ -27,6 +27,8 @@ import { TokenEmphasis } from './tokenEmphasis';
 import { restingTokenUIScale, selectedTokenUIScale } from '@atlas-vtt/shared/draw';
 import type { MiniLayer } from '../minis/miniLayer';
 import { prefersReducedMotion } from '../motion';
+import { dressParts } from '../tokenDress';
+import type { PlayerTokenLook } from '../../scene/tokenLook';
 
 /** Without a mini layer (the web page) no mini is drawn, and three.js is never part of the page. */
 const NO_MINIS: MiniLayer = { begin: () => undefined, add: () => undefined, draw: () => undefined, animating: () => false, dispose: () => undefined };
@@ -114,7 +116,8 @@ export function createTokensLayer(options: { now?: () => number; reducedMotion?:
         // Never 0 or negative: Atlas's formula gives nothing at half a cell or less.
         const size = Math.max(1, computeTokenPixelSize(cellSize, token.size));
         // The art, its rings, and the bars and badges around it.
-        const reach = size / 2 + stroke + cellSize;
+        // A ring or art of its own can be three times as wide as the token.
+        const reach = (size / 2 + stroke) * (token.look ? 3 * Math.max(1, token.ringScale ?? 1) : 1) + cellSize;
         if (!intersects({ x: token.x - reach, y: token.y - reach, width: reach * 2, height: reach * 2 }, frame.visible)) continue;
         // The map's ring size scales the ring, and the rings, badges and wheels placed on it (`TokenUIRenderer.ringRadius`).
         const ringScale = token.ringScale ?? 1;
@@ -183,13 +186,38 @@ function drawArt(surface: ViewSurface, frame: LayerFrame, standing: PlayerToken,
   const radius = size / 2;
   // A video token's video, once it has come; else its picture (a still, or an animated picture, which plays as it is touched).
   const clip = token.video ? frame.images(token.video) : null;
-  const art = clip?.touch ? clip : frame.images(token.image);
+  const own = token.look?.art ? frame.images(token.look.art.image) : null;
+  const art = own ?? (clip?.touch ? clip : frame.images(token.image));
   const framed = token.ring !== null;
   const moves = art?.touch !== undefined;
   art?.touch?.();
+  if (token.look) drawDressed(surface, frame, token, token.look, art, own !== null, { size, stroke, downed });
+  else drawAsEver(surface, token, art, { size, stroke, downed });
+  // The skull stays upright, spans the token and settles from a little larger as it fades in.
+  if (downed > 0) {
+    const scale = DOWNED_MOTION.emblemScale - (DOWNED_MOTION.emblemScale - 1) * downed;
+    surface.downedEmblem(token.x, token.y, size * scale, downed * DOWNED_MOTION.emblemOpacity);
+  }
+  // The flush of a hit, over framed art only: art without a ring has no edge to hold it.
+  if (jolt.flush > 0 && framed) surface.circle(token.x, token.y, radius, { fill: HIT_COLOR, alpha: jolt.flush });
+  if (token.instance !== undefined) drawInstanceBadge(surface, token, size, stroke, token.instance);
+  // Whether this token's art moves: the view draws again for it.
+  return moves;
+}
+
+type Art = ReturnType<LayerFrame['images']>;
+interface DrawnSize { size: number; stroke: number; downed: number }
+
+/** The token under Atlas's stone ring, or without one: what every token was before Atlas 0.25. */
+function drawAsEver(surface: ViewSurface, token: PlayerToken, art: Art, { size, stroke, downed }: DrawnSize): void {
+  const radius = size / 2;
+  const framed = token.ring !== null;
+  const moves = art?.touch !== undefined;
   surface.push(token.x, token.y, (token.rotation * Math.PI) / 180, 1);
   if (art) {
-    const fit = framed ? Math.max(size / art.width, size / art.height) : Math.min(size / art.width, size / art.height);
+    // Without a ring the art has the ring's room too, as in Atlas.
+    const room = getTokenRingOuterDiameter(size, stroke, 1);
+    const fit = framed ? Math.max(size / art.width, size / art.height) : Math.min(room / art.width, room / art.height);
     const width = art.width * fit;
     const height = art.height * fit;
     const clip = framed ? { x: 0, y: 0, radius } : null;
@@ -210,16 +238,84 @@ function drawArt(surface: ViewSurface, frame: LayerFrame, standing: PlayerToken,
     surface.tokenRing(token.x, token.y, diameter, size, token.ring);
     if (downed > 0) surface.tokenRing(token.x, token.y, diameter, size, token.ring, { lifeless: true, alpha: downed });
   }
-  // The skull stays upright, spans the token and settles from a little larger as it fades in.
-  if (downed > 0) {
-    const scale = DOWNED_MOTION.emblemScale - (DOWNED_MOTION.emblemScale - 1) * downed;
-    surface.downedEmblem(token.x, token.y, size * scale, downed * DOWNED_MOTION.emblemOpacity);
+}
+
+/** The token as Atlas 0.25 dresses it (`tokenDress.ts`): everything turns with it but the glass dome. `ownArt`: the picture its look brings is there. */
+function drawDressed(surface: ViewSurface, frame: LayerFrame, token: PlayerToken, given: PlayerTokenLook, art: Art, ownArt: boolean, { size, stroke, downed }: DrawnSize): void {
+  // As Atlas does: while a picture has not come, what is placed for it waits, and the stone ring stands in for the ring.
+  const look: PlayerTokenLook = { ...given };
+  if (!ownArt) delete look.art;
+  const shape = look.ring?.shape ? frame.images(look.ring.shape) : null;
+  if (look.ring?.shape && !shape) {
+    look.ring = { ...look.ring };
+    delete look.ring.shape;
   }
-  // The flush of a hit, over framed art only: art without a ring has no edge to hold it.
-  if (jolt.flush > 0 && framed) surface.circle(token.x, token.y, radius, { fill: HIT_COLOR, alpha: jolt.flush });
-  if (token.instance !== undefined) drawInstanceBadge(surface, token, size, stroke, token.instance);
-  // Whether this token's art moves: the view draws again for it.
-  return moves;
+  const turn = (token.rotation * Math.PI) / 180;
+  const color = token.ring ?? '#ffffff';
+  const moves = art?.touch !== undefined;
+  const ringScale = token.ringScale ?? 1;
+  const parts = dressParts(look, token.ring !== null, art, { diameter: size, stroke, ringScale });
+  type Box = { x: number; y: number; width: number; height: number };
+  type Picture = Parameters<ViewSurface['image']>[0];
+  const put = (picture: Picture | null, box: Box, radius: number | null, how: { square?: boolean; moving?: boolean } = {}): void => {
+    if (!picture) return;
+    const clip = radius === null ? null : { x: 0, y: 0, radius };
+    const square = how.square ? { square: true } : {};
+    surface.image(picture, box.x, box.y, box.width, box.height, clip, { still: !how.moving, ...square });
+    // The grey copy of a picture is made once: a moving one is dimmed by a flat grey disc instead.
+    if (downed > 0 && how.moving) surface.circle(0, 0, radius ?? size / 2, { fill: '#4a4c50', alpha: downed * 0.7 });
+    else if (downed > 0) surface.image(picture, box.x, box.y, box.width, box.height, clip, { lifeless: true, alpha: downed, ...square });
+  };
+  surface.push(token.x, token.y, turn, 1);
+  if (!art) surface.circle(0, 0, size / 2, { fill: TOKEN_MARKER_COLOR });
+  // Atlas lays its glass over art that stays in a round opening, under the ring.
+  const round = parts.find((part) => part.part === 'art');
+  const glass = round?.part === 'art' && round.clip && 'radius' in round.clip && !look.over ? round.clip.radius * 2 : null;
+  const dome = (): void => {
+    if (glass === null) return;
+    surface.pop();
+    surface.glassDome(token.x, token.y, glass);
+    surface.push(token.x, token.y, turn, 1);
+  };
+  for (const part of parts) {
+    const { box } = part;
+    if (part.part === 'effect') {
+      const effect = look.effects?.[part.index];
+      const picture = effect ? frame.images(effect.image) : null;
+      if (effect && picture) put(effect.dyed ? surface.dyed(picture.image, color, false) : picture.image, box, null);
+    } else if (part.part === 'back' && look.back) {
+      const { back } = look;
+      const radius = 'radius' in part.clip ? part.clip.radius : null;
+      if ('color' in back && radius !== null) surface.circle(0, 0, radius, { fill: back.color });
+      else if ('image' in back) {
+        const picture = frame.images(back.image);
+        if (picture && radius !== null) put(picture.image, box, radius);
+        else if (picture && shape) put(surface.cut(picture.image, box, box, { image: shape.image }), box, null);
+      } else {
+        const colors = 'color' in back ? [back.color, back.color] as const : back.colors;
+        put(surface.cut(colors, box, box, shape && radius === null ? { image: shape.image } : { radius: radius ?? size / 2 }), box, null);
+      }
+    } else if (part.part === 'art' && art) {
+      const { clip, square } = part;
+      if (clip && 'box' in clip && shape) put(surface.cut(art.image, box, clip.box, { image: shape.image }, { square, moving: moves }), clip.box, null, { moving: moves });
+      else put(art.image, box, clip && 'radius' in clip ? clip.radius : null, { square, moving: moves });
+    } else if (part.part === 'ring') {
+      dome();
+      const ring = look.ring;
+      const picture = ring ? frame.images(ring.image) : null;
+      if (ring && picture) put(ring.dye ? surface.dyed(picture.image, color, ring.dye === 'grey') : picture.image, box, null);
+      else {
+        const diameter = getTokenRingOuterDiameter(size * ringScale, stroke, ringScale);
+        surface.tokenRing(0, 0, diameter, size, color);
+        if (downed > 0) surface.tokenRing(0, 0, diameter, size, color, { lifeless: true, alpha: downed });
+      }
+    } else if (part.part === 'over' && art && look.over) {
+      const mask = 'mask' in look.over ? frame.images(look.over.mask) : null;
+      if (part.cut !== 'mask') put(surface.cut(art.image, box, box, part.cut, { square: part.square, moving: moves }), box, null, { moving: moves });
+      else if (mask) put(surface.cut(art.image, box, box, { image: mask.image }, { square: part.square, moving: moves }), box, null, { moving: moves });
+    }
+  }
+  surface.pop();
 }
 
 /**

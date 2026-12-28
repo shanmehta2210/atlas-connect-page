@@ -9,7 +9,8 @@ import type { ScenePoint } from '../scene/sceneTypes';
 import { MAP_ICON_BOX, mapIconPaths } from './mapIconPaths';
 import { WIDGET_ICON_PATHS, type WidgetIcon } from '../../types/widgetIcons';
 import { PIN_ICON_PATHS, type PinIconId } from './pinIcons';
-import type { ImageClip, ImageLook, LayerSurface, LightLayers, RasterImage, ShapeStyle, SurfaceImage, TextStyle, ViewSurface } from './ViewSurface';
+import type { ImageClip, ImageLook, LayerSurface, LightLayers, RasterImage, ShapeStyle, SurfaceImage, TextStyle, ViewSurface, SurfaceMask } from './ViewSurface';
+import { coverOf, cutOut, drawSquare, dyedCopy, sizeOf, type CutBox } from './cutouts';
 
 interface IconShape {
   path: Path2D;
@@ -108,7 +109,7 @@ const SMALLEST_COPY = 16;
  * grain. Halved step by step, every pixel counts.
  */
 function copyFor(source: CanvasImageSource & { width: number; height: number }, pixels: number, blank: () => HTMLCanvasElement): CanvasImageSource {
-  const { width, height } = sizeOfImage(source as SurfaceImage);
+  const { width, height } = sizeOf(source);
   const longest = Math.max(width, height);
   const wanted = Math.max(SMALLEST_COPY, pixels);
   if (!(longest >= wanted * 2)) return source;
@@ -368,11 +369,6 @@ function trace(context: CanvasRenderingContext2D, points: readonly ScenePoint[],
 }
 
 /** An image's own size in pixels (a video's frame, a picture's natural size). */
-function sizeOfImage(image: SurfaceImage): { width: number; height: number } {
-  if ('videoWidth' in image) return { width: image.videoWidth, height: image.videoHeight };
-  if ('naturalWidth' in image && image.naturalWidth > 0) return { width: image.naturalWidth, height: image.naturalHeight };
-  return { width: image.width, height: image.height };
-}
 
 /** How far a lit picture's darkest tones go down to black (`light`): about what Atlas's tone curve takes off a dark map. */
 const DEEPER_BLACKS = '#f7f7f7';
@@ -471,8 +467,17 @@ class CanvasSurface implements ViewSurface {
       context.arc(clip.x, clip.y, Math.max(0, clip.radius), 0, Math.PI * 2);
       context.clip();
     }
-    context.drawImage(look?.still || look?.lifeless ? this.shrunk(source, width, height) : source, x, y, width, height);
+    if (look?.square) drawSquare(context, look.still || look.lifeless ? this.shrunk(source, ...coverOf(source, width, height)) : source, x, y, width, height);
+    else context.drawImage(look?.still || look?.lifeless ? this.shrunk(source, width, height) : source, x, y, width, height);
     context.restore();
+  }
+
+  dyed(image: SurfaceImage, color: string, grey: boolean): SurfaceImage {
+    return dyedCopy(image, ringColor(color), grey, () => this.blank());
+  }
+
+  cut(source: SurfaceImage | readonly [string, string], place: CutBox, frame: CutBox, mask: SurfaceMask, options: { square?: boolean; moving?: boolean } = {}): SurfaceImage | null {
+    return cutOut(source, place, frame, mask, options, () => this.blank());
   }
 
   imageWithin(image: SurfaceImage, place: { x: number; y: number; width: number; height: number }, repeat: boolean, over: { x: number; y: number; width: number; height: number }): void {
@@ -480,7 +485,7 @@ class CanvasSurface implements ViewSurface {
     context.save();
     context.globalCompositeOperation = 'source-in';
     const pattern = repeat ? context.createPattern(image, 'repeat') : null;
-    const { width, height } = sizeOfImage(image);
+    const { width, height } = sizeOf(image);
     if (pattern && width > 0 && height > 0 && typeof DOMMatrix === 'function') {
       // The pattern's own pixels are scaled to the copy's size and moved to its corner (a pattern lies in the space the fill is made in).
       pattern.setTransform(new DOMMatrix([place.width / width, 0, 0, place.height / height, place.x, place.y]));

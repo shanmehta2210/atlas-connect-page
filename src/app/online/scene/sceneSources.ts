@@ -1,4 +1,5 @@
 /** What the scene hub needs of its neighbours, and the change detection its slots share with them. */
+import type { GivenLook } from './tokenLook';
 import type { BoardLook, GmCutscene } from './sceneContracts';
 import type { HandoutSource } from '../handouts';
 import type { StageSource } from '../stage';
@@ -55,6 +56,8 @@ export interface SceneProjectionOptions {
   initiativeRules?: (mapPath: string | null) => InitiativeRules;
   /** The movement of the map at `mapPath` (Atlas 0.15): its rules and each token's speed, as the GM's Atlas reads them; without it drags read as plain distances. */
   movement?: (mapPath: string | null) => ProjectedMovement | null;
+  /** How the GM's Atlas dresses tokens (0.25), as of now; null where it cannot tell. */
+  looks?: () => ((token: unknown) => GivenLook | null) | null;
   /** Calls `listener` when a collection's rules change or the asset index loads (its resources or initiative rules may differ); returns the stop. */
   watchResources?: (listener: () => void) => () => void;
   /** The dice look of each scene's collection, sent to its players; without it (an Atlas before API 1.18) none is sent. */
@@ -234,13 +237,14 @@ export function readGiven(board: Pick<BoardSource, 'rangeMarks'>, mapPath: strin
 /** What the projection needs of the presented scene besides the snapshot's slice. */
 export function sceneContext(
   snapshot: SceneSnapshot,
-  options: Pick<SceneProjectionOptions, 'collectionGrid' | 'coneAngle' | 'resources' | 'conditions' | 'initiativeRules' | 'handout' | 'stage' | 'isHero' | 'woundsOf' | 'resourceVisibility' | 'minis' | 'movement' | 'board'>,
-): Pick<ProjectionContext, 'mapSize' | 'mapAlignment' | 'collectionGrid' | 'coneAngle' | 'resources' | 'conditions' | 'initiativeRules' | 'handout' | 'stage' | 'isHero' | 'woundsOf' | 'resourceShows' | 'minis' | 'movement' | 'ranges' | 'cuts' | 'areaLights'> {
+  options: Pick<SceneProjectionOptions, 'collectionGrid' | 'coneAngle' | 'resources' | 'conditions' | 'initiativeRules' | 'handout' | 'stage' | 'isHero' | 'woundsOf' | 'resourceVisibility' | 'minis' | 'movement' | 'looks' | 'board'>,
+): Pick<ProjectionContext, 'mapSize' | 'mapAlignment' | 'collectionGrid' | 'coneAngle' | 'resources' | 'conditions' | 'initiativeRules' | 'handout' | 'stage' | 'isHero' | 'woundsOf' | 'resourceShows' | 'minis' | 'movement' | 'lookOf' | 'ranges' | 'cuts' | 'areaLights'> {
   const { mapPath } = snapshot;
   const mapAlignment = readAlignment((snapshot as { mapAlignment?: unknown }).mapAlignment);
   const coneAngle = options.coneAngle?.(mapPath);
   const initiativeRules = options.initiativeRules?.(mapPath);
   const movement = options.movement?.(mapPath);
+  const lookOf = options.looks?.();
   return {
     mapSize: snapshot.mapSize,
     ...(mapAlignment ? { mapAlignment } : {}),
@@ -256,6 +260,7 @@ export function sceneContext(
     ...(options.woundsOf ? { woundsOf: options.woundsOf } : {}),
     ...(options.isHero ? { isHero: heroesOf(snapshot, options.isHero, movement ?? null) } : {}),
     ...(movement !== undefined ? { movement } : {}),
+    ...(lookOf ? { lookOf } : {}),
     ...(options.board?.rangeMarks ? { ranges: readGiven(options.board, mapPath, snapshot) } : {}),
     ...(options.board?.measureCuts ? { cuts: readCutsGiven(options.board, mapPath, snapshot) } : {}),
     // Only a Tabletop that tells the lights of areas (an older one's look has none: then the field is left out).

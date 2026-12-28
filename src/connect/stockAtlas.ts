@@ -11,6 +11,7 @@
  * and `ui` (`stockUi/`: a floating dock and panels, in place of the slots stock Atlas does not have). Not provided:
  * `scenes`, `bundles` and `collections` (sharing notes and maps, per-collection rules).
  */
+import { libraryLookup, lookOf, RingBook, ringsOf } from './stockLooks';
 import { tabletopBoardViews } from './tabletopMinis';
 import { backgroundOfLevel, hasLevels, levelHeld, objectsOnLevel, shownLevel } from './stockLevels';
 import { effectiveAlignment } from '../app/online/scene/mapPlacement';
@@ -869,6 +870,22 @@ export function stockAtlasApi(app: App, atlasPlugin: StockPlugin): AtlasApi {
         },
       });
       disposers.add(ui.dispose);
+      const rings = ringsOf(atlasPlugin);
+      const ringBook = rings ? new RingBook(rings) : null;
+      if (rings && ringBook) {
+        disposers.add(() => ringBook.dispose());
+        // A ring that came or changed, and another ring as the default: the tokens players see are told again.
+        disposers.add(rings.onChange(rulesMayChange));
+        let standard = ringBook.defaultId();
+        disposers.add(service.onChange(() => {
+          guard('rings', () => {
+            const now = ringBook.defaultId();
+            if (now === standard) return;
+            standard = now;
+            rulesMayChange();
+          });
+        }));
+      }
       return Object.freeze({
         id: extensionId,
         views: viewsApi(app, presented, disposers),
@@ -897,6 +914,21 @@ export function stockAtlasApi(app: App, atlasPlugin: StockPlugin): AtlasApi {
               console.warn('[Atlas VTT Connect] Could not read the movement rules of a stock Atlas map:', error);
               return null;
             }
+          },
+          // Atlas 0.25's rings and the rest of a token's look (`stockLooks.ts`); null for an older Atlas.
+          looks: () => {
+            if (!ringBook) return null;
+            const service = mapViews(app).map((view) => (view.serviceManager as { getAssetService?: () => { loadedTokenAssets?: () => unknown } } | undefined)?.getAssetService?.()).find((found) => typeof found?.loadedTokenAssets === 'function');
+            const assets = service?.loadedTokenAssets?.();
+            const inLibrary = libraryLookup(Array.isArray(assets) ? assets : []);
+            return (token: unknown) => {
+              try {
+                return lookOf(token, inLibrary(token), ringBook);
+              } catch (error) {
+                console.warn('[Atlas VTT Connect] Could not read how a token looks:', error);
+                return null;
+              }
+            };
           },
         }),
         ui: ui.api,

@@ -2,7 +2,9 @@ import type { DecodedImage } from '../../../src/app/online/assets/AssetLoader';
 import { sceneWorldBounds } from '../../../src/app/online/preview/previewLayout';
 import type { PlayerScene, ScenePoint } from '../../../src/app/online/scene/sceneTypes';
 import { NO_TOKEN_OVERLAY, type LayerFrame } from '../../../src/app/online/view/layers/layerTypes';
-import type { ImageClip, ImageLook, LayerSurface, LightLayers, RasterImage, ShapeStyle, SurfaceImage, TextStyle, ViewSurface } from '../../../src/app/online/view/ViewSurface';
+import type { ImageClip, ImageLook, LayerSurface, LightLayers, RasterImage, ShapeStyle, SurfaceImage, SurfaceMask, TextStyle, ViewSurface } from '../../../src/app/online/view/ViewSurface';
+
+interface ImageBox { x: number; y: number; width: number; height: number }
 
 export type SurfaceCall =
   | { op: 'begin'; width: number; height: number; background: string | null }
@@ -19,6 +21,8 @@ export type SurfaceCall =
   | { op: 'downedEmblem'; x: number; y: number; size: number; alpha: number }
   | { op: 'imageWithin'; image: SurfaceImage; place: { x: number; y: number; width: number; height: number }; repeat: boolean; over: { x: number; y: number; width: number; height: number } }
   | { op: 'glassDome'; x: number; y: number; size: number }
+  | { op: 'dyed'; image: SurfaceImage; color: string; grey: boolean }
+  | { op: 'cut'; source: SurfaceImage | readonly [string, string]; place: ImageBox; frame: ImageBox; mask: SurfaceMask; options?: { square?: boolean; moving?: boolean } }
   | { op: 'pinGlyph'; name: string; x: number; y: number; size: number; color: string }
   | { op: 'text'; text: string; x: number; y: number; style: TextStyle }
   | { op: 'icon'; name: string; x: number; y: number; size: number; color: string; alpha: number }
@@ -64,6 +68,15 @@ export class RecordingSurface implements ViewSurface {
     this.calls.push({ op: 'tokenRing', x, y, diameter, artSize, color, ...(look ? { look } : {}) });
   }
   downedEmblem(x: number, y: number, size: number, alpha: number): void { this.calls.push({ op: 'downedEmblem', x, y, size, alpha }); }
+  /** A stand-in per call, so that a test can follow a copy to where it is drawn. */
+  dyed(image: SurfaceImage, color: string, grey: boolean): SurfaceImage {
+    this.calls.push({ op: 'dyed', image, color, grey });
+    return { dyed: image, color } as unknown as SurfaceImage;
+  }
+  cut(source: SurfaceImage | readonly [string, string], place: ImageBox, frame: ImageBox, mask: SurfaceMask, options?: { square?: boolean; moving?: boolean }): SurfaceImage {
+    this.calls.push({ op: 'cut', source, place, frame, mask, ...(options ? { options } : {}) });
+    return { cut: source } as unknown as SurfaceImage;
+  }
   glassDome(x: number, y: number, size: number): void { this.calls.push({ op: 'glassDome', x, y, size }); }
   pinGlyph(name: string, x: number, y: number, size: number, color: string): void { this.calls.push({ op: 'pinGlyph', name, x, y, size, color }); }
   text(text: string, x: number, y: number, style: TextStyle): void { this.calls.push({ op: 'text', text, x, y, style }); }

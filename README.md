@@ -1,6 +1,8 @@
 # Connect for Atlas VTT, modified copy
 
-**This is not the original.** It is a changed copy of [Connect for Atlas VTT](https://github.com/evolJoaoBento/atlas-vtt-connect) 0.15.0 (commit `9c4fcf2`) by evolJoaoBento, changed on 23 and 24 December 2026 for one group's own games. Like the original it is licensed under the [GNU AGPL v3.0](LICENSE) and comes without any warranty. Please do not report problems with this copy to the original author.
+Connect for Atlas VTT is a community extension. It is not made, endorsed or supported by Atlas VTT or Atlas Online.
+
+**This is not the original.** It is a changed copy of [Connect for Atlas VTT](https://github.com/evolJoaoBento/atlas-vtt-connect) 0.15.0 (commit `9c4fcf2`) by evolJoaoBento, changed in December 2026 for one group's own games. Like the original it is licensed under the [GNU AGPL v3.0](LICENSE) and comes without any warranty. Please do not report problems with this copy to the original author.
 
 - Branch `main`: the source with the changes. `npm ci`, then `npm run build` (the GM's plugin) and `npm run build:page` (the page players join from).
 - Branch `gh-pages`: that page, built from `main`.
@@ -11,6 +13,7 @@ Left out of this copy: the pictures in `docs/media` and the GitHub workflows.
 
 - **On a phone:** every button is in one row that scrolls sideways, what is used most first (hand, sheet, ruler, dice), and only the menu keeps its corner. The toolbar's menus stay inside the screen, and the line and the shape button no longer offer the same tools. An area marked with a finger stays until it is taken away.
 - **Dice:** one tap rolls Hope and Fear in a Daggerheart game, with advantage or disadvantage; dice have the colours and names of their set. Players roll Hope and Fear while the GM's own dice stay as the collection has them. The GM's log names who rolled. A roll comes up on the screen of the player who made it and on the GM's; the other players find it in their log. A roll of the GM's that players are shown is thrown as dice on their pages too: all of them with Atlas's own switch "Show my rolls to players", or a single one with **Show players** on its card or the eye beside it in the Table log (or the command **Show my last roll to players**). A player's roll with Fear raises the GM's counter called "Fear" by one, to twelve at most; a reaction roll does not. A roll with disadvantage is thrown on the screen like any other.
+- **Tokens as you dressed them:** with Atlas 0.25 or later, players see the ring each token wears (Atlas's own and those you added), its colour, its background, its art where you placed it, and the art that reaches over the ring. An animated ring or effect is shown as its still picture.
 - **Fear and countdowns:** the counters, clocks and timers the GM shows to players are always on their screen, also while a sheet is open: a counter called "Fear" as twelve skulls lighting up (a wave runs along them once all twelve are lit), the others as wedges, a ring or a number. Only the GM changes them.
 - **Doors:** players see doors and can open and close one while a token of theirs stands beside it. Locked doors stay shut, and a secret door is never told to a player.
 - **Light:** light, darkness and torches look as they do in Atlas, and a moving light moves for players too. Rooms the party only remembers stay dim and half grey, and no lamp lights them.
@@ -55,11 +58,11 @@ The original README follows.
 
 # Connect for Atlas VTT
 
-**Compatible with Atlas VTT 0.15.0 to 0.23.0.** Needs Atlas VTT 0.15 or later. With Tabletop for Atlas VTT, it needs Tabletop 1.9.0 (the same fusion release).
+**Compatible with Atlas VTT 0.15.0 to 0.25.0.** Needs Atlas VTT 0.15 or later. With Tabletop for Atlas VTT, it needs Tabletop 1.9.0 (the same fusion release).
 
 **Atlas VTT 0.16's drawings and texts:** a drawing or text you hide from your players in Atlas is never sent to them (the scene, a cutscene, a split party, a shared map). Filled shapes (solid or soft, with their holes), lines of no width and stamps by any pin symbol, turned, reach players as Atlas draws them, dashed lines, arrowheads and a text's outline too.
 
-Connect for Atlas VTT is a community extension. It is not made, endorsed or supported by Atlas VTT or Atlas Online. Support: [issues](https://github.com/evolJoaoBento/atlas-vtt-connect/issues).
+Support for the original: [issues](https://github.com/evolJoaoBento/atlas-vtt-connect/issues).
 
 Play [Atlas VTT](https://github.com/ByteMirror/atlas-vtt) maps online with your group. You host from Obsidian; players join from a web page or from their own Obsidian. No accounts, no server to run.
 
